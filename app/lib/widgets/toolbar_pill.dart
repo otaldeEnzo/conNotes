@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/stem_ink_theme_adapter.dart';
 import 'canvas_dot_grid_painter.dart';
@@ -37,8 +40,10 @@ class ToolbarPill extends StatefulWidget {
   final bool isGridMenuOpen;
   final VoidCallback onToggleGridMenu;
   final Axis direction;
+  final BarOrientation? orientation;
   final bool isMinimized;
-  final VoidCallback? onToggleAxis;
+  final void Function([Offset? gripCenter])? onToggleAxis;
+  final void Function(bool clockwise, [Offset? gripCenter])? onRotate;
   final VoidCallback? onToggleMinimize;
   final GestureDragStartCallback? onDragStart;
   final GestureDragUpdateCallback? onDragUpdate;
@@ -78,8 +83,10 @@ class ToolbarPill extends StatefulWidget {
     this.isGridMenuOpen = false,
     required this.onToggleGridMenu,
     this.direction = Axis.horizontal,
+    this.orientation,
     this.isMinimized = false,
     this.onToggleAxis,
+    this.onRotate,
     this.onToggleMinimize,
     this.onDragStart,
     this.onDragUpdate,
@@ -96,6 +103,60 @@ class ToolbarPill extends StatefulWidget {
 }
 
 class _ToolbarPillState extends State<ToolbarPill> {
+  final GlobalKey _dragGripKey = GlobalKey();
+  int _tapCount = 0;
+  Timer? _tapTimer;
+
+  @override
+  void dispose() {
+    _tapTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleRotate(bool clockwise) {
+    Offset? gripCenter;
+    final box = _dragGripKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      gripCenter = box.localToGlobal(Offset(box.size.width / 2.0, box.size.height / 2.0));
+    }
+    if (widget.onRotate != null) {
+      widget.onRotate!(clockwise, gripCenter);
+    } else if (widget.onToggleAxis != null && clockwise) {
+      widget.onToggleAxis!(gripCenter);
+    }
+  }
+
+  void _onGripTap() {
+    _tapCount++;
+    _tapTimer?.cancel();
+    if (_tapCount >= 3) {
+      _tapCount = 0;
+      widget.onDoubleTapGrip?.call(); // Triplo clique: reseta posição para o centro da base
+    } else {
+      _tapTimer = Timer(const Duration(milliseconds: 260), () {
+        if (!mounted) return;
+        if (_tapCount == 1) {
+          _handleRotate(false); // 1 clique esquerdo: gira no sentido anti-horário
+        } else if (_tapCount == 2) {
+          widget.onToggleMinimize?.call(); // 2 cliques: minimiza / expande
+        }
+        _tapCount = 0;
+      });
+    }
+  }
+
+  void _onGripSecondaryTap() {
+    _tapTimer?.cancel();
+    _tapCount = 0;
+    _handleRotate(true); // Clique direito: gira no sentido horário
+  }
+
+  void _onGripPanStart(DragStartDetails details) {
+    _tapTimer?.cancel();
+    _tapCount = 0;
+    widget.onDragStart?.call(details);
+  }
+
   @override
   Widget build(BuildContext context) {
     const double iconSize = 20.0;
@@ -106,7 +167,10 @@ class _ToolbarPillState extends State<ToolbarPill> {
       widget.activePenPreset.color,
       isLightTheme: isLight,
     );
-    final isHorizontal = widget.direction == Axis.horizontal;
+    final orientation = widget.orientation ?? BarOrientation.fromAxis(widget.direction);
+    final isHorizontal = orientation.axis == Axis.horizontal;
+    final textDirection = orientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
+    final verticalDirection = orientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
 
     Widget buildDivider() {
       return Container(
@@ -123,25 +187,81 @@ class _ToolbarPillState extends State<ToolbarPill> {
       );
     }
 
-    // Drag Grip na extremidade
-    final dragGrip = MouseRegion(
-      cursor: SystemMouseCursors.grab,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: widget.onDragStart,
-        onPanUpdate: widget.onDragUpdate,
-        onPanEnd: widget.onDragEnd,
-        onDoubleTap: widget.onDoubleTapGrip,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
-          child: SvgIcon(name: 'drag_grip', size: 14, color: MoscaroTokens.iconInactive),
+    // Drag Grip multifunção na extremidade (Arraste + clique esquerdo anti-horário / clique direito horário / 2 cliques / 3 cliques)
+    final dragGrip = Tooltip(
+      message: 'Arraste: Mover\nBotão Esquerdo: Girar Anti-horário\nBotão Direito: Girar Horário\n2 Cliques: Minimizar\n3 Cliques: Resetar Posição',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: GestureDetector(
+          key: _dragGripKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: _onGripTap,
+          onSecondaryTap: _onGripSecondaryTap,
+          onPanStart: _onGripPanStart,
+          onPanUpdate: widget.onDragUpdate,
+          onPanEnd: widget.onDragEnd,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 5.0),
+            child: SvgIcon(name: 'drag_grip', size: 14, color: MoscaroTokens.iconInactive),
+          ),
         ),
       ),
     );
 
     if (widget.isMinimized) {
+      final miniPod = Container(
+        padding: isHorizontal
+            ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+        decoration: BoxDecoration(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.035)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+          border: Border.all(
+            color: isLight
+                ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
+                : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+        child: Flex(
+          direction: orientation.axis,
+          textDirection: textDirection,
+          verticalDirection: verticalDirection,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            _ToolbarActionButton(
+              assetName: widget.isPenActive
+                  ? 'pen'
+                  : (widget.isEraserActive
+                      ? 'eraser'
+                      : (widget.isShapesActive
+                          ? 'shapes'
+                          : (widget.isSelectActive ? 'select' : 'pen'))),
+              tooltip: 'Ferramenta Ativa',
+              onPressed: widget.onSelectPen,
+              iconSize: iconSize,
+              customActiveColor: widget.isPenActive ? displayPenColor : theme.accentPrimary,
+              badgeColor: widget.isPenActive ? displayPenColor : null,
+            ),
+            buildGap(3),
+            _ToolbarActionButton(
+              assetName: 'undo',
+              tooltip: 'Desfazer (Ctrl + Z)',
+              onPressed: widget.onUndo,
+              isEnabled: widget.canUndo,
+              iconSize: 18,
+            ),
+          ],
+        ),
+      );
+
       return Flex(
-        direction: widget.direction,
+        direction: orientation.axis,
+        textDirection: textDirection,
+        verticalDirection: verticalDirection,
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -149,39 +269,11 @@ class _ToolbarPillState extends State<ToolbarPill> {
           buildGap(3),
           buildDivider(),
           buildGap(3),
-          _ToolbarActionButton(
-            assetName: widget.isPenActive
-                ? 'pen'
-                : (widget.isEraserActive
-                    ? 'eraser'
-                    : (widget.isShapesActive
-                        ? 'shapes'
-                        : (widget.isSelectActive ? 'select' : 'pen'))),
-            tooltip: 'Ferramenta Ativa',
-            onPressed: widget.onSelectPen,
-            iconSize: iconSize,
-            customActiveColor: widget.isPenActive ? displayPenColor : theme.accentPrimary,
-            badgeColor: widget.isPenActive ? displayPenColor : null,
-          ),
-          buildGap(3),
-          _ToolbarActionButton(
-            assetName: 'undo',
-            tooltip: 'Desfazer (Ctrl + Z)',
-            onPressed: widget.onUndo,
-            isEnabled: widget.canUndo,
-            iconSize: 18,
-          ),
-          buildGap(3),
-          buildDivider(),
-          buildGap(3),
-          if (widget.onToggleMinimize != null)
-            _ToolbarActionButton(
-              assetName: 'pill_expand',
-              tooltip: 'Expandir Barra',
-              onPressed: widget.onToggleMinimize,
-              iconSize: 16,
-            ),
+          miniPod,
         ],
+      ).moscaroV2(
+        borderRadius: MoscaroTokens.radiusPill,
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
       );
     }
 
@@ -226,138 +318,152 @@ class _ToolbarPillState extends State<ToolbarPill> {
       );
     }
 
+    final actionPod = Container(
+      padding: isHorizontal
+          ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
+          : const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+      decoration: BoxDecoration(
+        color: isLight
+            ? Colors.black.withValues(alpha: 0.035)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+        border: Border.all(
+          color: isLight
+              ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
+              : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
+          width: 0.8,
+        ),
+      ),
+      child: Flex(
+        direction: orientation.axis,
+        textDirection: textDirection,
+        verticalDirection: verticalDirection,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // 1. Desfazer (Undo)
+          _ToolbarActionButton(
+            assetName: 'undo',
+            tooltip: 'Desfazer (Ctrl + Z)',
+            onPressed: widget.onUndo,
+            isEnabled: widget.canUndo,
+            iconSize: 18,
+          ),
+          buildGap(2),
+
+          // 2. Refazer (Redo)
+          _ToolbarActionButton(
+            assetName: 'redo',
+            tooltip: 'Refazer (Ctrl + Y)',
+            onPressed: widget.onRedo,
+            isEnabled: widget.canRedo,
+            iconSize: 18,
+          ),
+          buildGap(4),
+          buildDivider(),
+          buildGap(6),
+
+          // 3. Caneta STEM com Scrubbing
+          penButton,
+          buildGap(4),
+
+          // 4. Borracha Inteligente com Scrubbing
+          eraserButton,
+          buildGap(4),
+
+          // 4.1 Formas Geométricas (SVG)
+          _ToolbarActionButton(
+            assetName: 'shapes',
+            tooltip: 'Formas Inteligentes',
+            onPressed: widget.onSelectShapes,
+            iconSize: iconSize,
+            customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
+          ),
+          buildGap(4),
+
+          // 4.2 Seleção e Transformação (SVG)
+          _ToolbarActionButton(
+            assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
+            tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
+            onPressed: widget.onSelectTool,
+            iconSize: iconSize,
+            customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
+          ),
+          buildGap(4),
+
+          // 4.3 Ponteiro Laser STEM (SVG)
+          _ToolbarActionButton(
+            assetName: 'laser',
+            tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
+            onPressed: widget.onSelectLaser,
+            iconSize: iconSize,
+            customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
+          ),
+          buildGap(4),
+
+          // 5. Régua & Transferidor STEM (SVG)
+          _ToolbarActionButton(
+            assetName: 'ruler',
+            tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
+            onPressed: widget.onToggleRuler,
+            iconSize: iconSize,
+            customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
+          ),
+          buildGap(4),
+
+          // 5.1 Inserir Cards no Canvas (Card STEM)
+          _ToolbarActionButton(
+            assetName: 'card',
+            tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
+            onPressed: widget.onToggleCards,
+            iconSize: iconSize,
+            customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
+          ),
+          buildGap(4),
+          buildDivider(),
+          buildGap(6),
+
+          // 6. Grid / Fundo (SVG)
+          _ToolbarActionButton(
+            assetName: 'grid',
+            tooltip: 'Fundo do Canvas',
+            onPressed: widget.onToggleGridMenu,
+            iconSize: iconSize,
+            customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
+            rotateWhenActive: true,
+          ),
+          buildGap(4),
+          buildDivider(),
+          buildGap(6),
+
+          // 7. Botão IA (SVG)
+          _ToolbarActionButton(
+            assetName: 'ai',
+            tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
+            onPressed: widget.onToggleAI,
+            iconSize: iconSize,
+            customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+          ),
+        ],
+      ),
+    );
+
     return Flex(
-      direction: widget.direction,
+      direction: orientation.axis,
+      textDirection: textDirection,
+      verticalDirection: verticalDirection,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         dragGrip,
-        buildGap(2),
-        // 1. Desfazer (Undo)
-        _ToolbarActionButton(
-          assetName: 'undo',
-          tooltip: 'Desfazer (Ctrl + Z)',
-          onPressed: widget.onUndo,
-          isEnabled: widget.canUndo,
-          iconSize: 18,
-        ),
-        buildGap(2),
-
-        // 2. Refazer (Redo)
-        _ToolbarActionButton(
-          assetName: 'redo',
-          tooltip: 'Refazer (Ctrl + Y)',
-          onPressed: widget.onRedo,
-          isEnabled: widget.canRedo,
-          iconSize: 18,
-        ),
-        buildGap(4),
+        buildGap(3),
         buildDivider(),
-        buildGap(6),
-
-        // 3. Caneta STEM com Scrubbing
-        penButton,
-        buildGap(4),
-
-        // 4. Borracha Inteligente com Scrubbing
-        eraserButton,
-        buildGap(4),
-
-        // 4.1 Formas Geométricas (SVG)
-        _ToolbarActionButton(
-          assetName: 'shapes',
-          tooltip: 'Formas Inteligentes',
-          onPressed: widget.onSelectShapes,
-          iconSize: iconSize,
-          customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
-        ),
-        buildGap(4),
-
-        // 4.2 Seleção e Transformação (SVG)
-        _ToolbarActionButton(
-          assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
-          tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
-          onPressed: widget.onSelectTool,
-          iconSize: iconSize,
-          customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
-        ),
-        buildGap(4),
-
-        // 4.3 Ponteiro Laser STEM (SVG)
-        _ToolbarActionButton(
-          assetName: 'laser',
-          tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
-          onPressed: widget.onSelectLaser,
-          iconSize: iconSize,
-          customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
-        ),
-        buildGap(4),
-
-        // 5. Régua & Transferidor STEM (SVG)
-        _ToolbarActionButton(
-          assetName: 'ruler',
-          tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
-          onPressed: widget.onToggleRuler,
-          iconSize: iconSize,
-          customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
-        ),
-        buildGap(4),
-
-        // 5.1 Inserir Cards no Canvas (Card STEM)
-        _ToolbarActionButton(
-          assetName: 'card',
-          tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
-          onPressed: widget.onToggleCards,
-          iconSize: iconSize,
-          customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
-        ),
-        buildGap(4),
-        buildDivider(),
-        buildGap(6),
-
-        // 6. Grid / Fundo (SVG)
-        _ToolbarActionButton(
-          assetName: 'grid',
-          tooltip: 'Fundo do Canvas',
-          onPressed: widget.onToggleGridMenu,
-          iconSize: iconSize,
-          customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
-          rotateWhenActive: true,
-        ),
-        buildGap(4),
-        buildDivider(),
-        buildGap(6),
-
-        // 7. Botão IA (SVG)
-        _ToolbarActionButton(
-          assetName: 'ai',
-          tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
-          onPressed: widget.onToggleAI,
-          iconSize: iconSize,
-          customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
-        ),
-        buildGap(4),
-        buildDivider(),
-        buildGap(4),
-
-        // 8. Controles de Layout (Horizontal / Vertical e Minimizar)
-        if (widget.onToggleAxis != null)
-          _ToolbarActionButton(
-            assetName: 'axis_rotate',
-            tooltip: 'Alternar Horizontal / Vertical',
-            onPressed: widget.onToggleAxis,
-            iconSize: 15,
-          ),
-        if (widget.onToggleMinimize != null) ...[
-          buildGap(2),
-          _ToolbarActionButton(
-            assetName: 'pill_minimize',
-            tooltip: 'Modo Compacto (Mini-Pod)',
-            onPressed: widget.onToggleMinimize,
-            iconSize: 15,
-          ),
-        ],
+        buildGap(3),
+        actionPod,
       ],
+    ).moscaroV2(
+      borderRadius: MoscaroTokens.radiusPill,
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
     );
   }
 }

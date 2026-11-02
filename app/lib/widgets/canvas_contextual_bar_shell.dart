@@ -1,0 +1,559 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import '../controllers/floating_bars_spatial_coordinator.dart';
+import '../models/bar_orientation.dart';
+import '../theme/moscaro_theme_controller.dart';
+import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
+import 'svg_icon.dart';
+import 'moscaro_sleek_scrollbar.dart';
+import 'card_format_floating_pill.dart';
+import 'infinite_hit_test_stack.dart';
+
+bool globalIsDraggingFloatingBar = false;
+
+/// Escopo herdado para informar aos popovers internos em qual direção abrir (Smart Popover Flip)
+/// e qual a orientação espacial ativa (0°, 90°, 180°, 270°).
+class ContextualBarLayoutScope extends InheritedWidget {
+  final bool openPopoversUpward;
+  final bool openPopoversLeftward;
+  final Axis direction;
+  final BarOrientation orientation;
+
+  const ContextualBarLayoutScope({
+    super.key,
+    required this.openPopoversUpward,
+    required this.openPopoversLeftward,
+    required this.direction,
+    this.orientation = BarOrientation.deg0,
+    required super.child,
+  });
+
+  static ContextualBarLayoutScope? of(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<ContextualBarLayoutScope>();
+  }
+
+  @override
+  bool updateShouldNotify(ContextualBarLayoutScope oldWidget) {
+    return openPopoversUpward != oldWidget.openPopoversUpward ||
+        openPopoversLeftward != oldWidget.openPopoversLeftward ||
+        direction != oldWidget.direction ||
+        orientation != oldWidget.orientation;
+  }
+}
+
+/// Shell universal para as 4 barras contextuais do canvas.
+/// Provê Drag Grip com elevação tátil, alternância Horizontal/Vertical, Reancoragem (Pin),
+/// Evasão de traço (Phantom Glass) e Scroll interno anti-overflow.
+class CanvasContextualBarShell extends StatefulWidget {
+  final Widget child;
+  final Widget? secondaryChild;
+  final String? categoryKey;
+  final Axis direction;
+  final BarOrientation? orientation;
+  final bool isDetached;
+  final bool isEvadingStroke;
+  final bool openPopoversUpward;
+  final bool openPopoversLeftward;
+  final GestureDragStartCallback? onDragStart;
+  final GestureDragUpdateCallback? onDragUpdate;
+  final GestureDragEndCallback? onDragEnd;
+  final void Function([Offset? gripCenter])? onToggleAxis;
+  final void Function(bool clockwise, [Offset? gripCenter])? onRotate;
+  final VoidCallback? onReattach;
+  final VoidCallback? onDetach;
+  final VoidCallback? onReset;
+  final double maxCrossLength;
+  final Offset? screenOffset;
+  final double? secondaryAnchorOffsetY;
+  final Size? secondaryEstimatedSize;
+
+  const CanvasContextualBarShell({
+    super.key,
+    required this.child,
+    this.secondaryChild,
+    this.categoryKey,
+    this.direction = Axis.horizontal,
+    this.orientation,
+    this.isDetached = false,
+    this.isEvadingStroke = false,
+    this.openPopoversUpward = false,
+    this.openPopoversLeftward = false,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+    this.onToggleAxis,
+    this.onRotate,
+    this.onReattach,
+    this.onDetach,
+    this.onReset,
+    this.maxCrossLength = 720.0,
+    this.screenOffset,
+    this.secondaryAnchorOffsetY,
+    this.secondaryEstimatedSize,
+  });
+
+  @override
+  State<CanvasContextualBarShell> createState() => _CanvasContextualBarShellState();
+}
+
+class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
+    with SingleTickerProviderStateMixin {
+  final GlobalKey _mainPillKey = GlobalKey();
+  final GlobalKey _dragHandleKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
+  late final AnimationController _secondaryAnimController;
+  Widget? _displayedSecondaryChild;
+  double? _displayedAnchorOffsetY;
+  bool _isDragging = false;
+  int _tapCount = 0;
+  Timer? _tapTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _secondaryAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      reverseDuration: const Duration(milliseconds: 150),
+    );
+    _secondaryAnimController.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed) {
+        setState(() {
+          _displayedSecondaryChild = null;
+          _displayedAnchorOffsetY = null;
+        });
+      }
+    });
+    if (widget.secondaryChild != null) {
+      _displayedSecondaryChild = widget.secondaryChild;
+      _displayedAnchorOffsetY = widget.secondaryAnchorOffsetY;
+      _secondaryAnimController.value = 1.0;
+    }
+  }
+
+  @override
+  void didUpdateWidget(CanvasContextualBarShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.secondaryChild != null) {
+      _displayedSecondaryChild = widget.secondaryChild;
+      if (widget.secondaryAnchorOffsetY != null) {
+        _displayedAnchorOffsetY = widget.secondaryAnchorOffsetY;
+      }
+      if (_secondaryAnimController.status != AnimationStatus.forward &&
+          _secondaryAnimController.status != AnimationStatus.completed) {
+        _secondaryAnimController.forward();
+      }
+    } else if (widget.secondaryChild == null && _displayedSecondaryChild != null) {
+      if (_secondaryAnimController.status != AnimationStatus.reverse &&
+          _secondaryAnimController.status != AnimationStatus.dismissed) {
+        _secondaryAnimController.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _secondaryAnimController.dispose();
+    _tapTimer?.cancel();
+    _scrollController.dispose();
+    globalIsHoveringFloatingPill = false;
+    super.dispose();
+  }
+
+  void _handleRotate(bool clockwise) {
+    Offset? gripCenter;
+    final box = _dragHandleKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      gripCenter = box.localToGlobal(Offset(box.size.width / 2.0, box.size.height / 2.0));
+    }
+    if (widget.onRotate != null) {
+      widget.onRotate!(clockwise, gripCenter);
+    } else if (widget.categoryKey != null) {
+      FloatingBarsSpatialCoordinator.instance.rotateCategory(
+        categoryKey: widget.categoryKey!,
+        clockwise: clockwise,
+        gripCenter: gripCenter,
+      );
+    } else if (widget.onToggleAxis != null && clockwise) {
+      widget.onToggleAxis!(gripCenter);
+    }
+  }
+
+  void _onGripTap() {
+    _tapTimer?.cancel();
+    _tapCount++;
+    _tapTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!mounted) return;
+      if (_tapCount == 1) {
+        _handleRotate(false); // 1 clique esquerdo: gira no sentido anti-horário
+      } else if (_tapCount == 2) {
+        if (widget.isDetached) {
+          if (widget.onReattach != null) {
+            widget.onReattach!();
+          } else if (widget.categoryKey != null) {
+            FloatingBarsSpatialCoordinator.instance.reattachCategory(widget.categoryKey!);
+          }
+        } else {
+          if (widget.onDetach != null) {
+            widget.onDetach!();
+          } else if (widget.categoryKey != null) {
+            final box = context.findRenderObject() as RenderBox?;
+            final offset = box != null ? box.localToGlobal(Offset.zero) : Offset.zero;
+            FloatingBarsSpatialCoordinator.instance.toggleCategoryDetach(widget.categoryKey!, offset);
+          }
+        }
+      } else if (_tapCount >= 3) {
+        // 3 cliques: resetar para origem padrão
+        if (widget.onReset != null) {
+          widget.onReset!();
+        } else if (widget.categoryKey != null) {
+          FloatingBarsSpatialCoordinator.instance.resetCategory(widget.categoryKey!);
+        }
+      }
+      _tapCount = 0;
+    });
+  }
+
+  void _onGripSecondaryTap() {
+    _tapTimer?.cancel();
+    _tapCount = 0;
+    _handleRotate(true); // Clique com botão direito: gira no sentido horário
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _tapTimer?.cancel();
+    _tapCount = 0;
+    globalIsDraggingFloatingBar = true;
+    setState(() => _isDragging = true);
+    widget.onDragStart?.call(details);
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    widget.onDragUpdate?.call(details);
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    globalIsDraggingFloatingBar = false;
+    setState(() => _isDragging = false);
+    widget.onDragEnd?.call(details);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.categoryKey != null && !_isDragging) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _isDragging) return;
+        final box = _mainPillKey.currentContext?.findRenderObject() as RenderBox?;
+        if (box != null && box.hasSize) {
+          FloatingBarsSpatialCoordinator.instance.reportMeasuredBarSize(
+            widget.categoryKey!,
+            widget.direction,
+            box.size,
+          );
+        }
+      });
+    }
+
+    return ListenableBuilder(
+      listenable: MoscaroThemeController.instance,
+      builder: (context, _) {
+        final theme = MoscaroThemeController.instance.currentTheme;
+        final categoryOrientation = widget.categoryKey != null
+            ? FloatingBarsSpatialCoordinator.instance.getCategoryOrientation(widget.categoryKey!)
+            : null;
+        final orientation = widget.orientation ??
+            (categoryOrientation != null && categoryOrientation.axis == widget.direction
+                ? categoryOrientation
+                : BarOrientation.fromAxis(widget.direction));
+        final effectiveAxis = orientation.axis;
+        final isHorizontal = effectiveAxis == Axis.horizontal;
+        final textDirection = orientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
+        final verticalDirection = orientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
+
+        final dragHandle = Tooltip(
+          decoration: BoxDecoration(
+            color: theme.glassColor,
+            borderRadius: BorderRadius.circular(10.0),
+            border: Border.all(
+              color: MoscaroTokens.isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.35),
+                blurRadius: 12.0,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          textStyle: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 11.0,
+            fontWeight: FontWeight.w500,
+            color: MoscaroTokens.textPrimary,
+            height: 1.35,
+          ),
+          message: 'Arraste: Mover / Ancorar aos Trilhos\nBotão Esquerdo: Girar Anti-horário\nBotão Direito: Girar Horário\n2 Cliques: ${widget.isDetached ? "Reancorar ao Card" : "Destacar Barra"}\n3 Cliques: Resetar Posição Padrão',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: GestureDetector(
+              key: _dragHandleKey,
+              behavior: HitTestBehavior.opaque,
+              onTap: _onGripTap,
+              onSecondaryTap: _onGripSecondaryTap,
+              onPanStart: _handleDragStart,
+              onPanUpdate: _handleDragUpdate,
+              onPanEnd: _handleDragEnd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 5.0),
+                child: SvgIcon(
+                  name: 'drag_grip',
+                  size: 14,
+                  color: widget.isDetached ? theme.accentPrimary : MoscaroTokens.iconInactive,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final divider = Container(
+          width: isHorizontal ? 1 : 16,
+          height: isHorizontal ? 16 : 1,
+          color: MoscaroTokens.borderSubtle,
+        );
+
+        final shellContent = Flex(
+          direction: effectiveAxis,
+          textDirection: textDirection,
+          verticalDirection: verticalDirection,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            dragHandle,
+            divider,
+            Flexible(
+              child: Listener(
+                onPointerSignal: (event) {
+                  if (event is PointerScrollEvent && _scrollController.hasClients) {
+                    final delta = effectiveAxis == Axis.horizontal
+                        ? (event.scrollDelta.dx != 0 ? event.scrollDelta.dx : event.scrollDelta.dy)
+                        : event.scrollDelta.dy;
+                    final target = (_scrollController.offset + delta).clamp(
+                      0.0,
+                      _scrollController.position.maxScrollExtent,
+                    );
+                    _scrollController.jumpTo(target);
+                  }
+                },
+                child: MoscaroSleekScrollbar(
+                  key: ValueKey(effectiveAxis),
+                  controller: _scrollController,
+                  scrollDirection: effectiveAxis,
+                  thickness: 3.0,
+                  thumbVisibility: false,
+                  child: SingleChildScrollView(
+                    key: ValueKey('scroll_$effectiveAxis'),
+                    controller: _scrollController,
+                    scrollDirection: effectiveAxis,
+                    physics: const ClampingScrollPhysics(),
+                    child: widget.child,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+
+        final mainCapsule = Container(
+          constraints: BoxConstraints(
+            maxWidth: isHorizontal ? widget.maxCrossLength : 320.0,
+            maxHeight: isHorizontal ? 260.0 : widget.maxCrossLength,
+          ),
+          child: RepaintBoundary(
+            key: _mainPillKey,
+            child: shellContent.moscaroV2(
+              borderRadius: MoscaroTokens.radiusPill,
+              enableBlur: MoscaroTokens.enableCardsBlur,
+              borderColor: _isDragging
+                  ? theme.accentPrimary.withValues(alpha: 0.65)
+                  : (MoscaroTokens.isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
+              borderWidth: _isDragging ? MoscaroTokens.borderWidthAurora : MoscaroTokens.borderWidthSubtle,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            ),
+          ),
+        );
+
+        final interactiveCapsule = MouseRegion(
+          hitTestBehavior: HitTestBehavior.opaque,
+          onEnter: (_) => globalIsHoveringFloatingPill = true,
+          onHover: (_) => globalIsHoveringFloatingPill = true,
+          onExit: (_) => globalIsHoveringFloatingPill = false,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerDown: (_) {
+              globalIsHoveringFloatingPill = true;
+            },
+            child: IgnorePointer(
+              ignoring: widget.isEvadingStroke,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 120),
+                opacity: widget.isEvadingStroke ? 0.18 : 1.0,
+                child: AnimatedScale(
+                  duration: const Duration(milliseconds: 140),
+                  scale: _isDragging ? 1.025 : (widget.isEvadingStroke ? 0.985 : 1.0),
+                  curve: Curves.easeOutCubic,
+                  child: mainCapsule,
+                ),
+              ),
+            ),
+          ),
+        );
+
+        Widget fullLayout;
+        if (_displayedSecondaryChild != null) {
+          const double gap = 6.0;
+          final coordinator = FloatingBarsSpatialCoordinator.instance;
+          final viewport = coordinator.viewportSize;
+          const topSafe = FloatingBarsSpatialCoordinator.topSafeInset;
+          const bottomSafe = FloatingBarsSpatialCoordinator.bottomSafeInset;
+          final rightSafe = coordinator.rightSafeInset;
+          final leftSafe = coordinator.leftSafeInset;
+
+          final ctx = _mainPillKey.currentContext;
+          final pillBox = (ctx != null && ctx.mounted) ? ctx.findRenderObject() as RenderBox? : null;
+          final currentGlobalOffset = (pillBox != null && pillBox.hasSize)
+              ? pillBox.localToGlobal(Offset.zero)
+              : null;
+          final effectiveGlobalOffset = currentGlobalOffset ??
+              widget.screenOffset ??
+              (widget.categoryKey != null ? coordinator.getBarScreenRect(widget.categoryKey!)?.topLeft : null);
+
+          final double estWingWidth = widget.secondaryEstimatedSize?.width ?? 320.0;
+          final double estWingHeight = widget.secondaryEstimatedSize?.height ?? 34.0;
+
+          // Vertical dynamic alignment and clamping
+          double? localTop;
+          if (!isHorizontal) {
+            final anchorY = _displayedAnchorOffsetY ?? 20.0;
+            final double wingHeight = estWingHeight;
+            if (effectiveGlobalOffset != null) {
+              final double desiredGlobalY = effectiveGlobalOffset.dy + anchorY - (wingHeight / 2.0);
+              final double maxGlobalY = math.max(topSafe, viewport.height - bottomSafe - wingHeight);
+              final double clampedGlobalY = desiredGlobalY.clamp(topSafe, maxGlobalY);
+              localTop = math.max(0.0, clampedGlobalY - effectiveGlobalOffset.dy);
+            } else {
+              localTop = math.max(0.0, anchorY - (wingHeight / 2.0));
+            }
+          }
+
+          // Horizontal dynamic flip (Smart-Flip against AI sidebar & right screen border)
+          bool effectiveLeftward = widget.openPopoversLeftward;
+          if (!isHorizontal && effectiveGlobalOffset != null) {
+            final double approxWingWidth = estWingWidth;
+            final double spaceOnRight = viewport.width - rightSafe - (effectiveGlobalOffset.dx + 44.0 + gap);
+            final double spaceOnLeft = effectiveGlobalOffset.dx - leftSafe - gap;
+            if (spaceOnRight < approxWingWidth && spaceOnLeft >= approxWingWidth) {
+              effectiveLeftward = true;
+            } else if (spaceOnLeft < approxWingWidth && spaceOnRight >= approxWingWidth) {
+              effectiveLeftward = false;
+            }
+          }
+
+          final animatedWing = AnimatedBuilder(
+            animation: _secondaryAnimController,
+            builder: (context, child) {
+              final curveVal = CurvedAnimation(
+                parent: _secondaryAnimController,
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              );
+              Offset slideOffset;
+              Alignment scaleAlignment;
+              if (isHorizontal) {
+                slideOffset = widget.openPopoversUpward
+                    ? Tween<Offset>(begin: const Offset(0.0, 0.15), end: Offset.zero).evaluate(curveVal)
+                    : Tween<Offset>(begin: const Offset(0.0, -0.15), end: Offset.zero).evaluate(curveVal);
+                scaleAlignment = widget.openPopoversUpward ? Alignment.bottomCenter : Alignment.topCenter;
+              } else {
+                slideOffset = effectiveLeftward
+                    ? Tween<Offset>(begin: const Offset(0.15, 0.0), end: Offset.zero).evaluate(curveVal)
+                    : Tween<Offset>(begin: const Offset(-0.15, 0.0), end: Offset.zero).evaluate(curveVal);
+                scaleAlignment = effectiveLeftward ? Alignment.centerRight : Alignment.centerLeft;
+              }
+
+              final scaleVal = Tween<double>(begin: 0.92, end: 1.0).evaluate(curveVal);
+
+              return Transform.translate(
+                offset: Offset(slideOffset.dx * 30.0, slideOffset.dy * 30.0),
+                child: Transform.scale(
+                  scale: scaleVal,
+                  alignment: scaleAlignment,
+                  child: Opacity(
+                    opacity: _secondaryAnimController.value.clamp(0.0, 1.0),
+                    child: RepaintBoundary(child: child),
+                  ),
+                ),
+              );
+            },
+            child: _displayedSecondaryChild!,
+          );
+
+          final interactiveWing = MouseRegion(
+            hitTestBehavior: HitTestBehavior.opaque,
+            onEnter: (_) => globalIsHoveringFloatingPill = true,
+            onHover: (_) => globalIsHoveringFloatingPill = true,
+            onExit: (_) => globalIsHoveringFloatingPill = false,
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (_) {
+                globalIsHoveringFloatingPill = true;
+              },
+              child: animatedWing,
+            ),
+          );
+
+          fullLayout = InfiniteHitTestStack(
+            clipBehavior: Clip.none,
+            alignment: isHorizontal
+                ? (effectiveLeftward ? Alignment.bottomRight : Alignment.bottomLeft)
+                : (effectiveLeftward ? Alignment.topRight : Alignment.topLeft),
+            children: [
+              // Dummy sizing box ensuring parent RenderBoxes encompass the full cluster bounds!
+              SizedBox(
+                width: isHorizontal ? null : (44.0 + gap + math.max(340.0, estWingWidth)),
+                height: isHorizontal ? (38.0 + gap + math.max(38.0, estWingHeight)) : null,
+              ),
+              interactiveCapsule,
+              Positioned(
+                bottom: isHorizontal && widget.openPopoversUpward ? 38.0 + gap : null,
+                top: isHorizontal && !widget.openPopoversUpward ? 38.0 + gap : localTop,
+                right: !isHorizontal && effectiveLeftward ? 44.0 + gap : null,
+                left: !isHorizontal && !effectiveLeftward ? 44.0 + gap : null,
+                child: interactiveWing,
+              ),
+            ],
+          );
+        } else {
+          fullLayout = InfiniteHitTestStack(
+            clipBehavior: Clip.none,
+            alignment: isHorizontal ? Alignment.bottomLeft : Alignment.topLeft,
+            children: [
+              interactiveCapsule,
+            ],
+          );
+        }
+
+        return ContextualBarLayoutScope(
+          openPopoversUpward: widget.openPopoversUpward,
+          openPopoversLeftward: widget.openPopoversLeftward,
+          direction: effectiveAxis,
+          orientation: orientation,
+          child: fullLayout,
+        );
+      },
+    );
+  }
+}

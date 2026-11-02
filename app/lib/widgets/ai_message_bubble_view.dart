@@ -757,101 +757,96 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
         }
 
         commitBlock(
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 6),
-              decoration: BoxDecoration(
-                color: calloutColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: calloutColor.withValues(alpha: 0.25),
-                  width: 1.0,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: calloutColor.withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
+          Container(
+            margin: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(
+              color: calloutColor.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: calloutColor.withValues(alpha: 0.25),
+                width: 1.0,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: calloutColor.withValues(alpha: 0.08),
+                  blurRadius: 10,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(9),
               child: IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
                       width: 4.0,
-                      decoration: BoxDecoration(
-                        color: calloutColor,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(10),
-                          bottomLeft: Radius.circular(10),
-                        ),
-                      ),
+                      color: calloutColor,
                     ),
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                         child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    SvgIcon(assetName: calloutIcon, color: calloutColor, size: 13),
-                    const SizedBox(width: 7),
-                    Text(
-                      displayTitle,
-                      style: TextStyle(
-                        color: calloutColor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.7,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                SvgIcon(assetName: calloutIcon, color: calloutColor, size: 13),
+                                const SizedBox(width: 7),
+                                Text(
+                                  displayTitle,
+                                  style: TextStyle(
+                                    color: calloutColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 0.7,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (calloutLines.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              ...calloutLines.map((cl) {
+                                final trimmedCl = cl.trim();
+                                if ((trimmedCl.startsWith(r'$$') && trimmedCl.endsWith(r'$$') && trimmedCl.length > 4) ||
+                                    (trimmedCl.startsWith(r'\[') && trimmedCl.endsWith(r'\]') && trimmedCl.length > 4)) {
+                                  final mathStr = trimmedCl.substring(2, trimmedCl.length - 2).trim();
+                                  return _buildMathBlock(
+                                    mathStr,
+                                    calloutColor,
+                                    fontSize: fontSize * 0.95,
+                                    isStreaming: isStreaming,
+                                  );
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 2.5),
+                                  child: Text.rich(
+                                    TextSpan(
+                                      children: _parseInlineSpans(
+                                        cl,
+                                        calloutColor,
+                                        MoscaroTokens.textPrimary.withValues(alpha: 0.95),
+                                        baseFontSize: fontSize * 0.92,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ],
                 ),
-                if (calloutLines.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  ...calloutLines.map((cl) {
-                    final trimmedCl = cl.trim();
-                    if ((trimmedCl.startsWith(r'$$') && trimmedCl.endsWith(r'$$') && trimmedCl.length > 4) ||
-                        (trimmedCl.startsWith(r'\[') && trimmedCl.endsWith(r'\]') && trimmedCl.length > 4)) {
-                      final mathStr = trimmedCl.substring(2, trimmedCl.length - 2).trim();
-                      return _buildMathBlock(
-                        mathStr,
-                        calloutColor,
-                        fontSize: fontSize * 0.95,
-                        isStreaming: isStreaming,
-                      );
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 2.5),
-                      child: Text.rich(
-                        TextSpan(
-                          children: _parseInlineSpans(
-                            cl,
-                            calloutColor,
-                            MoscaroTokens.textPrimary.withValues(alpha: 0.95),
-                            baseFontSize: fontSize * 0.92,
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-                ],
-              ],
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  ),
-),
-),
-i,
-isComplete: i < rawLines.length,
-);
+          i,
+          isComplete: i < rawLines.length,
+        );
         continue;
       }
 
@@ -1103,7 +1098,6 @@ isComplete: i < rawLines.length,
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.12),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-              border: Border(bottom: BorderSide(color: accent.withValues(alpha: 0.24), width: 1.0)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1124,6 +1118,10 @@ isComplete: i < rawLines.length,
                 ),
               ],
             ),
+          ),
+          Container(
+            height: 1.0,
+            color: accent.withValues(alpha: 0.24),
           ),
           Padding(
             padding: const EdgeInsets.all(12),

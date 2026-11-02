@@ -5,9 +5,9 @@ import '../models/canvas_card_model.dart';
 import '../services/media_compression_service.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import '../theme/moscaro_v2_extension.dart';
 import 'media_orientation_popover.dart';
 import 'svg_icon.dart';
+import 'canvas_contextual_bar_shell.dart';
 
 /// Pílula Flutuante de Ações para o Card de Mídia (100% Moscaro Glass v2).
 /// Totalmente integrada ao MoscaroThemeController, reativa a temas claros/escuros e livre de emojis.
@@ -23,6 +23,18 @@ class MediaCardFloatingPill extends StatefulWidget {
   final Offset Function()? getCardScreenCenter;
   final ValueChanged<double>? onTransientRotationChanged;
   final ValueChanged<double>? onRotationEnd;
+  final Axis direction;
+  final bool isDetached;
+  final bool isEvadingStroke;
+  final GestureDragStartCallback? onDragStart;
+  final GestureDragUpdateCallback? onDragUpdate;
+  final GestureDragEndCallback? onDragEnd;
+  final void Function([Offset? gripCenter])? onToggleAxis;
+  final void Function(bool clockwise, [Offset? gripCenter])? onRotate;
+  final VoidCallback? onReattach;
+  final VoidCallback? onReset;
+  final bool openPopoversUpward;
+  final bool openPopoversLeftward;
 
   const MediaCardFloatingPill({
     super.key,
@@ -37,6 +49,18 @@ class MediaCardFloatingPill extends StatefulWidget {
     this.getCardScreenCenter,
     this.onTransientRotationChanged,
     this.onRotationEnd,
+    this.direction = Axis.horizontal,
+    this.isDetached = false,
+    this.isEvadingStroke = false,
+    this.openPopoversUpward = false,
+    this.openPopoversLeftward = false,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+    this.onToggleAxis,
+    this.onRotate,
+    this.onReattach,
+    this.onReset,
   });
 
   @override
@@ -120,9 +144,25 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
         final themeAccent = theme.accentPrimary;
         final dividerColor = isLight ? Colors.black12 : Colors.white12;
 
-        final pillRow = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
+        final isHorizontal = widget.direction == Axis.horizontal;
+        final pillRow = Container(
+          padding: isHorizontal
+              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+              : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+          decoration: BoxDecoration(
+            color: isLight
+                ? Colors.black.withValues(alpha: 0.035)
+                : Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+            border: Border.all(
+              color: isLight
+                  ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
+                  : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
+              width: 0.8,
+            ),
+          ),
+          child: Flex(
+            direction: widget.direction,
             mainAxisSize: MainAxisSize.min,
             children: [
               // Ação IA: Resolver Exercício com IA
@@ -161,10 +201,13 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
                 ),
 
               Container(
-                width: 1.0,
-                height: 18.0,
+                width: isHorizontal ? 1.0 : 18.0,
+                height: isHorizontal ? 18.0 : 1.0,
                 color: dividerColor,
-                margin: const EdgeInsets.symmetric(horizontal: 4.0),
+                margin: EdgeInsets.symmetric(
+                  horizontal: isHorizontal ? 4.0 : 0.0,
+                  vertical: isHorizontal ? 0.0 : 4.0,
+                ),
               ),
 
               // Botão de Rotação / Orientação (Abre o popover Moscaro v2 ancorado)
@@ -187,10 +230,13 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
               ),
 
               Container(
-                width: 1.0,
-                height: 18.0,
+                width: isHorizontal ? 1.0 : 18.0,
+                height: isHorizontal ? 18.0 : 1.0,
                 color: dividerColor,
-                margin: const EdgeInsets.symmetric(horizontal: 4.0),
+                margin: EdgeInsets.symmetric(
+                  horizontal: isHorizontal ? 4.0 : 0.0,
+                  vertical: isHorizontal ? 0.0 : 4.0,
+                ),
               ),
 
               // Duplicar Card
@@ -209,53 +255,61 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
               ),
             ],
           ),
-        ).moscaroV2(
-          borderRadius: 24.0,
-          padding: EdgeInsets.zero,
         );
 
-        final pillWithPopover = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              reverseDuration: const Duration(milliseconds: 130),
-              switchInCurve: Curves.easeOutBack,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.88, end: 1.0).animate(animation),
-                    alignment: Alignment.bottomCenter,
-                    child: child,
+        final layoutScope = ContextualBarLayoutScope.of(context);
+        final openLeftward = layoutScope?.openPopoversLeftward ?? false;
+
+        final popoverWidget = AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          reverseDuration: const Duration(milliseconds: 130),
+          switchInCurve: Curves.easeOutBack,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            return FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.88, end: 1.0).animate(animation),
+                alignment: isHorizontal ? Alignment.bottomCenter : Alignment.centerRight,
+                child: child,
+              ),
+            );
+          },
+          child: _isOrientationPopoverOpen
+              ? Padding(
+                  key: const ValueKey('media_orientation_popover_open'),
+                  padding: isHorizontal
+                      ? const EdgeInsets.only(bottom: 6.0)
+                      : EdgeInsets.only(
+                          right: openLeftward ? 6.0 : 0.0,
+                          left: openLeftward ? 0.0 : 6.0,
+                        ),
+                  child: MediaOrientationPopover(
+                    onRotateCw: _handleRotateCw,
+                    onRotateCcw: _handleRotateCcw,
+                    onFlipH: _handleFlipH,
+                    onFlipV: _handleFlipV,
                   ),
-                );
-              },
-              child: _isOrientationPopoverOpen
-                  ? Padding(
-                      key: const ValueKey('media_orientation_popover_open'),
-                      padding: const EdgeInsets.only(bottom: 6.0),
-                      child: MediaOrientationPopover(
-                        onRotateCw: _handleRotateCw,
-                        onRotateCcw: _handleRotateCcw,
-                        onFlipH: _handleFlipH,
-                        onFlipV: _handleFlipV,
-                      ),
-                    )
-                  : const SizedBox.shrink(key: ValueKey('media_orientation_popover_closed')),
-            ),
-            pillRow,
-          ],
+                )
+              : const SizedBox.shrink(key: ValueKey('media_orientation_popover_closed')),
         );
 
-        // Zoom-Invariante: Mantém a barra exatamente com o mesmo tamanho físico na tela
-        final effectiveZoom = (widget.zoomScale > 0 ? widget.zoomScale : 1.0).clamp(0.2, 5.0);
-        return Transform.scale(
-          scale: 1.0 / effectiveZoom,
-          alignment: Alignment.bottomCenter,
-          child: pillWithPopover,
+        return CanvasContextualBarShell(
+          categoryKey: 'media_card',
+          direction: widget.direction,
+          isDetached: widget.isDetached,
+          isEvadingStroke: widget.isEvadingStroke,
+          openPopoversUpward: widget.openPopoversUpward,
+          openPopoversLeftward: widget.openPopoversLeftward,
+          onDragStart: widget.onDragStart,
+          onDragUpdate: widget.onDragUpdate,
+          onDragEnd: widget.onDragEnd,
+          onToggleAxis: widget.onToggleAxis,
+          onRotate: widget.onRotate,
+          onReattach: widget.onReattach,
+          onReset: widget.onReset,
+          secondaryChild: _isOrientationPopoverOpen ? popoverWidget : null,
+          child: pillRow,
         );
       },
     );

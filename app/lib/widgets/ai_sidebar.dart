@@ -30,6 +30,8 @@ class AiSidebar extends StatefulWidget {
   final ValueChanged<AiMessage> onInsertIntoCanvas;
   final VoidCallback onOpenSettings;
   final VoidCallback? onSelectCanvasArea;
+  final ValueChanged<double>? onWidthChanged;
+  final ValueChanged<bool>? onResizingChanged;
 
   const AiSidebar({
     super.key,
@@ -47,6 +49,8 @@ class AiSidebar extends StatefulWidget {
     required this.onInsertIntoCanvas,
     required this.onOpenSettings,
     this.onSelectCanvasArea,
+    this.onWidthChanged,
+    this.onResizingChanged,
   });
 
   @override
@@ -96,6 +100,7 @@ class AiSidebarState extends State<AiSidebar> {
     _scrollController.addListener(_checkScrollPosition);
     final settings = SettingsService.instance.settings;
     _widthNotifier = ValueNotifier<double>(settings.aiSidebarWidth);
+    widget.onWidthChanged?.call(settings.aiSidebarWidth);
     _customFontSize = settings.aiSidebarFontSize;
     if (widget.isOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -300,6 +305,7 @@ class AiSidebarState extends State<AiSidebar> {
                               onPressed: () {
                                 final targetWidth = isExpanded ? 480.0 : 700.0;
                                 _widthNotifier.value = targetWidth;
+                                widget.onWidthChanged?.call(targetWidth);
                                 SettingsService.instance.updateSettings(settings.copyWith(aiSidebarWidth: targetWidth));
                               },
                             ),
@@ -519,6 +525,7 @@ class AiSidebarState extends State<AiSidebar> {
             _dragStartGlobalX = details.globalPosition.dx;
             _dragStartWidth = currentWidth;
             setState(() => _isResizing = true);
+            widget.onResizingChanged?.call(true);
           },
           onHorizontalDragUpdate: (details) {
             final now = DateTime.now().millisecondsSinceEpoch;
@@ -528,16 +535,19 @@ class AiSidebarState extends State<AiSidebar> {
             if ((newW - _widthNotifier.value).abs() >= 1.5) {
               _lastResizeTime = now;
               _widthNotifier.value = newW;
+              widget.onWidthChanged?.call(newW);
             }
           },
           onHorizontalDragEnd: (_) {
             setState(() => _isResizing = false);
+            widget.onResizingChanged?.call(false);
             SettingsService.instance.updateSettings(
               SettingsService.instance.settings.copyWith(aiSidebarWidth: _widthNotifier.value),
             );
           },
           onHorizontalDragCancel: () {
             setState(() => _isResizing = false);
+            widget.onResizingChanged?.call(false);
           },
           child: Center(
             child: AnimatedContainer(

@@ -172,6 +172,12 @@ class CanvasCardModel {
   /// Retorna a altura mínima requerida para acomodar todo o conteúdo sem barras de rolagem
   double get minHeight => cachedMinHeight;
 
+  /// Retorna a altura visual efetiva do card, garantindo que todo o conteúdo caiba
+  double get effectiveHeight {
+    if (isCollapsed) return 36.0;
+    return math.max(height, cachedMinHeight);
+  }
+
   /// Retorna a área mínima (largura * altura mínima) requerida pelo conteúdo.
   double get minArea => width * cachedMinHeight;
 

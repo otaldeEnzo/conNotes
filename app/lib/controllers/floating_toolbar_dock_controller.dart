@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../models/bar_orientation.dart';
 import '../models/floating_bar_dock_state.dart';
 
 /// Controlador reativo para a movimentação, ancoragem magnética e orientação da Toolbar Principal.
@@ -10,6 +11,30 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
   FloatingBarDockState get state => value;
   ValueNotifier<FloatingBarDockState> get stateNotifier => this;
 
+  /// Inicia o arraste calibrando a posição normalizada exatamente com a coordenada renderizada na tela,
+  /// evitando qualquer salto ou teleporte quando a barra é clicada em estado ancorado.
+  void startDrag(
+    Offset currentTopLeft,
+    Size viewportSize,
+    Size barSize, {
+    double leftSafeInset = 12.0,
+    double rightSafeInset = 12.0,
+    double topSafeInset = 98.0,
+    double bottomSafeInset = 16.0,
+  }) {
+    final usableW = math.max(1.0, viewportSize.width - leftSafeInset - rightSafeInset - barSize.width);
+    final usableH = math.max(1.0, viewportSize.height - topSafeInset - bottomSafeInset - barSize.height);
+
+    final normalizedX = ((currentTopLeft.dx - leftSafeInset) / usableW).clamp(0.0, 1.0);
+    final normalizedY = ((currentTopLeft.dy - topSafeInset) / usableH).clamp(0.0, 1.0);
+
+    value = value.copyWith(
+      zone: ToolbarDockZone.floating,
+      normalizedPosition: Offset(normalizedX, normalizedY),
+      clearSnapPreview: true,
+    );
+  }
+
   /// Atualiza a posição durante o arraste em tempo real (144Hz) e detecta aproximação magnética das 3 bordas.
   void updateDrag(
     Offset globalDelta,
@@ -17,7 +42,7 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
     Size barSize, {
     double leftSafeInset = 12.0,
     double rightSafeInset = 12.0,
-    double topSafeInset = 68.0,
+    double topSafeInset = 98.0,
     double bottomSafeInset = 16.0,
   }) {
     final current = value;
@@ -31,12 +56,12 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
     final newY = (currentY + globalDelta.dy).clamp(topSafeInset, topSafeInset + usableH);
 
     final newNormalized = Offset(
-      (newX - leftSafeInset) / usableW,
-      (newY - topSafeInset) / usableH,
+      usableW > 0 ? (newX - leftSafeInset) / usableW : 0.5,
+      usableH > 0 ? (newY - topSafeInset) / usableH : 0.5,
     );
 
-    // Detecção das 3 bordas magnéticas permitidas (< 32px): Esquerda, Direita e Base
-    const double snapThreshold = 32.0;
+    // Detecção das 3 bordas magnéticas permitidas (< 75px): Esquerda, Direita e Base
+    const double snapThreshold = 75.0;
     ToolbarDockZone? snapPreview;
 
     final distLeft = newX - leftSafeInset;
@@ -81,23 +106,206 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
     }
   }
 
-  /// Alterna a orientação entre Horizontal e Vertical.
-  /// Se ancorada em Base, muda para floating na mesma coordenada e adota Vertical.
-  void toggleAxis() {
-    final current = value;
-    final nextAxis = current.axis == Axis.horizontal ? Axis.vertical : Axis.horizontal;
-    ToolbarDockZone nextZone = current.zone;
+  static Offset getGripOffsetForOrientation(BarOrientation orientation, Size size) {
+    switch (orientation) {
+      case BarOrientation.deg0:
+        return Offset(math.min(size.height / 2.0, 18.0), size.height / 2.0);
+      case BarOrientation.deg90:
+        return Offset(size.width / 2.0, math.min(size.width / 2.0, 18.0));
+      case BarOrientation.deg180:
+        return Offset(size.width - math.min(size.height / 2.0, 18.0), size.height / 2.0);
+      case BarOrientation.deg270:
+        return Offset(size.width / 2.0, size.height - math.min(size.width / 2.0, 18.0));
+    }
+  }
 
-    if (current.zone == ToolbarDockZone.bottomCenter && nextAxis == Axis.vertical) {
-      nextZone = ToolbarDockZone.floating;
-    } else if ((current.zone == ToolbarDockZone.leftCenter || current.zone == ToolbarDockZone.rightCenter) &&
-        nextAxis == Axis.horizontal) {
-      nextZone = ToolbarDockZone.floating;
+  /// Alterna a orientação no ciclo de 4 orientações (0°, 90°, 180°, 270°).
+  /// [clockwise] = true: Sentido Horário (botão esquerdo).
+  /// [clockwise] = false: Sentido Anti-Horário (botão direito).
+  void rotate({
+    required bool clockwise,
+    Offset? gripCenterGlobal,
+    Size? viewportSize,
+    Size? currentBarSize,
+    double leftSafeInset = 12.0,
+    double rightSafeInset = 12.0,
+    double topSafeInset = 98.0,
+    double bottomSafeInset = 16.0,
+  }) {
+    final current = value;
+    final BarOrientation nextOrientation;
+    if (current.zone == ToolbarDockZone.leftCenter) {
+      // Opção B no trilho vertical esquerdo: deg90 <-> deg0 <-> deg270
+      // Sentido Horário (clockwise=true): deg0 -> deg90 -> deg270 -> deg0
+      // Sentido Anti-Horário (clockwise=false): deg0 -> deg270 -> deg90 -> deg0
+      if (clockwise) {
+        switch (current.orientation) {
+          case BarOrientation.deg0:
+            nextOrientation = BarOrientation.deg90;
+            break;
+          case BarOrientation.deg90:
+            nextOrientation = BarOrientation.deg270;
+            break;
+          case BarOrientation.deg270:
+          case BarOrientation.deg180:
+            nextOrientation = BarOrientation.deg0;
+            break;
+        }
+      } else {
+        switch (current.orientation) {
+          case BarOrientation.deg0:
+            nextOrientation = BarOrientation.deg270;
+            break;
+          case BarOrientation.deg270:
+            nextOrientation = BarOrientation.deg90;
+            break;
+          case BarOrientation.deg90:
+          case BarOrientation.deg180:
+            nextOrientation = BarOrientation.deg0;
+            break;
+        }
+      }
+    } else if (current.zone == ToolbarDockZone.rightCenter) {
+      // Opção B no trilho vertical direito: deg90 <-> deg180 <-> deg270
+      // Rotação Horária (clockwise=true): deg180 -> deg90 -> deg270 -> deg180
+      // Rotação Anti-Horária (clockwise=false): deg90 -> deg180 -> deg270 -> deg90
+      if (clockwise) {
+        switch (current.orientation) {
+          case BarOrientation.deg180:
+            nextOrientation = BarOrientation.deg90;
+            break;
+          case BarOrientation.deg90:
+            nextOrientation = BarOrientation.deg270;
+            break;
+          case BarOrientation.deg270:
+          case BarOrientation.deg0:
+            nextOrientation = BarOrientation.deg180;
+            break;
+        }
+      } else {
+        switch (current.orientation) {
+          case BarOrientation.deg90:
+            nextOrientation = BarOrientation.deg180;
+            break;
+          case BarOrientation.deg180:
+            nextOrientation = BarOrientation.deg270;
+            break;
+          case BarOrientation.deg270:
+          case BarOrientation.deg0:
+            nextOrientation = BarOrientation.deg90;
+            break;
+        }
+      }
+    } else {
+      nextOrientation = clockwise
+          ? current.orientation.rotateClockwise()
+          : current.orientation.rotateCounterClockwise();
+    }
+
+    if (viewportSize != null) {
+      final oldSize = currentBarSize ??
+          (current.orientation.isHorizontal ? const Size(420, 36) : const Size(36, 420));
+      final newSize = current.orientation.isHorizontal != nextOrientation.isHorizontal
+          ? Size(oldSize.height, oldSize.width)
+          : oldSize;
+
+      final oldGripOffset = getGripOffsetForOrientation(current.orientation, oldSize);
+      final newGripOffset = getGripOffsetForOrientation(nextOrientation, newSize);
+
+      final oldUsableW = math.max(1.0, viewportSize.width - leftSafeInset - rightSafeInset - oldSize.width);
+      final oldUsableH = math.max(1.0, viewportSize.height - topSafeInset - bottomSafeInset - oldSize.height);
+
+      double currentX;
+      double currentY;
+      switch (current.zone) {
+        case ToolbarDockZone.leftCenter:
+          if (current.orientation.isHorizontal) {
+            final vertThickness = oldSize.height;
+            final horizGripX = getGripOffsetForOrientation(current.orientation, oldSize).dx;
+            currentX = leftSafeInset + (vertThickness / 2.0) - horizGripX;
+          } else {
+            currentX = leftSafeInset;
+          }
+          currentY = topSafeInset + (current.normalizedPosition.dy * oldUsableH);
+          break;
+        case ToolbarDockZone.rightCenter:
+          if (current.orientation.isHorizontal) {
+            final vertThickness = oldSize.height;
+            final horizGripX = getGripOffsetForOrientation(current.orientation, oldSize).dx;
+            currentX = (viewportSize.width - rightSafeInset - vertThickness / 2.0) - horizGripX;
+          } else {
+            currentX = viewportSize.width - rightSafeInset - oldSize.width;
+          }
+          currentY = topSafeInset + (current.normalizedPosition.dy * oldUsableH);
+          break;
+        case ToolbarDockZone.bottomCenter:
+          currentX = leftSafeInset + (current.normalizedPosition.dx * oldUsableW);
+          currentY = viewportSize.height - bottomSafeInset - oldSize.height;
+          break;
+        case ToolbarDockZone.floating:
+          currentX = leftSafeInset + (current.normalizedPosition.dx * oldUsableW);
+          currentY = topSafeInset + (current.normalizedPosition.dy * oldUsableH);
+          break;
+      }
+
+      final effectiveGripCenter = gripCenterGlobal ?? (Offset(currentX, currentY) + oldGripOffset);
+      final newTopLeft = effectiveGripCenter - newGripOffset;
+
+      final newUsableW = math.max(1.0, viewportSize.width - leftSafeInset - rightSafeInset - newSize.width);
+      final newUsableH = math.max(1.0, viewportSize.height - topSafeInset - bottomSafeInset - newSize.height);
+
+      final clampedX = (newTopLeft.dx - leftSafeInset).clamp(0.0, newUsableW);
+      final clampedY = (newTopLeft.dy - topSafeInset).clamp(0.0, newUsableH);
+
+      final Offset newNorm;
+      switch (current.zone) {
+        case ToolbarDockZone.bottomCenter:
+          newNorm = Offset(clampedX / newUsableW, current.normalizedPosition.dy);
+          break;
+        case ToolbarDockZone.leftCenter:
+        case ToolbarDockZone.rightCenter:
+          newNorm = Offset(current.normalizedPosition.dx, clampedY / newUsableH);
+          break;
+        case ToolbarDockZone.floating:
+          newNorm = Offset(clampedX / newUsableW, clampedY / newUsableH);
+          break;
+      }
+
+      value = current.copyWith(
+        orientation: nextOrientation,
+        zone: current.zone,
+        normalizedPosition: newNorm,
+        clearSnapPreview: true,
+      );
+      return;
     }
 
     value = current.copyWith(
-      axis: nextAxis,
-      zone: nextZone,
+      orientation: nextOrientation,
+      zone: current.zone,
+    );
+  }
+
+  /// Alterna a orientação entre Horizontal e Vertical com rotação invariante ao redor do botão de drag.
+  /// Mantido para compatibilidade reversa.
+  void toggleAxis({
+    Offset? gripCenterGlobal,
+    Size? viewportSize,
+    Size? currentBarSize,
+    double leftSafeInset = 12.0,
+    double rightSafeInset = 12.0,
+    double topSafeInset = 98.0,
+    double bottomSafeInset = 16.0,
+  }) {
+    rotate(
+      clockwise: true,
+      gripCenterGlobal: gripCenterGlobal,
+      viewportSize: viewportSize,
+      currentBarSize: currentBarSize,
+      leftSafeInset: leftSafeInset,
+      rightSafeInset: rightSafeInset,
+      topSafeInset: topSafeInset,
+      bottomSafeInset: bottomSafeInset,
     );
   }
 
@@ -109,12 +317,12 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
     );
   }
 
-  /// Restaura para a posição padrão no topo central (duplo clique no drag grip).
+  /// Restaura para a posição padrão no centro da base (duplo clique no drag grip).
   void resetToDefault() {
     value = const FloatingBarDockState(
-      zone: ToolbarDockZone.floating,
-      normalizedPosition: Offset(0.5, 0.04),
-      axis: Axis.horizontal,
+      zone: ToolbarDockZone.bottomCenter,
+      normalizedPosition: Offset(0.5, 0.95),
+      orientation: BarOrientation.deg0,
       isMinimized: false,
     );
   }

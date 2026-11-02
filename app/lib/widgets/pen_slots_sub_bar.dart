@@ -1,5 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../controllers/floating_toolbar_dock_controller.dart';
+import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/stem_ink_theme_adapter.dart';
@@ -19,6 +21,7 @@ class PenSlotsSubBar extends StatefulWidget {
   final VoidCallback onAddNewSlot;
   final ValueChanged<String> onDeleteSlot;
   final Axis direction;
+  final BarOrientation orientation;
 
   const PenSlotsSubBar({
     super.key,
@@ -31,6 +34,7 @@ class PenSlotsSubBar extends StatefulWidget {
     required this.onAddNewSlot,
     required this.onDeleteSlot,
     this.direction = Axis.horizontal,
+    this.orientation = BarOrientation.deg0,
   });
 
   @override
@@ -42,15 +46,28 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
   OverlayEntry? _editorOverlay;
 
   @override
+  void initState() {
+    super.initState();
+    FloatingToolbarDockController.instance.addListener(_handleToolbarStateChange);
+  }
+
+  void _handleToolbarStateChange() {
+    if (_editorOverlay != null) {
+      _closeEditor();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant PenSlotsSubBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.isVisible && oldWidget.isVisible) {
+    if ((!widget.isVisible && oldWidget.isVisible) || oldWidget.direction != widget.direction) {
       _closeEditor();
     }
   }
 
   @override
   void dispose() {
+    FloatingToolbarDockController.instance.removeListener(_handleToolbarStateChange);
     _closeEditor();
     _scrollController.dispose();
     super.dispose();
@@ -64,6 +81,35 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
   void _openSlotEditor(BuildContext context, PenSlotPreset preset, Offset buttonOffset) {
     _closeEditor();
 
+    final isHorizontal = widget.direction == Axis.horizontal;
+    final screenSize = MediaQuery.of(context).size;
+    const double popoverWidth = 320.0;
+    const double popoverHeight = 440.0;
+
+    double? left;
+    double? right;
+    double? top;
+    double? bottom;
+
+    if (isHorizontal) {
+      final isNearBottom = buttonOffset.dy > (screenSize.height / 2.0);
+      left = (buttonOffset.dx - (popoverWidth / 2.0)).clamp(24.0, screenSize.width - popoverWidth - 24.0);
+      if (isNearBottom) {
+        bottom = screenSize.height - buttonOffset.dy + 12.0;
+      } else {
+        top = buttonOffset.dy + 48.0 + 12.0;
+      }
+    } else {
+      // No modo vertical, o seletor de cores DEVE abrir DO LADO da sub-barra:
+      final isNearRight = buttonOffset.dx > (screenSize.width / 2.0);
+      top = (buttonOffset.dy - (popoverHeight / 3.0)).clamp(72.0, screenSize.height - popoverHeight - 20.0);
+      if (isNearRight) {
+        right = (screenSize.width - buttonOffset.dx) + 16.0;
+      } else {
+        left = buttonOffset.dx + 48.0 + 16.0;
+      }
+    }
+
     _editorOverlay = OverlayEntry(
       builder: (context) => Stack(
         children: [
@@ -75,8 +121,10 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             ),
           ),
           Positioned(
-            left: (buttonOffset.dx - 120).clamp(24.0, MediaQuery.of(context).size.width - 320),
-            bottom: MediaQuery.of(context).size.height - buttonOffset.dy + 12,
+            left: left,
+            right: right,
+            top: top,
+            bottom: bottom,
             child: Material(
               color: Colors.transparent,
               child: PrecisionColorPicker(
@@ -117,6 +165,8 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
   @override
   Widget build(BuildContext context) {
     final isLight = MoscaroTokens.isLight;
+    final textDirection = widget.orientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
+    final verticalDirection = widget.orientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
 
     return IgnorePointer(
       ignoring: !widget.isVisible,
@@ -134,13 +184,17 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             child: Container(
               height: widget.direction == Axis.horizontal ? 44 : null,
               width: widget.direction == Axis.horizontal ? null : 44,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: widget.direction == Axis.horizontal
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
+                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
               constraints: BoxConstraints(
                 maxWidth: widget.direction == Axis.horizontal ? 520 : 64,
                 maxHeight: widget.direction == Axis.horizontal ? 64 : 520,
               ),
               child: Flex(
                 direction: widget.direction,
+                textDirection: textDirection,
+                verticalDirection: verticalDirection,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Carrossel Reordenável (Drag & Drop) de Slots
@@ -161,6 +215,8 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                           scrollDirection: widget.direction,
                           child: Flex(
                             direction: widget.direction,
+                            textDirection: textDirection,
+                            verticalDirection: verticalDirection,
                             mainAxisSize: MainAxisSize.min,
                             children: List.generate(widget.presets.length, (index) {
                               final preset = widget.presets[index];
@@ -248,7 +304,9 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
           },
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: widget.direction == Axis.horizontal
+                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             decoration: BoxDecoration(
               color: isSelected
                   ? (isLight ? displayColor.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.08))
@@ -262,27 +320,47 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                   ? [BoxShadow(color: displayColor.withValues(alpha: 0.4), blurRadius: 8)]
                   : null,
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Ícone SVG da ferramenta adaptado harmonicamente ao tema ativo
-                SvgIcon(
-                  name: _getToolIconName(preset.toolType),
-                  size: 15,
-                  color: displayColor,
-                ),
-                const SizedBox(width: 6),
-                // Ponto indicador do diâmetro/espessura
-                Container(
-                  width: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
-                  height: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
-                  decoration: BoxDecoration(
-                    color: displayColor,
-                    shape: BoxShape.circle,
+            child: widget.direction == Axis.horizontal
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Ícone SVG da ferramenta adaptado harmonicamente ao tema ativo
+                      SvgIcon(
+                        name: _getToolIconName(preset.toolType),
+                        size: 15,
+                        color: displayColor,
+                      ),
+                      const SizedBox(width: 6),
+                      // Ponto indicador do diâmetro/espessura
+                      Container(
+                        width: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
+                        height: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
+                        decoration: BoxDecoration(
+                          color: displayColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SvgIcon(
+                        name: _getToolIconName(preset.toolType),
+                        size: 15,
+                        color: displayColor,
+                      ),
+                      const SizedBox(height: 3),
+                      Container(
+                        width: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
+                        height: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
+                        decoration: BoxDecoration(
+                          color: displayColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         );
       },

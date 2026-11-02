@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'bar_orientation.dart';
 
 /// Zonas de ancoragem da Toolbar Principal.
 /// Regra arquitetural: Não há trilho magnético no topo (apenas leftCenter, rightCenter, bottomCenter e floating).
@@ -15,15 +16,17 @@ class FloatingBarDockState {
   /// Posição normalizada (0.0 a 1.0) na viewport quando zone == ToolbarDockZone.floating.
   /// Por padrão inicia em Offset(0.5, 0.04) (topo central flutuante livre).
   final Offset normalizedPosition;
-  final Axis axis;
+  final BarOrientation orientation;
   final bool isMinimized;
   final ToolbarDockZone? activeSnapPreviewZone;
   final bool isEvadingStroke;
 
+  Axis get axis => orientation.axis;
+
   const FloatingBarDockState({
-    this.zone = ToolbarDockZone.floating,
-    this.normalizedPosition = const Offset(0.5, 0.04),
-    this.axis = Axis.horizontal,
+    this.zone = ToolbarDockZone.bottomCenter,
+    this.normalizedPosition = const Offset(0.5, 0.95),
+    this.orientation = BarOrientation.deg0,
     this.isMinimized = false,
     this.activeSnapPreviewZone,
     this.isEvadingStroke = false,
@@ -32,16 +35,20 @@ class FloatingBarDockState {
   FloatingBarDockState copyWith({
     ToolbarDockZone? zone,
     Offset? normalizedPosition,
+    BarOrientation? orientation,
     Axis? axis,
     bool? isMinimized,
     ToolbarDockZone? activeSnapPreviewZone,
     bool clearSnapPreview = false,
     bool? isEvadingStroke,
   }) {
+    final effectiveOrientation = orientation ??
+        (axis != null ? BarOrientation.fromAxis(axis) : this.orientation);
+
     return FloatingBarDockState(
       zone: zone ?? this.zone,
       normalizedPosition: normalizedPosition ?? this.normalizedPosition,
-      axis: axis ?? this.axis,
+      orientation: effectiveOrientation,
       isMinimized: isMinimized ?? this.isMinimized,
       activeSnapPreviewZone: clearSnapPreview
           ? null

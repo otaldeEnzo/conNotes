@@ -13,7 +13,6 @@ import '../controllers/pdf_provenance_highlight_controller.dart';
 import 'canvas_input_router.dart';
 import 'canvas_layer_stack.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import '../theme/moscaro_v2_extension.dart';
 import 'canvas_dot_grid_painter.dart';
 import 'toolbar_pill.dart';
 import 'pen_slots_sub_bar.dart';
@@ -23,6 +22,7 @@ import 'note_sidebar.dart';
 import 'note_models.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
+import '../models/bar_orientation.dart';
 import 'zoom_hud_pill.dart';
 import 'selection_models.dart';
 import 'selection_overlay_painter.dart';
@@ -30,7 +30,7 @@ import 'selection_action_bar.dart';
 import 'selection_sub_bar.dart';
 import 'eraser_sub_bar.dart';
 import 'shapes_sub_bar.dart';
-import 'grid_menu_card.dart';
+import 'canvas_background_sub_bar.dart';
 import 'laser_pointer.dart';
 import 'smart_shapes.dart';
 import 'stem_ruler_model.dart';
@@ -46,8 +46,12 @@ import '../dev_hub/dev_hub_server.dart';
 import '../models/canvas_card_model.dart';
 import 'card_format_floating_pill.dart';
 import 'pdf_card_floating_pill.dart';
+import 'contextual_bar_ghost_preview.dart';
 import 'media_lightbox_modal.dart';
 import 'cards_sub_bar.dart';
+import 'movable_toolbar_container.dart';
+import '../controllers/floating_toolbar_dock_controller.dart';
+import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
 import '../services/ai_service_bridge.dart';
@@ -127,6 +131,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final ValueNotifier<bool> _isAIOpenNotifier = ValueNotifier(false);
   bool get _isAIOpen => _isAIOpenNotifier.value;
   set _isAIOpen(bool val) => _isAIOpenNotifier.value = val;
+  final ValueNotifier<double> _aiSidebarWidthNotifier = ValueNotifier(SettingsService.instance.settings.aiSidebarWidth);
+  final ValueNotifier<bool> _isAiSidebarResizingNotifier = ValueNotifier(false);
   final List<AiMessage> _aiMessages = [];
   final ValueNotifier<int> _aiChatRevisionNotifier = ValueNotifier<int>(0);
   bool _isAiStreaming = false;
@@ -913,6 +919,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       }
 
       final isCtrl = HardwareKeyboard.instance.isControlPressed;
+      final isAlt = HardwareKeyboard.instance.isAltPressed;
       if (isCtrl) {
         if (event.logicalKey == LogicalKeyboardKey.keyA) {
           _selectAll();
@@ -939,6 +946,71 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           return true;
         } else if (event.logicalKey == LogicalKeyboardKey.keyD) {
           _duplicateSelectedStrokes();
+          return true;
+        }
+      } else if (!isAlt) {
+        // Atalhos de Ferramentas e Presets de Caneta (1-4, E, P, S, L)
+        if (event.logicalKey == LogicalKeyboardKey.digit1) {
+          if (_penSlots.isNotEmpty) {
+            setState(() {
+              PenSlotsController.instance.selectSlot(_penSlots[0].id);
+              _activeTool = 'pen';
+              _selectionState = SelectionState.empty();
+            });
+            return true;
+          }
+        } else if (event.logicalKey == LogicalKeyboardKey.digit2) {
+          if (_penSlots.length > 1) {
+            setState(() {
+              PenSlotsController.instance.selectSlot(_penSlots[1].id);
+              _activeTool = 'pen';
+              _selectionState = SelectionState.empty();
+            });
+            return true;
+          }
+        } else if (event.logicalKey == LogicalKeyboardKey.digit3) {
+          if (_penSlots.length > 2) {
+            setState(() {
+              PenSlotsController.instance.selectSlot(_penSlots[2].id);
+              _activeTool = 'pen';
+              _selectionState = SelectionState.empty();
+            });
+            return true;
+          }
+        } else if (event.logicalKey == LogicalKeyboardKey.digit4) {
+          if (_penSlots.length > 3) {
+            setState(() {
+              PenSlotsController.instance.selectSlot(_penSlots[3].id);
+              _activeTool = 'pen';
+              _selectionState = SelectionState.empty();
+            });
+            return true;
+          }
+        } else if (event.logicalKey == LogicalKeyboardKey.keyE) {
+          setState(() {
+            _activeTool = 'eraser';
+            _isPenSubBarVisible = false;
+            _selectionState = SelectionState.empty();
+          });
+          return true;
+        } else if (event.logicalKey == LogicalKeyboardKey.keyP) {
+          setState(() {
+            _activeTool = 'pen';
+            _selectionState = SelectionState.empty();
+          });
+          return true;
+        } else if (event.logicalKey == LogicalKeyboardKey.keyS) {
+          setState(() {
+            _activeTool = 'select';
+            _isPenSubBarVisible = false;
+          });
+          return true;
+        } else if (event.logicalKey == LogicalKeyboardKey.keyL) {
+          setState(() {
+            _activeTool = 'laser';
+            _isPenSubBarVisible = false;
+            _selectionState = SelectionState.empty();
+          });
           return true;
         }
       }
@@ -1255,6 +1327,25 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _undoManager.pushCommand(ChangeColorCommand(previousColors: previousColors, newColors: newColors), execute: true, note: note);
       _strokesVersion++;
       _committedStrokesNotifier.value++;
+    });
+  }
+
+  void _scaleSelectedStrokesWidth(double delta) {
+    final note = _currentNote;
+    if (note == null || !_selectionState.hasSelection) return;
+
+    for (final id in _selectionState.selectedStrokeIds) {
+      final index = note.strokes.indexWhere((s) => s.id == id);
+      if (index != -1) {
+        final stroke = note.strokes[index];
+        final newWidth = (stroke.strokeWidth + delta).clamp(1.0, 32.0);
+        note.strokes[index] = stroke.copyWith(strokeWidth: newWidth);
+      }
+    }
+    setState(() {
+      _strokesVersion++;
+      _committedStrokesNotifier.value++;
+      _selectionUpdateNotifier.value++;
     });
   }
 
@@ -2127,11 +2218,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               ),
             ),
 
-              // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a _selectionUpdateNotifier)
+              // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a Coordinator e Selection)
               ListenableBuilder(
-                listenable: _selectionUpdateNotifier,
+                listenable: Listenable.merge([
+                  _selectionUpdateNotifier,
+                  FloatingBarsSpatialCoordinator.instance,
+                  FloatingToolbarDockController.instance,
+                ]),
                 builder: (context, _) {
                   if (!_selectionState.hasSelection || _currentNote == null || _selectionState.bounds == null) {
+                    FloatingBarsSpatialCoordinator.instance.clearActiveBar('stroke_selection');
                     return const SizedBox.shrink();
                   }
                   final effectiveBounds = _selectionState.transformBounds ??
@@ -2139,25 +2235,92 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           ? _selectionState.bounds!.shift(_selectionState.dragOffset)
                           : _selectionState.bounds!);
 
-                  return Positioned(
-                    top: math.max(16, effectiveBounds.top * _zoomScale + _panOffset.dy - 50),
-                    left: math.max(16, (effectiveBounds.center.dx * _zoomScale + _panOffset.dx) - 95),
-                    child: SelectionActionBar(
-                      availableColors: _penSlots.map((s) => s.color).toSet().toList(),
-                      onDuplicate: _duplicateSelectedStrokes,
-                      onChangeColor: _changeSelectedStrokesColor,
-                      onRotate90: () => _rotateSelectedStrokesBy(math.pi / 2.0),
-                      onRotatePanStart: _onRotatePanStart,
-                      onRotatePanUpdate: _onRotatePanUpdate,
-                      onRotatePanEnd: _onRotatePanEnd,
-                      onDelete: _deleteSelection,
-                      onDeselect: _deselect,
-                      onAskAi: _settings.enableAiSelectionActions
-                          ? () {
-                              _isAIOpen = true;
-                              _handleSubmitAiPrompt('O que significa ou como resolver o conteúdo selecionado?');
-                            }
-                          : null,
+                  final targetScreenRect = Rect.fromLTRB(
+                    effectiveBounds.left * _zoomScale + _panOffset.dx,
+                    effectiveBounds.top * _zoomScale + _panOffset.dy,
+                    effectiveBounds.right * _zoomScale + _panOffset.dx,
+                    effectiveBounds.bottom * _zoomScale + _panOffset.dy,
+                  );
+
+                  final coordinator = FloatingBarsSpatialCoordinator.instance;
+                  final isDetached = coordinator.isCategoryDetached('stroke_selection');
+                  final direction = coordinator.getCategoryAxis('stroke_selection');
+                  const barEstimatedSize = Size(250, 48);
+                  final barSize = direction == Axis.horizontal
+                      ? barEstimatedSize
+                      : Size(barEstimatedSize.height, barEstimatedSize.width);
+
+                  final placement = coordinator.resolveContextualBar(
+                    categoryKey: 'stroke_selection',
+                    targetElementScreenAABB: targetScreenRect,
+                    contextualBarSize: barSize,
+                  );
+
+                  if (placement.isHiddenOffscreen) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final isCategoryDragging = coordinator.isCategoryDragging('stroke_selection');
+                  final isEvadingStroke = FloatingToolbarDockController.instance.state.isEvadingStroke;
+
+                  return AnimatedPositioned(
+                    duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
+                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                    top: placement.screenOffset.dy,
+                    left: placement.screenOffset.dx,
+                    child: RepaintBoundary(
+                      child: IgnorePointer(
+                        ignoring: isEvadingStroke,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 120),
+                          opacity: isEvadingStroke ? 0.18 : 1.0,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 140),
+                            scale: isCategoryDragging ? 1.025 : (isEvadingStroke ? 0.985 : 1.0),
+                            curve: Curves.easeOutCubic,
+                            child: SelectionActionBar(
+                              availableColors: _penSlots.map((s) => s.color).toSet().toList(),
+                              onDuplicate: _duplicateSelectedStrokes,
+                              onChangeColor: _changeSelectedStrokesColor,
+                              onRotate90: () => _rotateSelectedStrokesBy(math.pi / 2.0),
+                              onRotatePanStart: _onRotatePanStart,
+                              onRotatePanUpdate: _onRotatePanUpdate,
+                              onRotatePanEnd: _onRotatePanEnd,
+                              onDelete: _deleteSelection,
+                              onDeselect: _deselect,
+                              direction: placement.effectiveAxis,
+                              isDetached: isDetached,
+                              isEvadingStroke: isEvadingStroke,
+                              openPopoversUpward: placement.openPopoversUpward,
+                              openPopoversLeftward: placement.openPopoversLeftward,
+                              onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis('stroke_selection', gripCenter: gripCenter),
+                              onReattach: () => coordinator.reattachCategory('stroke_selection'),
+                              onReset: () => coordinator.resetCategory('stroke_selection'),
+                              onDragStart: (details) => coordinator.startCategoryDrag(
+                                'stroke_selection',
+                                placement.screenOffset,
+                                cursorGlobalPosition: details.globalPosition,
+                                targetElementScreenAABB: targetScreenRect,
+                              ),
+                              onDragEnd: (details) => coordinator.endCategoryDrag('stroke_selection'),
+                              onDragUpdate: (details) {
+                                coordinator.updateCategoryDragWithCursor(
+                                  'stroke_selection',
+                                  details.globalPosition,
+                                  barSize,
+                                );
+                              },
+                              onScaleStrokeWidth: _scaleSelectedStrokesWidth,
+                              onAskAi: _settings.enableAiSelectionActions
+                                  ? () {
+                                      _isAIOpen = true;
+                                      _handleSubmitAiPrompt('O que significa ou como resolver o conteúdo selecionado?');
+                                    }
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -2302,7 +2465,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   ),
                 ),
 
-              // 5 e 7. Sub-Barras Flutuantes e ToolbarPill encapsuladas para 144Hz Zero-Rebuild
+              // 5 e 7. Sub-Barras Flutuantes e ToolbarPill encapsuladas em MovableToolbarContainer (144Hz Zero-Rebuild)
               Positioned.fill(
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
@@ -2314,347 +2477,392 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     _selectionUpdateNotifier,
                     _rulerUpdateNotifier,
                     _isSidebarOpenNotifier,
+                    _isAIOpenNotifier,
+                    _aiSidebarWidthNotifier,
+                    _isAiSidebarResizingNotifier,
+                    SettingsService.instance.settingsNotifier,
+                    FloatingBarsSpatialCoordinator.instance,
                   ]),
                   builder: (context, _) {
+                    final isAnySubBarVisible = !_isSettingsOpen &&
+                        ((_activeTool == 'pen' && _isPenSubBarVisible) ||
+                            _activeTool == 'select' ||
+                            _activeTool == 'eraser' ||
+                            _activeTool == 'shapes' ||
+                            _isMeasurementSubBarVisible ||
+                            _rulerState.isVisible ||
+                            _protractorState.isVisible ||
+                            _isCardsSubBarVisible);
+
+                    double? activeToolAnchorOffsetY;
+                    if (isAnySubBarVisible) {
+                      if (_activeTool == 'pen') {
+                        activeToolAnchorOffsetY = 110.0;
+                      } else if (_activeTool == 'eraser') {
+                        activeToolAnchorOffsetY = 150.0;
+                      } else if (_activeTool == 'shapes') {
+                        activeToolAnchorOffsetY = 190.0;
+                      } else if (_activeTool == 'select') {
+                        activeToolAnchorOffsetY = 230.0;
+                      } else if (_isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible) {
+                        activeToolAnchorOffsetY = 310.0;
+                      } else if (_isCardsSubBarVisible) {
+                        activeToolAnchorOffsetY = 350.0;
+                      }
+                    }
+
                     return Stack(
                       children: [
-                        // 5. Sub-Barras Flutuantes e Menu do Grid
-                        if (!_isSettingsOpen &&
-                            ((_activeTool == 'pen' && _isPenSubBarVisible) ||
-                                _activeTool == 'select' ||
-                                _activeTool == 'eraser' ||
-                                _activeTool == 'shapes' ||
-                                _isMeasurementSubBarVisible ||
-                                _rulerState.isVisible ||
-                                _protractorState.isVisible ||
-                                _isCardsSubBarVisible ||
-                                _isGridMenuOpen))
-                          Positioned(
-                            bottom: 96,
-                            left: _isSidebarOpen ? 348 : 0,
-                            right: 0,
-                  child: Center(
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.bottomCenter,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          // 1. Sub-Barra de Slots de Caneta
-                          if (_activeTool == 'pen' && _isPenSubBarVisible)
-                            PenSlotsSubBar(
-                              isVisible: true,
-                              presets: _penSlots,
-                              activePresetId: _activeSlotId,
-                              onSelectPreset: (preset) {
-                                setState(() {
-                                  PenSlotsController.instance.selectSlot(preset.id);
-                                  _activeTool = 'pen';
-                                  _selectionState = SelectionState.empty();
-                                });
-                              },
-                              onUpdatePreset: (updated) {
-                                PenSlotsController.instance.updateSlot(updated);
-                                setState(() {});
-                              },
-                              onReorderSlots: (oldIndex, newIndex) {
-                                PenSlotsController.instance.reorderSlots(oldIndex, newIndex);
-                                setState(() {});
-                              },
-                              onAddNewSlot: () {
-                                PenSlotsController.instance.addNewSlot();
-                                setState(() {
-                                  _activeTool = 'pen';
-                                  _selectionState = SelectionState.empty();
-                                });
-                              },
-                              onDeleteSlot: (slotId) {
-                                PenSlotsController.instance.deleteSlot(slotId);
-                                setState(() {});
-                              },
+                        // Overlay de Diagnóstico Visual dos Cards (Pressione F2 para ocultar/exibir)
+                        if (_currentNote != null && _isDebugCardsOverlayVisible)
+                          Positioned.fill(
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([_panNotifier, _zoomNotifier, _mousePosNotifier]),
+                              builder: (context, _) => CardsDebugOverlay(
+                                cards: _currentNote!.cards,
+                                selectedCardId: _selectedCardId,
+                                panOffset: _panOffset,
+                                zoomScale: _zoomScale,
+                                mousePos: _mousePosNotifier.value,
+                                isVisible: _isDebugCardsOverlayVisible,
+                              ),
                             ),
+                          ),
 
-                          // 2. Sub-Barra de Seleção
-                          if (_activeTool == 'select')
-                            SelectionSubBar(
-                              isVisible: true,
-                              activeType: _selectionType,
-                              onSelectType: (newType) {
-                                setState(() {
-                                  _selectionType = newType;
-                                  _selectionState = SelectionState.empty();
-                                });
-                              },
+                        // Ghost Preview magnético de encaixe para barras contextuais (Card Bars & Seleção)
+                        const ContextualBarGhostPreview(),
+
+                        // MovableToolbarContainer (Toolbar Principal + Sub-Barras acopladas com Ghost Snap)
+                        if (!_isSettingsOpen)
+                          MovableToolbarContainer(
+                            dockController: FloatingToolbarDockController.instance,
+                            viewportSize: MediaQuery.of(context).size,
+                            leftSafeInset: _isSidebarOpen ? 376.0 : 12.0,
+                            rightSafeInset: _isAIOpen ? (_aiSidebarWidthNotifier.value + 36.0) : 12.0,
+                            isSidebarResizing: _isAiSidebarResizingNotifier.value,
+                            isSubBarVisible: isAnySubBarVisible,
+                            subBarAnchorOffsetY: activeToolAnchorOffsetY,
+                            isGridMenuOpen: _isGridMenuOpen,
+                            gridMenuBuilder: (context, [Axis? axis]) => AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 200),
+                              reverseDuration: const Duration(milliseconds: 150),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              child: _isGridMenuOpen
+                                  ? CanvasBackgroundSubBar(
+                                      key: const ValueKey('grid_menu_open'),
+                                      currentBackground: _currentBackground,
+                                      direction: axis ?? FloatingToolbarDockController.instance.value.axis,
+                                      onClose: () => setState(() => _isGridMenuOpen = false),
+                                      onSelectBackground: (newBg) {
+                                        setState(() {
+                                          _currentBackground = newBg;
+                                          _currentNote?.backgroundType = newBg;
+                                          _isGridMenuOpen = false;
+                                        });
+                                        if (_currentNote != null) {
+                                          WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                        }
+                                      },
+                                    )
+                                  : const SizedBox.shrink(key: ValueKey('grid_menu_closed')),
                             ),
-
-                          // 3. Sub-Barra da Borracha
-                          if (_activeTool == 'eraser')
-                            EraserSubBar(
-                              isVisible: true,
-                              activeMode: _eraserConfig.mode,
-                              radius: _eraserConfig.radius,
-                              eraseHighlighterOnly: _eraserConfig.eraseHighlighterOnly,
-                              onSelectMode: (mode) {
-                                setState(() {
-                                  _eraserConfig = _eraserConfig.copyWith(mode: mode);
-                                  _settings = _settings.copyWith(lastEraserMode: mode.name);
-                                });
-                                SettingsService.instance.saveSettings(_settings);
-                              },
-                              onChangeRadius: (rad) {
-                                setState(() {
-                                  _eraserConfig = _eraserConfig.copyWith(radius: rad);
-                                  _settings = _settings.copyWith(lastEraserRadius: rad);
-                                });
-                                SettingsService.instance.saveSettings(_settings);
-                              },
-                              onToggleHighlighterOnly: (val) {
-                                setState(() {
-                                  _eraserConfig = _eraserConfig.copyWith(eraseHighlighterOnly: val);
-                                  _settings = _settings.copyWith(lastEraseHighlighterOnly: val);
-                                });
-                                SettingsService.instance.saveSettings(_settings);
-                              },
-                            ),
-
-                          // 4. Sub-Barra de Formas Geométricas
-                          if (_activeTool == 'shapes')
-                            ShapesSubBar(
-                              isVisible: true,
-                              activeShape: _activeShapeType,
-                              onSelectShape: (shape) {
-                                setState(() {
-                                  _activeShapeType = shape;
-                                });
-                              },
-                            ),
-
-                          // 5. Sub-Barra de Instrumentos de Medição STEM (Régua e Transferidor - Fase 5.2)
-                          if (_isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible)
-                            RulerSubBar(
-                              isVisible: true,
-                              activeTool: _activeMeasurementTool,
-                              onSelectTool: (tool) {
-                                setState(() {
-                                  _activeMeasurementTool = tool;
-                                  final viewportCenter = (-_panOffset + Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2)) / _zoomScale;
-                                  if (tool == MeasurementToolType.ruler) {
-                                    _protractorState = _protractorState.copyWith(isVisible: false);
-                                    _rulerState = _rulerState.copyWith(
+                            subBarBuilder: (context, direction, [orientation]) {
+                              final effectiveOrientation = orientation ?? BarOrientation.fromAxis(direction);
+                              final isH = effectiveOrientation.axis == Axis.horizontal;
+                              final textDirection = effectiveOrientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
+                              final verticalDirection = effectiveOrientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
+                              return Flex(
+                                direction: isH ? Axis.horizontal : Axis.vertical,
+                                textDirection: textDirection,
+                                verticalDirection: verticalDirection,
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  // 1. Sub-Barra de Slots de Caneta
+                                  if (_activeTool == 'pen' && _isPenSubBarVisible)
+                                    PenSlotsSubBar(
                                       isVisible: true,
-                                      center: _rulerState.isVisible ? null : viewportCenter,
-                                    );
-                                  } else {
-                                    _rulerState = _rulerState.copyWith(isVisible: false);
-                                    _protractorState = _protractorState.copyWith(
+                                      direction: direction,
+                                      orientation: effectiveOrientation,
+                                      presets: _penSlots,
+                                      activePresetId: _activeSlotId,
+                                      onSelectPreset: (preset) {
+                                        setState(() {
+                                          PenSlotsController.instance.selectSlot(preset.id);
+                                          _activeTool = 'pen';
+                                          _selectionState = SelectionState.empty();
+                                        });
+                                      },
+                                      onUpdatePreset: (updated) {
+                                        PenSlotsController.instance.updateSlot(updated);
+                                        setState(() {});
+                                      },
+                                      onReorderSlots: (oldIndex, newIndex) {
+                                        PenSlotsController.instance.reorderSlots(oldIndex, newIndex);
+                                        setState(() {});
+                                      },
+                                      onAddNewSlot: () {
+                                        PenSlotsController.instance.addNewSlot();
+                                        setState(() {
+                                          _activeTool = 'pen';
+                                          _selectionState = SelectionState.empty();
+                                        });
+                                      },
+                                      onDeleteSlot: (slotId) {
+                                        PenSlotsController.instance.deleteSlot(slotId);
+                                        setState(() {});
+                                      },
+                                    ),
+
+                                  // 2. Sub-Barra de Seleção
+                                  if (_activeTool == 'select')
+                                    SelectionSubBar(
                                       isVisible: true,
-                                      center: _protractorState.isVisible ? null : viewportCenter,
-                                    );
-                                  }
-                                });
-                                _rulerUpdateNotifier.value++;
-                              },
-                            ),
+                                      direction: direction,
+                                      activeType: _selectionType,
+                                      onSelectType: (newType) {
+                                        setState(() {
+                                          _selectionType = newType;
+                                          _selectionState = SelectionState.empty();
+                                        });
+                                      },
+                                    ),
 
-                          // 5.1 Sub-Barra de Criação de Cards no Canvas (Fase 11)
-                          if (_isCardsSubBarVisible)
-                            CardsSubBar(
-                              isVisible: true,
-                              activePreset: _activeCardPreset,
-                              onSelectPreset: (preset) {
-                                setState(() {
-                                  _activeCardPreset = preset;
-                                  _activeTool = 'card_insert';
-                                  _isCardsSubBarVisible = false;
-                                });
-                              },
-                            ),
+                                  // 3. Sub-Barra da Borracha
+                                  if (_activeTool == 'eraser')
+                                    EraserSubBar(
+                                      isVisible: true,
+                                      direction: direction,
+                                      activeMode: _eraserConfig.mode,
+                                      radius: _eraserConfig.radius,
+                                      eraseHighlighterOnly: _eraserConfig.eraseHighlighterOnly,
+                                      onSelectMode: (mode) {
+                                        setState(() {
+                                          _eraserConfig = _eraserConfig.copyWith(mode: mode);
+                                          _settings = _settings.copyWith(lastEraserMode: mode.name);
+                                        });
+                                        SettingsService.instance.saveSettings(_settings);
+                                      },
+                                      onChangeRadius: (rad) {
+                                        setState(() {
+                                          _eraserConfig = _eraserConfig.copyWith(radius: rad);
+                                          _settings = _settings.copyWith(lastEraserRadius: rad);
+                                        });
+                                        SettingsService.instance.saveSettings(_settings);
+                                      },
+                                      onToggleHighlighterOnly: (val) {
+                                        setState(() {
+                                          _eraserConfig = _eraserConfig.copyWith(eraseHighlighterOnly: val);
+                                          _settings = _settings.copyWith(lastEraseHighlighterOnly: val);
+                                        });
+                                        SettingsService.instance.saveSettings(_settings);
+                                      },
+                                    ),
 
-                          // Espaçador dinâmico entre a Sub-Barra ativa e o Menu do Grid
-                          if (((_activeTool == 'pen' && _isPenSubBarVisible) ||
-                                  _activeTool == 'select' ||
-                                  _activeTool == 'eraser' ||
-                                  _activeTool == 'shapes' ||
-                                  _isMeasurementSubBarVisible ||
-                                  _rulerState.isVisible ||
-                                  _protractorState.isVisible ||
-                                  _isCardsSubBarVisible) &&
-                              _isGridMenuOpen)
-                            const SizedBox(width: 14),
+                                  // 4. Sub-Barra de Formas Geométricas
+                                  if (_activeTool == 'shapes')
+                                    ShapesSubBar(
+                                      isVisible: true,
+                                      direction: direction,
+                                      activeShape: _activeShapeType,
+                                      onSelectShape: (shape) {
+                                        setState(() {
+                                          _activeShapeType = shape;
+                                        });
+                                      },
+                                    ),
 
-                          // 6. Menu Flutuante de Fundo / Grid com Animação Fluida Pop & Fade
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 240),
-                            reverseDuration: const Duration(milliseconds: 180),
-                            switchInCurve: Curves.easeOutBack,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) {
-                              return FadeTransition(
-                                opacity: animation,
-                                child: ScaleTransition(
-                                  scale: Tween<double>(begin: 0.88, end: 1.0).animate(animation),
-                                  alignment: Alignment.bottomRight,
-                                  child: child,
-                                ),
+                                  // 5. Sub-Barra de Instrumentos de Medição STEM
+                                  if (_isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible)
+                                    RulerSubBar(
+                                      isVisible: true,
+                                      direction: direction,
+                                      activeTool: _activeMeasurementTool,
+                                      onSelectTool: (tool) {
+                                        setState(() {
+                                          _activeMeasurementTool = tool;
+                                          final viewportCenter = (-_panOffset + Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2)) / _zoomScale;
+                                          if (tool == MeasurementToolType.ruler) {
+                                            _protractorState = _protractorState.copyWith(isVisible: false);
+                                            _rulerState = _rulerState.copyWith(
+                                              isVisible: true,
+                                              center: _rulerState.isVisible ? null : viewportCenter,
+                                            );
+                                          } else {
+                                            _rulerState = _rulerState.copyWith(isVisible: false);
+                                            _protractorState = _protractorState.copyWith(
+                                              isVisible: true,
+                                              center: _protractorState.isVisible ? null : viewportCenter,
+                                            );
+                                          }
+                                        });
+                                        _rulerUpdateNotifier.value++;
+                                      },
+                                    ),
+
+                                  // 5.1 Sub-Barra de Criação de Cards no Canvas
+                                  if (_isCardsSubBarVisible)
+                                    CardsSubBar(
+                                      isVisible: true,
+                                      direction: direction,
+                                      activePreset: _activeCardPreset,
+                                      onSelectPreset: (preset) {
+                                        setState(() {
+                                          _activeCardPreset = preset;
+                                          _activeTool = 'card_insert';
+                                          _isCardsSubBarVisible = false;
+                                        });
+                                      },
+                                    ),
+                                ],
                               );
                             },
-                            child: _isGridMenuOpen
-                                ? GridMenuCard(
-                                    key: const ValueKey('grid_menu_open'),
-                                    currentBackground: _currentBackground,
-                                    onSelectBackground: (newBg) {
-                                      setState(() {
-                                        _currentBackground = newBg;
-                                        _currentNote?.backgroundType = newBg;
-                                        _isGridMenuOpen = false;
-                                      });
-                                      if (_currentNote != null) {
-                                        WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                            toolbarBuilder: (context, direction, isMinimized, onDragStart, onDragUpdate, onDragEnd, onToggleAxis, onToggleMinimize, onDoubleTapGrip, {onRotate, orientation}) {
+                              return ToolbarPill(
+                                currentBackground: _currentBackground,
+                                direction: direction,
+                                orientation: orientation,
+                                onRotate: onRotate,
+                                isMinimized: isMinimized,
+                                onToggleAxis: onToggleAxis,
+                                onToggleMinimize: onToggleMinimize,
+                                onDragStart: onDragStart,
+                                onDragUpdate: onDragUpdate,
+                                onDragEnd: onDragEnd,
+                                onDoubleTapGrip: onDoubleTapGrip,
+                                currentPenWidth: _activePenPreset.strokeWidth,
+                                currentEraserRadius: _eraserConfig.radius,
+                                onScrubPenWidth: (delta) {
+                                  final active = _activePenPreset;
+                                  final updated = active.copyWith(strokeWidth: (active.strokeWidth + delta).clamp(1.0, 32.0));
+                                  PenSlotsController.instance.updateSlot(updated);
+                                  setState(() {});
+                                },
+                                onScrubEraserRadius: (delta) {
+                                  setState(() {
+                                    final newRad = (_eraserConfig.radius + delta).clamp(4.0, 80.0);
+                                    _eraserConfig = _eraserConfig.copyWith(radius: newRad);
+                                    _settings = _settings.copyWith(lastEraserRadius: newRad);
+                                  });
+                                  SettingsService.instance.saveSettings(_settings);
+                                },
+                                isAIOpen: _isAIOpen,
+                                isPenActive: _activeTool == 'pen',
+                                isEraserActive: _activeTool == 'eraser',
+                                isShapesActive: _activeTool == 'shapes',
+                                isSelectActive: _activeTool == 'select',
+                                isLaserActive: _activeTool == 'laser',
+                                isRulerActive: _isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible,
+                                isCardsActive: _isCardsSubBarVisible || _activeCardPreset != null,
+                                onToggleCards: () {
+                                  _isCardsSubBarVisible = !_isCardsSubBarVisible;
+                                  if (!_isCardsSubBarVisible) _activeCardPreset = null;
+                                  _isPenSubBarVisible = false;
+                                  _isGridMenuOpen = false;
+                                  _isMeasurementSubBarVisible = false;
+                                },
+                                selectionType: _selectionType,
+                                activePenPreset: _activePenPreset,
+                                canUndo: canUndo,
+                                canRedo: canRedo,
+                                onUndo: _undo,
+                                onRedo: _redo,
+                                isGridMenuOpen: _isGridMenuOpen,
+                                onToggleGridMenu: () {
+                                  setState(() {
+                                    _isGridMenuOpen = !_isGridMenuOpen;
+                                    if (_isGridMenuOpen) {
+                                      _isPenSubBarVisible = false;
+                                      _isCardsSubBarVisible = false;
+                                      _isMeasurementSubBarVisible = false;
+                                    }
+                                  });
+                                },
+                                onToggleRuler: () {
+                                  setState(() {
+                                    final bool isAnyMeasurementActive = _rulerState.isVisible || _protractorState.isVisible;
+                                    if (isAnyMeasurementActive) {
+                                      _isMeasurementSubBarVisible = false;
+                                      _rulerState = _rulerState.copyWith(isVisible: false);
+                                      _protractorState = _protractorState.copyWith(isVisible: false);
+                                    } else {
+                                      _isMeasurementSubBarVisible = true;
+                                      _isPenSubBarVisible = false;
+                                      _isCardsSubBarVisible = false;
+                                      _isGridMenuOpen = false;
+                                      final viewportCenter = (-_panOffset + Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2)) / _zoomScale;
+                                      if (_activeMeasurementTool == MeasurementToolType.ruler) {
+                                        _protractorState = _protractorState.copyWith(isVisible: false);
+                                        _rulerState = _rulerState.copyWith(isVisible: true, center: viewportCenter);
+                                      } else {
+                                        _rulerState = _rulerState.copyWith(isVisible: false);
+                                        _protractorState = _protractorState.copyWith(isVisible: true, center: viewportCenter);
                                       }
-                                    },
-                                  )
-                                : const SizedBox.shrink(key: ValueKey('grid_menu_closed')),
+                                    }
+                                  });
+                                  _rulerUpdateNotifier.value++;
+                                },
+                                onBackgroundChanged: (newBg) {
+                                  setState(() {
+                                    _currentBackground = newBg;
+                                    _currentNote?.backgroundType = newBg;
+                                  });
+                                  if (_currentNote != null) {
+                                    WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                  }
+                                },
+                                onSelectPen: () {
+                                  setState(() {
+                                    _activeTool = 'pen';
+                                    _isPenSubBarVisible = true;
+                                    _isGridMenuOpen = false;
+                                    _selectionState = SelectionState.empty();
+                                  });
+                                  _selectionUpdateNotifier.value++;
+                                },
+                                onSelectEraser: () {
+                                  setState(() {
+                                    _activeTool = 'eraser';
+                                    _isPenSubBarVisible = false;
+                                    _isGridMenuOpen = false;
+                                    _selectionState = SelectionState.empty();
+                                  });
+                                  _selectionUpdateNotifier.value++;
+                                },
+                                onSelectShapes: () {
+                                  setState(() {
+                                    _activeTool = 'shapes';
+                                    _isPenSubBarVisible = false;
+                                    _isGridMenuOpen = false;
+                                    _selectionState = SelectionState.empty();
+                                  });
+                                  _selectionUpdateNotifier.value++;
+                                },
+                                onSelectTool: () {
+                                  setState(() {
+                                    _activeTool = 'select';
+                                    _isPenSubBarVisible = false;
+                                    _isGridMenuOpen = false;
+                                    _selectionState = SelectionState.empty();
+                                  });
+                                  _selectionUpdateNotifier.value++;
+                                },
+                                onSelectLaser: () {
+                                  setState(() {
+                                    _activeTool = 'laser';
+                                    _isPenSubBarVisible = false;
+                                    _isGridMenuOpen = false;
+                                    _selectionState = SelectionState.empty();
+                                  });
+                                  _selectionUpdateNotifier.value++;
+                                },
+                                onToggleAI: () {
+                                  _isAIOpen = !_isAIOpen;
+                                },
+                              );
+                            },
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Overlay de Diagnóstico Visual dos Cards (Pressione F2 para ocultar/exibir)
-                if (_currentNote != null && _isDebugCardsOverlayVisible)
-                  Positioned.fill(
-                    child: ListenableBuilder(
-                      listenable: Listenable.merge([_panNotifier, _zoomNotifier, _mousePosNotifier]),
-                      builder: (context, _) => CardsDebugOverlay(
-                        cards: _currentNote!.cards,
-                        selectedCardId: _selectedCardId,
-                        panOffset: _panOffset,
-                        zoomScale: _zoomScale,
-                        mousePos: _mousePosNotifier.value,
-                        isVisible: _isDebugCardsOverlayVisible,
-                      ),
-                    ),
-                  ),
-
-              // 7. Barra de Ferramentas / ToolbarPill (Inferior)
-              if (!_isSettingsOpen)
-                Positioned(
-                bottom: 32,
-                left: _isSidebarOpen ? 348 : 0,
-                right: 0,
-                child: Center(
-                  child: ToolbarPill(
-                    currentBackground: _currentBackground,
-                    isAIOpen: _isAIOpen,
-                    isPenActive: _activeTool == 'pen',
-                    isEraserActive: _activeTool == 'eraser',
-                    isShapesActive: _activeTool == 'shapes',
-                    isSelectActive: _activeTool == 'select',
-                    isLaserActive: _activeTool == 'laser',
-                    isRulerActive: _isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible,
-                    isCardsActive: _isCardsSubBarVisible || _activeCardPreset != null,
-                    onToggleCards: () {
-                      _isCardsSubBarVisible = !_isCardsSubBarVisible;
-                      if (!_isCardsSubBarVisible) _activeCardPreset = null;
-                      _isPenSubBarVisible = false;
-                      _isGridMenuOpen = false;
-                      _isMeasurementSubBarVisible = false;
-                    },
-                    selectionType: _selectionType,
-                    activePenPreset: _activePenPreset,
-                    canUndo: canUndo,
-                    canRedo: canRedo,
-                    onUndo: _undo,
-                    onRedo: _redo,
-                    isGridMenuOpen: _isGridMenuOpen,
-                    onToggleGridMenu: () {
-                      _isGridMenuOpen = !_isGridMenuOpen;
-                    },
-                    onToggleRuler: () {
-                      setState(() {
-                        final bool isAnyMeasurementActive = _rulerState.isVisible || _protractorState.isVisible;
-                        if (isAnyMeasurementActive) {
-                          _isMeasurementSubBarVisible = false;
-                          _rulerState = _rulerState.copyWith(isVisible: false);
-                          _protractorState = _protractorState.copyWith(isVisible: false);
-                        } else {
-                          _isMeasurementSubBarVisible = true;
-                          _isPenSubBarVisible = false;
-                          _isCardsSubBarVisible = false;
-                          _isGridMenuOpen = false;
-                          final viewportCenter = (-_panOffset + Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2)) / _zoomScale;
-                          if (_activeMeasurementTool == MeasurementToolType.ruler) {
-                            _protractorState = _protractorState.copyWith(isVisible: false);
-                            _rulerState = _rulerState.copyWith(isVisible: true, center: viewportCenter);
-                          } else {
-                            _rulerState = _rulerState.copyWith(isVisible: false);
-                            _protractorState = _protractorState.copyWith(isVisible: true, center: viewportCenter);
-                          }
-                        }
-                      });
-                      _rulerUpdateNotifier.value++;
-                    },
-                    onBackgroundChanged: (newBg) {
-                      setState(() {
-                        _currentBackground = newBg;
-                        _currentNote?.backgroundType = newBg;
-                      });
-                      if (_currentNote != null) {
-                        WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
-                      }
-                    },
-                    onSelectPen: () {
-                      setState(() {
-                        _activeTool = 'pen';
-                        _isPenSubBarVisible = true;
-                        _selectionState = SelectionState.empty();
-                      });
-                      _selectionUpdateNotifier.value++;
-                    },
-                    onSelectEraser: () {
-                      setState(() {
-                        _activeTool = 'eraser';
-                        _isPenSubBarVisible = false;
-                        _selectionState = SelectionState.empty();
-                      });
-                      _selectionUpdateNotifier.value++;
-                    },
-                    onSelectShapes: () {
-                      setState(() {
-                        _activeTool = 'shapes';
-                        _isPenSubBarVisible = false;
-                        _selectionState = SelectionState.empty();
-                      });
-                      _selectionUpdateNotifier.value++;
-                    },
-                    onSelectTool: () {
-                      setState(() {
-                        _activeTool = 'select';
-                        _isPenSubBarVisible = false;
-                        _selectionState = SelectionState.empty();
-                      });
-                      _selectionUpdateNotifier.value++;
-                    },
-                    onSelectLaser: () {
-                      setState(() {
-                        _activeTool = 'laser';
-                        _isPenSubBarVisible = false;
-                        _selectionState = SelectionState.empty();
-                      });
-                      _selectionUpdateNotifier.value++;
-                    },
-                    onToggleAI: () {
-                      _isAIOpen = !_isAIOpen;
-                    },
-                  ).moscaroV2(
-                    borderRadius: MoscaroTokens.radiusPill,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  ),
-                ),
-              ),
                       ],
                     );
                   },
@@ -2693,6 +2901,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                 builder: (context, _) => AiSidebar(
                   key: _aiSidebarKey,
                   isOpen: _isAIOpen,
+                  onWidthChanged: (w) => _aiSidebarWidthNotifier.value = w,
+                  onResizingChanged: (r) => _isAiSidebarResizingNotifier.value = r,
                   onClose: () {
                     _isAIOpen = false;
                   },
@@ -3354,7 +3564,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         .replaceAll(RegExp(r'\[(?:SUGESTOES|SUGESTÕES):\s*.*?\]', caseSensitive: false), '')
         .trim();
 
-    final newCard = CanvasCardModel(
+    final tempCard = CanvasCardModel(
       id: 'card_ai_${DateTime.now().millisecondsSinceEpoch}',
       title: 'IA: ${message.modelName ?? "STEM"}',
       x: worldX,
@@ -3363,6 +3573,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       height: 320,
       content: cleanContent,
     );
+    final calculatedHeight = math.max(320.0, tempCard.calculateMinHeight());
+    final newCard = tempCard.copyWith(height: calculatedHeight);
 
     _undoManager.pushCommand(
       AddCardCommand(newCard),

@@ -20,6 +20,9 @@ class PdfSearchPillInput extends StatefulWidget {
   final bool isCardSelected;
   final VoidCallback? onSearchOpened;
   final VoidCallback? onSearchClosed;
+  final VoidCallback? onClose;
+  final bool forceExpanded;
+  final bool transparentBackground;
 
   const PdfSearchPillInput({
     super.key,
@@ -29,6 +32,9 @@ class PdfSearchPillInput extends StatefulWidget {
     this.isCardSelected = false,
     this.onSearchOpened,
     this.onSearchClosed,
+    this.onClose,
+    this.forceExpanded = false,
+    this.transparentBackground = false,
   });
 
   @override
@@ -51,16 +57,26 @@ class PdfSearchPillInputState extends State<PdfSearchPillInput>
   @override
   void initState() {
     super.initState();
+    _isExpanded = widget.forceExpanded;
     _textController = TextEditingController();
     _focusNode = FocusNode();
     _focusNode.onKeyEvent = _handleTextFieldKeyEvent;
     HardwareKeyboard.instance.addHandler(_handleGlobalKeyboardShortcut);
+    if (_isExpanded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void didUpdateWidget(covariant PdfSearchPillInput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.isCardSelected && oldWidget.isCardSelected && _isExpanded) {
+    if (widget.forceExpanded && !_isExpanded) {
+      expandAndFocus();
+    } else if (!widget.isCardSelected && oldWidget.isCardSelected && _isExpanded && !widget.forceExpanded) {
       // Auto-collapse when parent card loses selection
       collapse();
     }
@@ -136,12 +152,13 @@ class PdfSearchPillInputState extends State<PdfSearchPillInput>
   void collapse() {
     if (!mounted) return;
     setState(() {
-      _isExpanded = false;
+      _isExpanded = widget.forceExpanded;
       _textController.clear();
     });
     widget.searchEngine.clearSearch();
     _focusNode.unfocus();
     widget.onSearchClosed?.call();
+    widget.onClose?.call();
   }
 
   void _onQueryChanged(String query) {
@@ -207,17 +224,22 @@ class PdfSearchPillInputState extends State<PdfSearchPillInput>
 
         return Container(
           height: 28.0,
-          padding: const EdgeInsets.only(left: 8.0, right: 4.0),
-          decoration: BoxDecoration(
-            color: MoscaroTokens.backgroundSurface.withValues(alpha: 0.60),
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            border: Border.all(
-              color: _focusNode.hasFocus
-                  ? MoscaroTokens.auroraBlue
-                  : MoscaroTokens.borderGlowActive.withValues(alpha: 0.40),
-              width: 1.0,
-            ),
+          padding: EdgeInsets.only(
+            left: widget.transparentBackground ? 2.0 : 8.0,
+            right: 4.0,
           ),
+          decoration: widget.transparentBackground
+              ? null
+              : BoxDecoration(
+                  color: MoscaroTokens.backgroundSurface.withValues(alpha: 0.60),
+                  borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+                  border: Border.all(
+                    color: _focusNode.hasFocus
+                        ? MoscaroTokens.auroraBlue
+                        : MoscaroTokens.borderGlowActive.withValues(alpha: 0.40),
+                    width: 1.0,
+                  ),
+                ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,

@@ -77,7 +77,6 @@ class _CardLatexEditorPopoverState extends State<CardLatexEditorPopover> {
 
   @override
   void dispose() {
-    globalIsHoveringFloatingPill = false;
     globalIsEditingText = false;
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();

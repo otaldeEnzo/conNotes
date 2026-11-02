@@ -41,7 +41,9 @@ class RulerSubBar extends StatelessWidget {
             child: Container(
               height: isHorizontal ? 44 : null,
               width: isHorizontal ? null : 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: isHorizontal
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
               child: Flex(
                 direction: direction,
                 mainAxisSize: MainAxisSize.min,
@@ -52,11 +54,16 @@ class RulerSubBar extends StatelessWidget {
                     label: 'Régua Linear',
                     assetName: 'ruler',
                     isSelected: activeTool == MeasurementToolType.ruler,
+                    isHorizontal: isHorizontal,
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
 
-                  Container(width: 1, height: 20, color: Colors.white12),
-                  const SizedBox(width: 6),
+                  Container(
+                    width: isHorizontal ? 1 : 18,
+                    height: isHorizontal ? 20 : 1,
+                    color: Colors.white12,
+                  ),
+                  SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
 
                   // 2. Botão Transferidor
                   _buildToolButton(
@@ -64,6 +71,7 @@ class RulerSubBar extends StatelessWidget {
                     label: 'Transferidor',
                     assetName: 'protractor',
                     isSelected: activeTool == MeasurementToolType.protractor,
+                    isHorizontal: isHorizontal,
                   ),
                 ],
               ),
@@ -82,46 +90,54 @@ class RulerSubBar extends StatelessWidget {
     required String label,
     required String assetName,
     required bool isSelected,
+    required bool isHorizontal,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: () => onSelectTool(type),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            color: isSelected
-                ? MoscaroTokens.auroraBlue.withValues(alpha: 0.22)
-                : Colors.transparent,
-            border: Border.all(
+    return Tooltip(
+      message: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => onSelectTool(type),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: isHorizontal
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                : const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
               color: isSelected
-                  ? MoscaroTokens.auroraBlue.withValues(alpha: 0.7)
+                  ? MoscaroTokens.auroraBlue.withValues(alpha: 0.22)
                   : Colors.transparent,
-              width: 1.2,
+              border: Border.all(
+                color: isSelected
+                    ? MoscaroTokens.auroraBlue.withValues(alpha: 0.7)
+                    : Colors.transparent,
+                width: 1.2,
+              ),
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgIcon(
-                assetName: assetName,
-                size: 16,
-                color: isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SvgIcon(
+                  assetName: assetName,
+                  size: 16,
                   color: isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
-                  fontSize: 12,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  letterSpacing: 0.2,
                 ),
-              ),
-            ],
+                if (isHorizontal) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

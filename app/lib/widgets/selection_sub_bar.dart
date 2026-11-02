@@ -43,7 +43,9 @@ class SelectionSubBar extends StatelessWidget {
               child: Container(
                 height: isHorizontal ? 44 : null,
                 width: isHorizontal ? null : 44,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: isHorizontal
+                    ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                    : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                 child: Flex(
                   direction: direction,
                   mainAxisSize: MainAxisSize.min,
@@ -54,12 +56,17 @@ class SelectionSubBar extends StatelessWidget {
                       label: 'Área Retangular',
                       assetName: 'select_rect',
                       isSelected: activeType == SelectionType.rectangle,
+                      isHorizontal: isHorizontal,
                       onTap: () => onSelectType(SelectionType.rectangle),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
 
-                    Container(width: 1, height: 20, color: Colors.white12),
-                    const SizedBox(width: 6),
+                    Container(
+                      width: isHorizontal ? 1 : 18,
+                      height: isHorizontal ? 20 : 1,
+                      color: Colors.white12,
+                    ),
+                    SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
 
                     // 2. Botão Laço Livre
                     _SelectionTypeButton(
@@ -67,6 +74,7 @@ class SelectionSubBar extends StatelessWidget {
                       label: 'Laço Livre',
                       assetName: 'select_lasso',
                       isSelected: activeType == SelectionType.lasso,
+                      isHorizontal: isHorizontal,
                       onTap: () => onSelectType(SelectionType.lasso),
                     ),
                   ],
@@ -88,6 +96,7 @@ class _SelectionTypeButton extends StatefulWidget {
   final String label;
   final String assetName;
   final bool isSelected;
+  final bool isHorizontal;
   final VoidCallback onTap;
 
   const _SelectionTypeButton({
@@ -95,6 +104,7 @@ class _SelectionTypeButton extends StatefulWidget {
     required this.label,
     required this.assetName,
     required this.isSelected,
+    this.isHorizontal = true,
     required this.onTap,
   });
 
@@ -110,61 +120,68 @@ class _SelectionTypeButtonState extends State<_SelectionTypeButton> {
   Widget build(BuildContext context) {
     final double scale = _isPressed ? 0.92 : (_isHovered ? 1.04 : 1.0);
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () {
-          if (_isPressed) setState(() => _isPressed = false);
-        },
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: scale,
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOutCubic,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+    return Tooltip(
+      message: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _isHovered = true),
+        onExit: (_) => setState(() => _isHovered = false),
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTapCancel: () {
+            if (_isPressed) setState(() => _isPressed = false);
+          },
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: scale,
+            duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: widget.isSelected
-                  ? MoscaroTokens.auroraBlue.withOpacity(0.18)
-                  : (_isHovered ? Colors.white.withOpacity(0.06) : Colors.transparent),
-              border: Border.all(
-                color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.transparent,
-                width: 1.2,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: widget.isHorizontal
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                  : const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: widget.isSelected
+                    ? MoscaroTokens.auroraBlue.withValues(alpha: 0.18)
+                    : (_isHovered ? Colors.white.withValues(alpha: 0.06) : Colors.transparent),
+                border: Border.all(
+                  color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.transparent,
+                  width: 1.2,
+                ),
+                boxShadow: widget.isSelected
+                    ? [
+                        BoxShadow(
+                          color: MoscaroTokens.auroraBlue.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                        ),
+                      ]
+                    : null,
               ),
-              boxShadow: widget.isSelected
-                  ? [
-                      BoxShadow(
-                        color: MoscaroTokens.auroraBlue.withOpacity(0.3),
-                        blurRadius: 8,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SvgIcon(
-                  assetName: widget.assetName,
-                  size: 16,
-                  color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    color: widget.isSelected ? Colors.white : Colors.white60,
-                    fontSize: 12.5,
-                    fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w400,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SvgIcon(
+                    assetName: widget.assetName,
+                    size: 16,
+                    color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
                   ),
-                ),
-              ],
+                  if (widget.isHorizontal) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        color: widget.isSelected ? Colors.white : Colors.white60,
+                        fontSize: 12.5,
+                        fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),

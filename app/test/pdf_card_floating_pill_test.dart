@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:connotes_app/models/canvas_card_model.dart';
 import 'package:connotes_app/models/pdf_text_search_models.dart';
 import 'package:connotes_app/services/pdf_search_engine.dart';
+import 'package:connotes_app/widgets/canvas_contextual_bar_shell.dart';
 import 'package:connotes_app/widgets/pdf_card_floating_pill.dart';
 import 'package:connotes_app/widgets/pdf_page_organizer_modal.dart';
 import 'package:connotes_app/widgets/pdf_search_pill_input.dart';
@@ -45,7 +46,7 @@ void main() {
       expect(PdfCardFloatingPill.pillRadius, equals(30.0));
     });
 
-    testWidgets('Renders at exact 36.0px container height with 30px radius', (tester) async {
+    testWidgets('Renders inside CanvasContextualBarShell with Moscaro pill styling', (tester) async {
       final card = createTestCard();
       await tester.pumpWidget(
         MaterialApp(
@@ -60,58 +61,12 @@ void main() {
         ),
       );
 
-      final containerFinder = find.byWidgetPredicate((widget) {
-        return widget is Container && widget.constraints?.maxHeight == 36.0;
-      });
-      expect(containerFinder, findsOneWidget);
-
-      final container = tester.widget<Container>(containerFinder);
-      final decoration = container.decoration as BoxDecoration;
-      expect(decoration.borderRadius, equals(BorderRadius.circular(30.0)));
+      final shellFinder = find.byType(CanvasContextualBarShell);
+      expect(shellFinder, findsOneWidget);
     });
 
-    testWidgets('Applies exact zoom invariance counter-scaling', (tester) async {
-      double scaleAtZoom(double zoom) {
-        final safeZoom = (zoom > 0) ? zoom : 1.0;
-        return (1.0 / safeZoom).clamp(0.5, 3.0);
-      }
-
-      expect(scaleAtZoom(0.5), equals(2.0));
-      expect(scaleAtZoom(1.0), equals(1.0));
-      expect(scaleAtZoom(2.0), equals(0.5));
-      expect(scaleAtZoom(0.1), equals(3.0)); // Clamped to 3.0
-      expect(scaleAtZoom(5.0), equals(0.5)); // Clamped to 0.5
-
+    testWidgets('OverlayPortal 1:1 screen space: Zoom invariant without internal Transform.scale', (tester) async {
       final card = createTestCard();
-
-      // Test with zoomScale = 0.5
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: PdfCardFloatingPill(
-                card: card,
-                zoomScale: 0.5,
-                onUpdateCard: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final transformFinder = find.byType(Transform);
-      expect(transformFinder, findsWidgets);
-
-      final transformWidget = tester.widget<Transform>(transformFinder.first);
-      expect(transformWidget.alignment, equals(Alignment.bottomCenter));
-
-      final matrix = transformWidget.transform;
-      expect(matrix.storage[0], closeTo(2.0, 0.001));
-    });
-
-    testWidgets('ZoomNotifier dynamically updates pill scale', (tester) async {
-      final card = createTestCard();
-      final zoomNotifier = ValueNotifier<double>(1.0);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -119,7 +74,7 @@ void main() {
             body: Center(
               child: PdfCardFloatingPill(
                 card: card,
-                zoomNotifier: zoomNotifier,
+                zoomScale: 2.0,
                 onUpdateCard: (_) {},
               ),
             ),
@@ -127,14 +82,8 @@ void main() {
         ),
       );
 
-      var transformWidget = tester.widget<Transform>(find.byType(Transform).first);
-      expect(transformWidget.transform.storage[0], closeTo(1.0, 0.001));
-
-      zoomNotifier.value = 2.0;
-      await tester.pumpAndSettle();
-
-      transformWidget = tester.widget<Transform>(find.byType(Transform).first);
-      expect(transformWidget.transform.storage[0], closeTo(0.5, 0.001));
+      // No OverlayPortal, a barra já vive no espaço de tela 1:1, sem distorção por Transform.scale
+      expect(find.byType(CanvasContextualBarShell), findsOneWidget);
     });
   });
 

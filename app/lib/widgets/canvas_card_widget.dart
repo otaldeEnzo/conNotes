@@ -27,6 +27,8 @@ import 'pdf_delete_confirm_dialog.dart';
 import '../services/pdf_search_engine.dart';
 import '../controllers/pdf_family_live_preview_controller.dart';
 import '../controllers/canvas_selection_controller.dart';
+import '../controllers/floating_bars_spatial_coordinator.dart';
+import '../controllers/floating_toolbar_dock_controller.dart';
 
 /// Widget Completo do Card no Canvas Infinito (100% Moscaro Glass + Regiões Dinâmicas de Redimensionamento).
 class CanvasCardWidget extends StatefulWidget {
@@ -104,9 +106,16 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   final GlobalKey<MarkdownLatexBlockViewState> _blockViewKey = GlobalKey<MarkdownLatexBlockViewState>();
   static final _fallbackZoomNotifier = ValueNotifier<double>(1.0);
   CardActiveTextStyles _activeStyles = const CardActiveTextStyles();
+  bool get _shouldShowFloatingPill =>
+      widget.isPrimarySelected &&
+      !widget.card.isProcessing &&
+      widget.isSelected &&
+      !widget.card.isCollapsed;
+
   final ValueNotifier<Offset> _dragOffsetNotifier = ValueNotifier<Offset>(Offset.zero);
   late final ValueNotifier<double> _dragRotationNotifier = ValueNotifier<double>(widget.card.rotation);
-  final GlobalKey _cardContainerKey = GlobalKey();
+  late final ValueNotifier<bool> _showFloatingPillNotifier = ValueNotifier<bool>(_shouldShowFloatingPill);
+  final OverlayPortalController _floatingBarPortalController = OverlayPortalController();
   late final PdfSearchEngine _pdfSearchEngine = PdfSearchEngine(
     onNavigateToPage: _onPdfPageJump,
   );
@@ -116,6 +125,13 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     super.initState();
     _titleController = TextEditingController(text: widget.card.title);
     _pdfSearchEngine.onNavigateToPage ??= _onPdfPageJump;
+    if (_shouldShowFloatingPill) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _shouldShowFloatingPill && !_floatingBarPortalController.isShowing) {
+          _floatingBarPortalController.show();
+        }
+      });
+    }
   }
 
   void _onPdfPageJump(int newPage) {
@@ -295,8 +311,26 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     if (oldWidget.card.title != widget.card.title && !_isEditingTitle) {
       _titleController.text = widget.card.title;
     }
-    if (!widget.isSelected && oldWidget.isSelected) {
-      _isEditingBlock = false;
+    final shouldShow = _shouldShowFloatingPill;
+    if (_showFloatingPillNotifier.value != shouldShow) {
+      _showFloatingPillNotifier.value = shouldShow;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_shouldShowFloatingPill) {
+          if (!_floatingBarPortalController.isShowing) {
+            _floatingBarPortalController.show();
+          }
+        } else {
+          if (_floatingBarPortalController.isShowing) {
+            _floatingBarPortalController.hide();
+          }
+          _isEditingBlock = false;
+          final categoryKey = widget.card.cardType == CardType.pdf
+              ? 'pdf_card'
+              : (widget.card.cardType == CardType.media ? 'media_card' : 'card_format');
+          FloatingBarsSpatialCoordinator.instance.clearActiveBar(categoryKey, ownerCardId: widget.card.id);
+        }
+      });
     }
     if (oldWidget.card.rotation != widget.card.rotation) {
       _dragRotationNotifier.value = widget.card.rotation;
@@ -315,6 +349,16 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
   @override
   void dispose() {
+    if (_floatingBarPortalController.isShowing) {
+      _floatingBarPortalController.hide();
+    }
+    _showFloatingPillNotifier.dispose();
+    if (widget.isSelected) {
+      final categoryKey = widget.card.cardType == CardType.pdf
+          ? 'pdf_card'
+          : (widget.card.cardType == CardType.media ? 'media_card' : 'card_format');
+      FloatingBarsSpatialCoordinator.instance.clearActiveBar(categoryKey, ownerCardId: widget.card.id);
+    }
     widget.panNotifier?.removeListener(_onCanvasTransformDuringDrag);
     widget.zoomNotifier?.removeListener(_onCanvasTransformDuringDrag);
     CanvasCardWidget.actualHeights.remove(widget.card.id);
@@ -331,7 +375,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     final clean = _titleController.text.trim();
     final defaultTitle = widget.card.cardType == CardType.pdf ? 'Documento PDF' : 'Card STEM';
     widget.onUpdateCard(widget.card.copyWith(title: clean.isNotEmpty ? clean : defaultTitle));
-    setState(() => _isEditingTitle = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        setState(() => _isEditingTitle = false);
+      }
+    });
   }
 
   String get _displayPdfTitle {
@@ -549,14 +597,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           final isMediaCard = widget.card.cardType == CardType.media;
           final isPdfCard = widget.card.cardType == CardType.pdf;
           final isProcessing = widget.card.isProcessing;
-          final showFloatingPill = widget.isPrimarySelected &&
-              (isProcessing
-                  ? false
-                  : (isPdfCard
-                      ? (isSelected && !isCollapsed)
-                      : (isMediaCard
-                          ? (isSelected && !isCollapsed)
-                          : (isSelected && _isEditingBlock))));
 
           final cardBody = !isCollapsed
               ? (isProcessing
@@ -603,10 +643,14 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                               onSelectCard: () => widget.onSelectCard(widget.card.id),
                               onEditingModeChanged: (editing) {
                                 if (mounted && _isEditingBlock != editing) {
-                                  setState(() {
-                                    _isEditingBlock = editing;
-                                    if (!editing) {
-                                      _elasticEditingHeight = null;
+                                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                                    if (mounted && _isEditingBlock != editing) {
+                                      setState(() {
+                                        _isEditingBlock = editing;
+                                        if (!editing) {
+                                          _elasticEditingHeight = null;
+                                        }
+                                      });
                                     }
                                   });
                                 }
@@ -615,8 +659,12 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                 if (mounted) {
                                   final newHeight = (reqHeight > 0.0) ? reqHeight : null;
                                   if (_elasticEditingHeight != newHeight) {
-                                    setState(() {
-                                      _elasticEditingHeight = newHeight;
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      if (mounted && _elasticEditingHeight != newHeight) {
+                                        setState(() {
+                                          _elasticEditingHeight = newHeight;
+                                        });
+                                      }
                                     });
                                   }
                                 }
@@ -624,7 +672,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                               onActiveStylesChanged: (styles) {
                                 if (mounted) {
                                   if (_activeStyles != styles) {
-                                    setState(() => _activeStyles = styles);
+                                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                                      if (mounted && _activeStyles != styles) {
+                                        setState(() => _activeStyles = styles);
+                                      }
+                                    });
                                   }
                                 }
                               },
@@ -670,7 +722,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                       return;
                     }
                     if (_blockViewKey.currentState?.isEditing == true) {
-                      _blockViewKey.currentState?.commitBlockEdit();
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && _blockViewKey.currentState?.isEditing == true) {
+                          _blockViewKey.currentState?.commitBlockEdit();
+                        }
+                      });
                     }
                   },
                   child: isPdfCard
@@ -690,7 +746,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                         )
                       : RepaintBoundary(
                           child: ClipRRect(
-                            key: _cardContainerKey,
                             borderRadius: BorderRadius.circular(14),
                             child: _buildCardContainer(
                               isSelected: isSelected,
@@ -712,219 +767,296 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                 valueListenable: _dragRotationNotifier,
                 child: cardMainBodyWidget,
                 builder: (context, currentRotation, staticCardBody) {
-                  final theta = currentRotation;
-                  final halfW = currentSize.width / 2.0;
-                  final halfH = currentSize.height / 2.0;
-                  final xc = halfW;
-                  final yc = 60.0 + halfH;
-                  final sinTheta = math.sin(theta);
-                  final cosTheta = math.cos(theta);
-                  final isSisterPdfPage = isPdfCard && widget.card.sourceMasterCardId != null && !widget.card.isDetached;
-                  final isMasterPdfCard = isPdfCard && (widget.card.sourceMasterCardId == null || widget.card.isDetached);
-                  final halfBoundingH = halfW * sinTheta.abs() + halfH * cosTheta.abs();
-                  final pageGap = widget.card.pdfPageGap > 0 ? widget.card.pdfPageGap : 56.0;
-                  final d = halfBoundingH + (isSisterPdfPage ? ((pageGap / 2.0) + 6.0) : (46.0 + (isMasterPdfCard ? 20.0 : 0.0)));
-
-                  // Posição local da pílula para que, após a rotação do pai por theta,
-                  // ela fique exatamente no topo da AABB do card em tela, horizontal e sem sobreposição
-                  final localPillCenterX = xc - d * sinTheta;
-                  final localPillCenterY = yc - d * cosTheta;
-
                   return InfiniteHitTestStack(
                     clipBehavior: Clip.none,
                     children: [
                       // 1. O Card Principal em Vidro Liquido Moscaro estático (sem rebuild no giro)
                       staticCardBody!,
 
-                      // 2. Pílula Flutuante Superior (Pintada por cima do Card para prioridade de hit-testing)
-                      if (showFloatingPill)
-                        Positioned(
-                          key: const ValueKey('floating_pill'),
-                          left: localPillCenterX - 450.0,
-                          top: localPillCenterY - 650.0,
-                          width: 900.0,
-                          height: 680.0,
-                          child: TapRegion(
-                            groupId: 'card_block_editor_${widget.card.id}',
-                            behavior: HitTestBehavior.deferToChild,
-                            child: ValueListenableBuilder<PdfFamilyLivePreviewState>(
-                              valueListenable: PdfFamilyLivePreviewController.instance,
-                              builder: (context, liveState, unscaledChild) {
-                                final t = (liveState.isActive && liveState.cardTransforms != null)
-                                    ? liveState.cardTransforms![widget.card.id]
-                                    : null;
-                                final s = t?.scale ?? 1.0;
-                                if (s <= 0 || (s - 1.0).abs() < 0.0001) {
-                                  return unscaledChild!;
+                      // 2. Pílula Flutuante Superior Contextual (Hitbox zero na árvore local para não bloquear o canvas; vive no Overlay)
+                      Positioned(
+                        key: ValueKey('floating_pill_anchor_${widget.card.id}'),
+                        left: 0,
+                        top: 0,
+                        width: 0,
+                        height: 0,
+                        child: OverlayPortal(
+                          controller: _floatingBarPortalController,
+                          overlayChildBuilder: (context) {
+                            return ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _showFloatingPillNotifier,
+                                FloatingBarsSpatialCoordinator.instance,
+                                FloatingToolbarDockController.instance,
+                                _dragOffsetNotifier,
+                                if (widget.zoomNotifier != null) widget.zoomNotifier!,
+                                if (widget.panNotifier != null) widget.panNotifier!,
+                              ]),
+                              builder: (context, _) {
+                                if (!_showFloatingPillNotifier.value) {
+                                  return const SizedBox.shrink();
                                 }
-                                final counterScale = 1.0 / s;
-                                final dyCompensation = 16.0 * (1.0 - counterScale);
-                                return Transform.translate(
-                                  offset: Offset(0.0, dyCompensation),
-                                  child: Transform.scale(
-                                    scale: counterScale,
-                                    alignment: Alignment.bottomCenter,
-                                    child: unscaledChild,
-                                  ),
-                                );
-                              },
-                              child: RepaintBoundary(
-                                child: Align(
-                                alignment: Alignment.bottomCenter,
-                                child: Transform.rotate(
-                                  angle: -currentRotation,
-                                  alignment: Alignment.center,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 6.0),
-                                child: isMediaCard
-                                    ? ValueListenableBuilder<double>(
-                                        valueListenable: widget.zoomNotifier ?? _fallbackZoomNotifier,
-                                        builder: (context, currentZoomVal, _) {
-                                          return MediaCardFloatingPill(
-                                            card: widget.card,
-                                            zoomScale: currentZoomVal,
-                                            onUpdateCard: widget.onUpdateCard,
-                                            onDuplicateCard: () => widget.onDuplicateCard(widget.card),
-                                            onDeleteCard: () => widget.onDeleteCard(widget.card.id),
-                                            onSolveWithAi: widget.onSolveWithAi,
-                                            onExtractLatex: widget.onExtractLatex,
-                                            onOpenLightbox: () async {
-                                              final attached = widget.getAttachedStrokes != null && widget.card.attachedStrokeIds.isNotEmpty
-                                                  ? widget.getAttachedStrokes!(widget.card.attachedStrokeIds.toSet())
-                                                  : <InkStroke>[];
-                                              final finalStrokes = await MediaLightboxModal.show(
-                                                context,
-                                                mediaData: widget.card.mediaData,
-                                                title: widget.card.title.isNotEmpty ? widget.card.title : 'Visualização de Mídia',
-                                                initialStrokes: attached,
-                                                cardX: widget.card.x,
-                                                cardY: widget.card.y + 28.0,
-                                                cardWidth: widget.card.width,
-                                                cardHeight: math.max(1.0, widget.card.height - 28.0),
-                                                parentCardId: widget.card.id,
-                                              );
-                                              if (finalStrokes != null && widget.onSyncCardStrokes != null) {
-                                                widget.onSyncCardStrokes!(finalStrokes, widget.card.id);
-                                              }
-                                            },
-                                          );
-                                        },
-                                      )
-                                    : (isPdfCard
+                                  final coordinator = FloatingBarsSpatialCoordinator.instance;
+                                  final categoryKey = isPdfCard ? 'pdf_card' : (isMediaCard ? 'media_card' : 'card_format');
+                                  final isDetached = coordinator.isCategoryDetached(categoryKey);
+                                  final direction = coordinator.getCategoryAxis(categoryKey);
+                                  final isEvadingStroke = FloatingToolbarDockController.instance.state.isEvadingStroke;
+                                  final barSize = coordinator.getBarSize(categoryKey, direction);
+
+                                  final zoom = widget.zoomNotifier?.value ?? widget.zoomScale;
+                                  final pan = widget.panNotifier?.value ?? Offset.zero;
+                                  final dragOffset = _dragOffsetNotifier.value;
+
+                                  final cardScreenAABB = Rect.fromLTWH(
+                                    (widget.card.x + dragOffset.dx) * zoom + pan.dx,
+                                    (widget.card.y + dragOffset.dy) * zoom + pan.dy,
+                                    currentSize.width * zoom,
+                                    cardBodyHeight * zoom,
+                                  );
+
+                                  final placement = coordinator.resolveContextualBar(
+                                    categoryKey: categoryKey,
+                                    targetElementScreenAABB: cardScreenAABB,
+                                    contextualBarSize: barSize,
+                                    ownerCardId: widget.card.id,
+                                  );
+
+                                  if (placement.isHiddenOffscreen) {
+                                    return const SizedBox.shrink();
+                                  }
+
+                                    Widget pillBody = isMediaCard
                                         ? ValueListenableBuilder<double>(
                                             valueListenable: widget.zoomNotifier ?? _fallbackZoomNotifier,
                                             builder: (context, currentZoomVal, _) {
-                                              final selIds = CanvasSelectionController.instance.state.selectedCardIds;
-                                              return PdfCardFloatingPill(
+                                              return MediaCardFloatingPill(
+                                                key: ValueKey('media_pill_${widget.card.id}'),
                                                 card: widget.card,
-                                                allCards: widget.allCards,
-                                                selectedPageIds: selIds,
                                                 zoomScale: currentZoomVal,
-                                                zoomNotifier: widget.zoomNotifier,
+                                                direction: placement.effectiveAxis,
+                                                isDetached: isDetached,
+                                                isEvadingStroke: isEvadingStroke,
+                                                openPopoversUpward: placement.openPopoversUpward,
+                                                openPopoversLeftward: placement.openPopoversLeftward,
+                                                onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis(categoryKey, gripCenter: gripCenter),
+                                                onRotate: (clockwise, [gripCenter]) => coordinator.rotateCategory(categoryKey: categoryKey, clockwise: clockwise, gripCenter: gripCenter),
+                                                onReattach: () => coordinator.reattachCategory(categoryKey),
+                                                onReset: () => coordinator.resetCategory(categoryKey),
+                                                onDragStart: (details) => coordinator.startCategoryDrag(
+                                                  categoryKey,
+                                                  placement.screenOffset,
+                                                  cursorGlobalPosition: details.globalPosition,
+                                                  targetElementScreenAABB: cardScreenAABB,
+                                                ),
+                                                onDragEnd: (details) => coordinator.endCategoryDrag(categoryKey),
+                                                onDragUpdate: (details) => coordinator.updateCategoryDragWithCursor(
+                                                  categoryKey,
+                                                  details.globalPosition,
+                                                  barSize,
+                                                ),
                                                 onUpdateCard: widget.onUpdateCard,
-                                                onPageChanged: _onPdfPageJump,
-                                                onPageJump: _onPdfPageJump,
-                                                onDeleteCard: _handleDeletePdfCard,
                                                 onDuplicateCard: () => widget.onDuplicateCard(widget.card),
-                                                onDuplicateMultipleCards: (cards) {
-                                                  for (final c in cards) {
-                                                    widget.onDuplicateCard(c);
+                                                onDeleteCard: () => widget.onDeleteCard(widget.card.id),
+                                                onSolveWithAi: widget.onSolveWithAi,
+                                                onExtractLatex: widget.onExtractLatex,
+                                                onOpenLightbox: () async {
+                                                  final attached = widget.getAttachedStrokes != null && widget.card.attachedStrokeIds.isNotEmpty
+                                                      ? widget.getAttachedStrokes!(widget.card.attachedStrokeIds.toSet())
+                                                      : <InkStroke>[];
+                                                  final finalStrokes = await MediaLightboxModal.show(
+                                                    context,
+                                                    mediaData: widget.card.mediaData,
+                                                    title: widget.card.title.isNotEmpty ? widget.card.title : 'Visualização de Mídia',
+                                                    initialStrokes: attached,
+                                                    cardX: widget.card.x,
+                                                    cardY: widget.card.y + 28.0,
+                                                    cardWidth: widget.card.width,
+                                                    cardHeight: math.max(1.0, widget.card.height - 28.0),
+                                                    parentCardId: widget.card.id,
+                                                  );
+                                                  if (finalStrokes != null && widget.onSyncCardStrokes != null) {
+                                                    widget.onSyncCardStrokes!(finalStrokes, widget.card.id);
                                                   }
                                                 },
-                                                onDeleteMultipleCards: (ids) {
-                                                  for (final id in ids) {
-                                                    widget.onDeleteCard(id);
-                                                  }
-                                                },
-                                                getAttachedStrokes: widget.getAttachedStrokes,
-                                                searchEngine: _pdfSearchEngine,
-                                                isCardSelected: isSelected,
-                                                totalPages: widget.card.totalPdfPages,
-                                                activePageNumber: widget.card.currentPdfPage,
-                                                activePages: _getPdfActivePages(),
-                                                isSisterPage: isSisterPdfPage,
-                                                onPanStart: _onHeaderPanStart,
-                                                onPanUpdate: _onHeaderPanUpdate,
-                                                onPanEnd: _onHeaderPanEnd,
-                                                onPanCancel: _onHeaderPanCancel,
-                                                onDetachCurrentPage: _handleDetachCurrentPage,
-                                                onReattachPage: _handleReattachPage,
-                                                onReattachToMaster: _handleReattachToMaster,
-                                                onToggleCrop: () => setState(() => _isPdfCropActive = !_isPdfCropActive),
-                                                isCropActive: _isPdfCropActive,
-                                                onToggleToc: () => setState(() => _isPdfTocOpen = !_isPdfTocOpen),
-                                                isTocOpen: _isPdfTocOpen,
-                                                onToggleBookmark: () {
-                                                  final page = widget.card.currentPdfPage;
-                                                  final bookmarks = List<int>.from(widget.card.bookmarkedPages);
-                                                  if (bookmarks.contains(page)) {
-                                                    bookmarks.remove(page);
-                                                  } else {
-                                                    bookmarks.add(page);
-                                                  }
-                                                  widget.onUpdateCard(widget.card.copyWith(bookmarkedPages: bookmarks));
-                                                },
-                                                isCurrentPageBookmarked: widget.card.bookmarkedPages.contains(widget.card.currentPdfPage),
                                               );
                                             },
                                           )
-                                        : CardFormatFloatingPill(
-                                            card: widget.card,
-                                            cardWidth: currentSize.width,
-                                        activeStyles: _activeStyles,
-                                        onUpdateCard: widget.onUpdateCard,
-                                        onInsertSnippet: (snippet) {
-                                          if (_blockViewKey.currentState != null) {
-                                            _blockViewKey.currentState!.insertSnippetAtActive(snippet);
-                                          } else {
-                                            final updatedContent = '${widget.card.content}$snippet';
-                                            widget.onUpdateCard(widget.card.copyWith(content: updatedContent));
-                                          }
-                                        },
-                                        onWrapSelection: (prefix, suffix) {
-                                          if (_blockViewKey.currentState != null) {
-                                            _blockViewKey.currentState!.wrapSelection(prefix: prefix, suffix: suffix);
-                                          } else {
-                                            final updatedContent = '${widget.card.content}$prefix$suffix';
-                                            widget.onUpdateCard(widget.card.copyWith(content: updatedContent));
-                                          }
-                                        },
-                                        onApplyTextColor: (color) {
-                                          if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
-                                            _blockViewKey.currentState!.applyTextColor(color);
-                                          } else {
-                                            widget.onUpdateCard(widget.card.copyWith(textColor: color));
-                                          }
-                                        },
-                                        onApplyHighlightColor: (color) {
-                                          if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
-                                            _blockViewKey.currentState!.applyHighlightColor(color);
-                                          }
-                                        },
-                                        onApplyFontSize: (size) {
-                                          if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
-                                            _blockViewKey.currentState!.applyFontSize(size);
-                                          } else {
-                                            widget.onUpdateCard(widget.card.copyWith(fontSize: size));
-                                          }
-                                        },
-                                        onApplyFontFamily: (family) {
-                                          if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
-                                            _blockViewKey.currentState!.applyFontFamily(family);
-                                          } else {
-                                            widget.onUpdateCard(widget.card.copyWith(fontFamily: family));
-                                          }
-                                        },
-                                        onDeleteCard: () => widget.onDeleteCard(widget.card.id),
-                                        onDuplicateCard: () => widget.onDuplicateCard(widget.card),
-                                      )),
-                              ),
-                              ),
-                            ),
+                                        : (isPdfCard
+                                            ? ValueListenableBuilder<double>(
+                                                valueListenable: widget.zoomNotifier ?? _fallbackZoomNotifier,
+                                                builder: (context, currentZoomVal, _) {
+                                                  final selIds = CanvasSelectionController.instance.state.selectedCardIds;
+                                                  return PdfCardFloatingPill(
+                                                    key: ValueKey('pdf_pill_${widget.card.id}'),
+                                                    card: widget.card,
+                                                    allCards: widget.allCards,
+                                                    selectedPageIds: selIds,
+                                                    zoomScale: currentZoomVal,
+                                                    zoomNotifier: widget.zoomNotifier,
+                                                    direction: placement.effectiveAxis,
+                                                    isDetached: isDetached,
+                                                    isEvadingStroke: isEvadingStroke,
+                                                    openPopoversUpward: placement.openPopoversUpward,
+                                                    openPopoversLeftward: placement.openPopoversLeftward,
+                                                    onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis(categoryKey, gripCenter: gripCenter),
+                                                onRotate: (clockwise, [gripCenter]) => coordinator.rotateCategory(categoryKey: categoryKey, clockwise: clockwise, gripCenter: gripCenter),
+                                                    onReattach: () => coordinator.reattachCategory(categoryKey),
+                                                    onReset: () => coordinator.resetCategory(categoryKey),
+                                                    onDetachDragStart: (details) => coordinator.startCategoryDrag(
+                                                      categoryKey,
+                                                      placement.screenOffset,
+                                                      cursorGlobalPosition: details.globalPosition,
+                                                      targetElementScreenAABB: cardScreenAABB,
+                                                    ),
+                                                    onDetachDragEnd: (details) => coordinator.endCategoryDrag(categoryKey),
+                                                    onDetachDragUpdate: (details) => coordinator.updateCategoryDragWithCursor(
+                                                      categoryKey,
+                                                      details.globalPosition,
+                                                      barSize,
+                                                    ),
+                                                    onUpdateCard: widget.onUpdateCard,
+                                                    onPageChanged: _onPdfPageJump,
+                                                    onPageJump: _onPdfPageJump,
+                                                    onDeleteCard: _handleDeletePdfCard,
+                                                    onDuplicateCard: () => widget.onDuplicateCard(widget.card),
+                                                    onDuplicateMultipleCards: (cards) {
+                                                      for (final c in cards) {
+                                                        widget.onDuplicateCard(c);
+                                                      }
+                                                    },
+                                                    onDeleteMultipleCards: (ids) {
+                                                      for (final id in ids) {
+                                                        widget.onDeleteCard(id);
+                                                      }
+                                                    },
+                                                    getAttachedStrokes: widget.getAttachedStrokes,
+                                                    searchEngine: _pdfSearchEngine,
+                                                    isCardSelected: isSelected,
+                                                    totalPages: widget.card.totalPdfPages,
+                                                    activePageNumber: widget.card.currentPdfPage,
+                                                    activePages: _getPdfActivePages(),
+                                                    isSisterPage: isPdfCard && widget.card.sourceMasterCardId != null && !widget.card.isDetached,
+                                                    onPanStart: _onHeaderPanStart,
+                                                    onPanUpdate: _onHeaderPanUpdate,
+                                                    onPanEnd: _onHeaderPanEnd,
+                                                    onPanCancel: _onHeaderPanCancel,
+                                                    onDetachCurrentPage: _handleDetachCurrentPage,
+                                                    onReattachPage: _handleReattachPage,
+                                                    onReattachToMaster: _handleReattachToMaster,
+                                                    onToggleCrop: () => setState(() => _isPdfCropActive = !_isPdfCropActive),
+                                                    isCropActive: _isPdfCropActive,
+                                                    onToggleToc: () => setState(() => _isPdfTocOpen = !_isPdfTocOpen),
+                                                    isTocOpen: _isPdfTocOpen,
+                                                    onToggleBookmark: () {
+                                                      final page = widget.card.currentPdfPage;
+                                                      final bookmarks = List<int>.from(widget.card.bookmarkedPages);
+                                                      if (bookmarks.contains(page)) {
+                                                        bookmarks.remove(page);
+                                                      } else {
+                                                        bookmarks.add(page);
+                                                      }
+                                                      widget.onUpdateCard(widget.card.copyWith(bookmarkedPages: bookmarks));
+                                                    },
+                                                    isCurrentPageBookmarked: widget.card.bookmarkedPages.contains(widget.card.currentPdfPage),
+                                                  );
+                                                },
+                                              )
+                                            : CardFormatFloatingPill(
+                                                key: ValueKey('format_pill_${widget.card.id}'),
+                                                card: widget.card,
+                                                cardWidth: currentSize.width,
+                                                activeStyles: _activeStyles,
+                                                direction: placement.effectiveAxis,
+                                                isDetached: isDetached,
+                                                isEvadingStroke: isEvadingStroke,
+                                                openPopoversUpward: placement.openPopoversUpward,
+                                                openPopoversLeftward: placement.openPopoversLeftward,
+                                                onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis(categoryKey, gripCenter: gripCenter),
+                                                onRotate: (clockwise, [gripCenter]) => coordinator.rotateCategory(categoryKey: categoryKey, clockwise: clockwise, gripCenter: gripCenter),
+                                                onReattach: () => coordinator.reattachCategory(categoryKey),
+                                                onReset: () => coordinator.resetCategory(categoryKey),
+                                                onDragStart: (details) => coordinator.startCategoryDrag(
+                                                  categoryKey,
+                                                  placement.screenOffset,
+                                                  cursorGlobalPosition: details.globalPosition,
+                                                  targetElementScreenAABB: cardScreenAABB,
+                                                ),
+                                                onDragEnd: (details) => coordinator.endCategoryDrag(categoryKey),
+                                                onDragUpdate: (details) => coordinator.updateCategoryDragWithCursor(
+                                                  categoryKey,
+                                                  details.globalPosition,
+                                                  barSize,
+                                                ),
+                                                onUpdateCard: widget.onUpdateCard,
+                                                onInsertSnippet: (snippet) {
+                                                  if (_blockViewKey.currentState != null) {
+                                                    _blockViewKey.currentState!.insertSnippetAtActive(snippet);
+                                                  } else {
+                                                    final updatedContent = '${widget.card.content}$snippet';
+                                                    widget.onUpdateCard(widget.card.copyWith(content: updatedContent));
+                                                  }
+                                                },
+                                                onWrapSelection: (prefix, suffix) {
+                                                  if (_blockViewKey.currentState != null) {
+                                                    _blockViewKey.currentState!.wrapSelection(prefix: prefix, suffix: suffix);
+                                                  } else {
+                                                    final updatedContent = '${widget.card.content}$prefix$suffix';
+                                                    widget.onUpdateCard(widget.card.copyWith(content: updatedContent));
+                                                  }
+                                                },
+                                                onApplyTextColor: (color) {
+                                                  if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
+                                                    _blockViewKey.currentState!.applyTextColor(color);
+                                                  } else {
+                                                    widget.onUpdateCard(widget.card.copyWith(textColor: color));
+                                                  }
+                                                },
+                                                onApplyHighlightColor: (color) {
+                                                  if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
+                                                    _blockViewKey.currentState!.applyHighlightColor(color);
+                                                  }
+                                                },
+                                                onApplyFontSize: (size) {
+                                                  if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
+                                                    _blockViewKey.currentState!.applyFontSize(size);
+                                                  } else {
+                                                    widget.onUpdateCard(widget.card.copyWith(fontSize: size));
+                                                  }
+                                                },
+                                                onApplyFontFamily: (family) {
+                                                  if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
+                                                    _blockViewKey.currentState!.applyFontFamily(family);
+                                                  } else {
+                                                    widget.onUpdateCard(widget.card.copyWith(fontFamily: family));
+                                                  }
+                                                },
+                                                onDeleteCard: () => widget.onDeleteCard(widget.card.id),
+                                                onDuplicateCard: () => widget.onDuplicateCard(widget.card),
+                                              ));
+
+                                  final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
+
+                                   return InfiniteHitTestStack(
+                                     clipBehavior: Clip.none,
+                                     children: [
+                                       AnimatedPositioned(
+                                         duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
+                                         curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                         left: placement.screenOffset.dx,
+                                         top: placement.screenOffset.dy,
+                                         child: Material(
+                                           color: Colors.transparent,
+                                           child: pillBody,
+                                         ),
+                                       ),
+                                     ],
+                                   );
+                                },
+                              );
+                            },
+                            child: const SizedBox.shrink(),
                           ),
                         ),
-                      ),
-                    ),
 
                       // 3. Gaveta Lateral de Sumario e Marcadores (TOC Drawer desimpedida de ClipRect)
                       if (isPdfCard && _isPdfTocOpen)
@@ -952,9 +1084,9 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
                     ],
                   );
-            },
-          );
-        }
+                },
+              );
+            }
 
         if (isPdfCard) {
           return PdfCornerResizeFrame(
@@ -1063,7 +1195,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: glassTint,
-                          borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
                           border: Border(
                             top: BorderSide(color: borderColor, width: isSelected ? 1.5 : 1.0),
                             left: BorderSide(color: borderColor, width: isSelected ? 1.5 : 1.0),
@@ -1272,7 +1403,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       );
     }
 
-    return Container(
+    return SizedBox(
       width: currentSize.width,
       height: currentSize.height,
       child: ClipRect(

@@ -10,11 +10,11 @@ import '../services/settings_service.dart';
 import '../services/diagnostics_override_controller.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import 'card_format_floating_pill.dart';
 import 'ink_models.dart';
 import 'pdf_page_organizer_modal.dart';
 import 'pdf_search_pill_input.dart';
 import 'svg_icon.dart';
+import 'canvas_contextual_bar_shell.dart';
 
 /// Enum of AI STEM actions available for PDF cards.
 enum PdfAiAction {
@@ -28,6 +28,7 @@ enum _SubPillType {
   none,
   displayModes,
   ai,
+  search,
 }
 
 /// Moscaro Floating Pill Toolbar for PDF Cards.
@@ -82,6 +83,18 @@ class PdfCardFloatingPill extends StatefulWidget {
   final VoidCallback? onToggleBookmark;
   final bool isCurrentPageBookmarked;
   final VoidCallback? onOpenPageOrganizer;
+  final Axis direction;
+  final bool isDetached;
+  final bool isEvadingStroke;
+  final GestureDragStartCallback? onDetachDragStart;
+  final GestureDragUpdateCallback? onDetachDragUpdate;
+  final GestureDragEndCallback? onDetachDragEnd;
+  final void Function([Offset? gripCenter])? onToggleAxis;
+  final void Function(bool clockwise, [Offset? gripCenter])? onRotate;
+  final VoidCallback? onReattach;
+  final VoidCallback? onReset;
+  final bool openPopoversUpward;
+  final bool openPopoversLeftward;
 
   const PdfCardFloatingPill({
     super.key,
@@ -89,6 +102,18 @@ class PdfCardFloatingPill extends StatefulWidget {
     required this.onUpdateCard,
     this.zoomScale = 1.0,
     this.zoomNotifier,
+    this.direction = Axis.horizontal,
+    this.isDetached = false,
+    this.isEvadingStroke = false,
+    this.openPopoversUpward = false,
+    this.openPopoversLeftward = false,
+    this.onDetachDragStart,
+    this.onDetachDragUpdate,
+    this.onDetachDragEnd,
+    this.onToggleAxis,
+    this.onRotate,
+    this.onReattach,
+    this.onReset,
     this.onPageChanged,
     this.onPageJump,
     this.onDeleteCard,
@@ -141,7 +166,8 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
   _SubPillType _activeSubPill = _SubPillType.none;
   bool _isExporting = false;
   bool _isDragging = false;
-  final GlobalKey<PdfSearchPillInputState> _searchKey = GlobalKey<PdfSearchPillInputState>();
+  final GlobalKey<PdfSearchPillInputState> _horizontalSearchKey = GlobalKey<PdfSearchPillInputState>();
+  final GlobalKey<PdfSearchPillInputState> _verticalSearchKey = GlobalKey<PdfSearchPillInputState>();
 
   int? _localTargetPage;
 
@@ -594,88 +620,99 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
             hasAnyAiFeature;
 
         Widget buildScaledPill(double currentZoom) {
-          // Physical zoom invariance: scaleFactor = (1.0 / safeZoom).clamp(0.5, 3.0)
-          final safeZoom = (currentZoom > 0) ? currentZoom : 1.0;
-          final scaleFactor = (1.0 / safeZoom).clamp(0.5, 3.0);
+          final isHorizontal = widget.direction == Axis.horizontal;
+          final layoutScope = ContextualBarLayoutScope.of(context);
+          final openLeftward = layoutScope?.openPopoversLeftward ?? false;
 
-          return MouseRegion(
-            onEnter: (_) => globalIsHoveringFloatingPill = true,
-            onExit: (_) => globalIsHoveringFloatingPill = false,
-            child: Transform.scale(
-              scale: scaleFactor,
-              alignment: Alignment.bottomCenter,
-              child: FocusScope(
-                canRequestFocus: true,
-                child: CallbackShortcuts(
-                  bindings: <ShortcutActivator, VoidCallback>{
-                    const SingleActivator(LogicalKeyboardKey.escape): () {
-                      if (_isEditingPageInline) {
-                        _cancelInlinePageEditing();
-                        return;
-                      }
-                      if (_activeSubPill != _SubPillType.none) {
-                        setState(() => _activeSubPill = _SubPillType.none);
-                      }
-                      _searchKey.currentState?.collapse();
-                    },
+          final subPillPadding = isHorizontal
+              ? const EdgeInsets.only(bottom: 6.0)
+              : EdgeInsets.zero;
+
+          Widget? subPillWidget;
+          double? secondaryAnchorOffsetY;
+          if (_activeSubPill == _SubPillType.displayModes) {
+            secondaryAnchorOffsetY = 122.0;
+            subPillWidget = Padding(
+              key: const ValueKey('subpill_display_modes'),
+              padding: subPillPadding,
+              child: _buildDisplayModesSubPill(
+                isLight: isLight,
+                glassTint: glassTint,
+                themeAccent: themeAccent,
+                textPrimary: textPrimary,
+                blur: blur,
+              ),
+            );
+          } else if (_activeSubPill == _SubPillType.ai && isAiAvailable) {
+            secondaryAnchorOffsetY = 375.0;
+            subPillWidget = Padding(
+              key: const ValueKey('subpill_ai'),
+              padding: subPillPadding,
+              child: _buildAiSubPill(
+                isLight: isLight,
+                glassTint: glassTint,
+                themeAccent: themeAccent,
+                textPrimary: textPrimary,
+                blur: blur,
+              ),
+            );
+          } else if (_activeSubPill == _SubPillType.search && widget.searchEngine != null) {
+            secondaryAnchorOffsetY = 85.0;
+            subPillWidget = Padding(
+              key: const ValueKey('subpill_search'),
+              padding: subPillPadding,
+              child: _buildSearchSubPill(
+                isLight: isLight,
+                glassTint: glassTint,
+                themeAccent: themeAccent,
+                textPrimary: textPrimary,
+                blur: blur,
+              ),
+            );
+          }
+
+          final mainPill = _buildPillContainer(
+            isLight: isLight,
+            glassTint: glassTint,
+            themeAccent: themeAccent,
+            textPrimary: textPrimary,
+            blur: blur,
+            isAiAvailable: isAiAvailable,
+          );
+
+          return CanvasContextualBarShell(
+            categoryKey: 'pdf_card',
+            direction: widget.direction,
+            isDetached: widget.isDetached,
+            isEvadingStroke: widget.isEvadingStroke,
+            openPopoversUpward: widget.openPopoversUpward,
+            openPopoversLeftward: widget.openPopoversLeftward,
+            onDragStart: widget.onDetachDragStart,
+            onDragUpdate: widget.onDetachDragUpdate,
+            onDragEnd: widget.onDetachDragEnd,
+            onToggleAxis: widget.onToggleAxis,
+            onRotate: widget.onRotate,
+            onReattach: widget.onReattach,
+            onReset: widget.onReset,
+            secondaryAnchorOffsetY: secondaryAnchorOffsetY,
+            secondaryChild: _activeSubPill != _SubPillType.none ? subPillWidget : null,
+            child: FocusScope(
+              canRequestFocus: true,
+              child: CallbackShortcuts(
+                bindings: <ShortcutActivator, VoidCallback>{
+                  const SingleActivator(LogicalKeyboardKey.escape): () {
+                    if (_isEditingPageInline) {
+                      _cancelInlinePageEditing();
+                      return;
+                    }
+                    if (_activeSubPill != _SubPillType.none) {
+                      setState(() => _activeSubPill = _SubPillType.none);
+                    }
+                    _horizontalSearchKey.currentState?.collapse();
+                    _verticalSearchKey.currentState?.collapse();
                   },
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // 1. Stacked Animated Sub-Pills (Display Modes or STEM AI)
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 200),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, animation) {
-                          return SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.25),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: FadeTransition(opacity: animation, child: child),
-                          );
-                        },
-                        child: _activeSubPill == _SubPillType.displayModes
-                            ? Padding(
-                                key: const ValueKey('subpill_display_modes'),
-                                padding: const EdgeInsets.only(bottom: 6.0),
-                                child: _buildDisplayModesSubPill(
-                                  isLight: isLight,
-                                  glassTint: glassTint,
-                                  themeAccent: themeAccent,
-                                  textPrimary: textPrimary,
-                                  blur: blur,
-                                ),
-                              )
-                            : (_activeSubPill == _SubPillType.ai && isAiAvailable
-                                ? Padding(
-                                    key: const ValueKey('subpill_ai'),
-                                    padding: const EdgeInsets.only(bottom: 6.0),
-                                    child: _buildAiSubPill(
-                                      isLight: isLight,
-                                      glassTint: glassTint,
-                                      themeAccent: themeAccent,
-                                      textPrimary: textPrimary,
-                                      blur: blur,
-                                    ),
-                                  )
-                                : const SizedBox.shrink(key: ValueKey('subpill_none'))),
-                      ),
-
-                      // 2. Main Pill Container (36px exact height)
-                      _buildPillContainer(
-                        isLight: isLight,
-                        glassTint: glassTint,
-                        themeAccent: themeAccent,
-                        textPrimary: textPrimary,
-                        blur: blur,
-                        isAiAvailable: isAiAvailable,
-                      ),
-                    ],
-                  ),
-                ),
+                },
+                child: mainPill,
               ),
             ),
           );
@@ -704,8 +741,8 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     final currentMode = widget.card.pdfDisplayMode;
 
     final inner = Container(
-      height: 32.0,
-      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+      height: 34.0,
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
       decoration: BoxDecoration(
         color: glassTint,
         borderRadius: BorderRadius.circular(20.0),
@@ -728,7 +765,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 4.0, right: 6.0),
+            padding: const EdgeInsets.only(left: 2.0, right: 6.0),
             child: SvgIcon(name: 'layers', size: 13.0, color: MoscaroTokens.textSecondary),
           ),
           _buildSubPillModeOption(
@@ -738,7 +775,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
             themeAccent: themeAccent,
             onTap: () => _selectDisplayMode(PdfDisplayMode.continuous),
           ),
-          const SizedBox(width: 4.0),
+          const SizedBox(width: 5.0),
           _buildSubPillModeOption(
             title: 'Página Única',
             icon: 'file',
@@ -746,7 +783,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
             themeAccent: themeAccent,
             onTap: () => _selectDisplayMode(PdfDisplayMode.singlePage),
           ),
-          const SizedBox(width: 4.0),
+          const SizedBox(width: 5.0),
           _buildSubPillModeOption(
             title: 'Grade / Mesa',
             icon: 'grid',
@@ -754,7 +791,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
             themeAccent: themeAccent,
             onTap: () => _selectDisplayMode(PdfDisplayMode.grid),
           ),
-          const SizedBox(width: 4.0),
+          const SizedBox(width: 5.0),
           _buildDivider(MoscaroTokens.borderSubtle),
           _PillActionButton(
             iconName: 'close',
@@ -842,8 +879,8 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     final settings = SettingsService.instance.currentSettings;
 
     final inner = Container(
-      height: 32.0,
-      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+      height: 34.0,
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
       decoration: BoxDecoration(
         color: glassTint,
         borderRadius: BorderRadius.circular(20.0),
@@ -866,7 +903,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 4.0, right: 6.0),
+            padding: const EdgeInsets.only(left: 2.0, right: 6.0),
             child: SvgIcon(name: 'sparkle', size: 13.0, color: MoscaroTokens.textSecondary),
           ),
           if (settings.enablePdfAiSummarize) ...[
@@ -883,7 +920,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
                 }
               },
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: 5.0),
           ],
           if (settings.enablePdfAiExtractLatex) ...[
             _buildSubPillAiAction(
@@ -899,7 +936,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
                 }
               },
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: 5.0),
           ],
           if (settings.enablePdfAiExplainDiagram) ...[
             _buildSubPillAiAction(
@@ -915,7 +952,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
                 }
               },
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: 5.0),
           ],
           if (settings.enablePdfAiFlashcards) ...[
             _buildSubPillAiAction(
@@ -927,7 +964,7 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
                 widget.onAiAction?.call(PdfAiAction.generateFlashcards);
               },
             ),
-            const SizedBox(width: 4.0),
+            const SizedBox(width: 5.0),
           ],
           _buildDivider(MoscaroTokens.borderSubtle),
           _PillActionButton(
@@ -953,49 +990,69 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     return inner;
   }
 
+  /// Builds the horizontal Search sub-pill with Moscaro liquid glass and backdrop blur.
+  Widget _buildSearchSubPill({
+    required bool isLight,
+    required Color glassTint,
+    required Color themeAccent,
+    required Color textPrimary,
+    required double blur,
+  }) {
+    final inner = Container(
+      height: 34.0,
+      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+      decoration: BoxDecoration(
+        color: glassTint,
+        borderRadius: BorderRadius.circular(20.0),
+        border: Border.all(
+          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isLight
+                ? const Color(0x180F172A)
+                : Colors.black.withValues(alpha: 0.35),
+            blurRadius: 14.0,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: PdfSearchPillInput(
+        key: _verticalSearchKey,
+        searchEngine: widget.searchEngine!,
+        pdfPath: widget.card.pdfPath ?? '',
+        excludedPageIndices: widget.card.excludedPageIndices,
+        isCardSelected: widget.isCardSelected,
+        forceExpanded: true,
+        transparentBackground: true,
+        onClose: () => setState(() => _activeSubPill = _SubPillType.none),
+      ),
+    );
+
+    if (blur > 0) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(20.0),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: inner,
+        ),
+      );
+    }
+    return inner;
+  }
+
   Widget _buildSubPillAiAction({
     required String title,
     required String icon,
     required Color themeAccent,
     required VoidCallback onTap,
   }) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-          decoration: BoxDecoration(
-            color: themeAccent.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(12.0),
-            border: Border.all(
-              color: themeAccent.withValues(alpha: 0.25),
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgIcon(
-                name: icon,
-                size: 12.0,
-                color: themeAccent,
-              ),
-              const SizedBox(width: 5.0),
-              Text(
-                title,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11.0,
-                  fontWeight: FontWeight.w500,
-                  color: MoscaroTokens.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return _HoverablePillAction(
+      title: title,
+      icon: icon,
+      themeAccent: themeAccent,
+      onTap: onTap,
     );
   }
 
@@ -1007,45 +1064,28 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     required double blur,
     required bool isAiAvailable,
   }) {
-    final innerBar = Container(
-      height: PdfCardFloatingPill.pillHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
+    final isHorizontal = widget.direction == Axis.horizontal;
+    return Container(
+      constraints: isHorizontal
+          ? const BoxConstraints(minHeight: PdfCardFloatingPill.pillHeight, maxHeight: PdfCardFloatingPill.pillHeight)
+          : const BoxConstraints(minWidth: PdfCardFloatingPill.pillHeight, maxWidth: PdfCardFloatingPill.pillHeight),
+      padding: EdgeInsets.symmetric(
+        horizontal: isHorizontal ? 6.0 : 2.0,
+        vertical: isHorizontal ? 2.0 : 6.0,
+      ),
       decoration: BoxDecoration(
-        color: glassTint,
-        borderRadius: BorderRadius.circular(PdfCardFloatingPill.pillRadius),
+        color: isLight
+            ? Colors.black.withValues(alpha: 0.035)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(22.0),
         border: Border.all(
           color: isLight
-              ? MoscaroTokens.borderSubtle
-              : MoscaroTokens.borderGlow,
-          width: MoscaroTokens.borderWidthSubtle,
+              ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
+              : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
+          width: 0.8,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isLight
-                ? const Color(0x180F172A)
-                : Colors.black.withValues(alpha: 0.35),
-            blurRadius: 18.0,
-            spreadRadius: -2,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       child: _buildPillContent(isLight, themeAccent, textPrimary, isAiAvailable),
-    );
-
-    if (blur > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(PdfCardFloatingPill.pillRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: innerBar,
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(PdfCardFloatingPill.pillRadius),
-      child: innerBar,
     );
   }
 
@@ -1055,12 +1095,14 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     Color textPrimary,
     bool isAiAvailable,
   ) {
+    final isHorizontal = widget.direction == Axis.horizontal;
     final dividerColor = MoscaroTokens.borderSubtle;
     final isSinglePage = widget.card.pdfDisplayMode == PdfDisplayMode.singlePage;
     final hasPrevPage = _currentPage > 1;
     final hasNextPage = _currentPage < _totalPages;
 
-    return Row(
+    return Flex(
+      direction: widget.direction,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -1107,25 +1149,41 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
           _buildDivider(dividerColor),
         ],
 
-        // 1. Text Search Input (Expandable)
-        if (widget.searchEngine != null) ...[
-          PdfSearchPillInput(
-            key: _searchKey,
-            searchEngine: widget.searchEngine!,
-            pdfPath: widget.card.pdfPath ?? '',
-            excludedPageIndices: widget.card.excludedPageIndices,
-            isCardSelected: widget.isCardSelected,
-          ),
-          _buildDivider(dividerColor),
-        ] else if (widget.searchInputWidget != null) ...[
-          widget.searchInputWidget!,
-          _buildDivider(dividerColor),
-        ] else if (widget.onToggleSearch != null) ...[
+        // 1. Text Search Input (Expandable in Horizontal, Sub-Pill Trigger in Vertical)
+        if (isHorizontal) ...[
+          if (widget.searchEngine != null) ...[
+            PdfSearchPillInput(
+              key: _horizontalSearchKey,
+              searchEngine: widget.searchEngine!,
+              pdfPath: widget.card.pdfPath ?? '',
+              excludedPageIndices: widget.card.excludedPageIndices,
+              isCardSelected: widget.isCardSelected,
+            ),
+            _buildDivider(dividerColor),
+          ] else if (widget.searchInputWidget != null) ...[
+            widget.searchInputWidget!,
+            _buildDivider(dividerColor),
+          ] else if (widget.onToggleSearch != null) ...[
+            _PillActionButton(
+              iconName: 'search',
+              tooltip: 'Buscar no documento (Ctrl+F)',
+              isActive: widget.isSearchExpanded,
+              onPressed: widget.onToggleSearch,
+            ),
+            _buildDivider(dividerColor),
+          ],
+        ] else ...[
           _PillActionButton(
             iconName: 'search',
             tooltip: 'Buscar no documento (Ctrl+F)',
-            isActive: widget.isSearchExpanded,
-            onPressed: widget.onToggleSearch,
+            isActive: _activeSubPill == _SubPillType.search,
+            onPressed: () {
+              setState(() {
+                _activeSubPill = _activeSubPill == _SubPillType.search
+                    ? _SubPillType.none
+                    : _SubPillType.search;
+              });
+            },
           ),
           _buildDivider(dividerColor),
         ],
@@ -1191,13 +1249,13 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
 
         _buildDivider(dividerColor),
 
-        // 5. Page Navigator: < 01 / 18 > (Apenas no Modo de Folha Única)
+        // 5. Page Navigator: < 01 / 18 > (Horizontal) ou ^ 01-04 v (Vertical Ultra-Compacto)
         if (isSinglePage) ...[
           _PillActionButton(
-            iconName: 'chevron_left',
+            iconName: isHorizontal ? 'chevron_left' : 'chevron_up',
             tooltip: hasPrevPage ? 'Página anterior' : 'Primeira página',
-            size: 26.0,
-            iconSize: 13.0,
+            size: isHorizontal ? 26.0 : 22.0,
+            iconSize: isHorizontal ? 13.0 : 12.0,
             isEnabled: hasPrevPage,
             onPressed: hasPrevPage ? _goToPreviousPage : null,
           ),
@@ -1210,17 +1268,53 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
                   onTap: _startInlinePageEditing,
                   onDoubleTap: _openPageOrganizer,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                    child: Text(
-                      '${_currentPage.toString().padLeft(2, '0')} / ${_totalPages.toString().padLeft(2, '0')}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: textPrimary,
-                        letterSpacing: 0.5,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isHorizontal ? 4.0 : 1.0,
+                      vertical: isHorizontal ? 0.0 : 2.0,
                     ),
+                    child: isHorizontal
+                        ? Text(
+                            '${_currentPage.toString().padLeft(2, '0')} / ${_totalPages.toString().padLeft(2, '0')}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary,
+                              letterSpacing: 0.5,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          )
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Text(
+                                _currentPage.toString().padLeft(2, '0'),
+                                style: TextStyle(
+                                  fontSize: 10.0,
+                                  fontWeight: FontWeight.w700,
+                                  color: textPrimary,
+                                  height: 1.1,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              Container(
+                                width: 10.0,
+                                height: 1.0,
+                                margin: const EdgeInsets.symmetric(vertical: 2.0),
+                                color: dividerColor.withValues(alpha: 0.6),
+                              ),
+                              Text(
+                                _totalPages.toString().padLeft(2, '0'),
+                                style: TextStyle(
+                                  fontSize: 9.0,
+                                  fontWeight: FontWeight.w500,
+                                  color: textPrimary.withValues(alpha: 0.65),
+                                  height: 1.1,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
               ),
@@ -1228,79 +1322,146 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
           else
             TapRegion(
               onTapOutside: (_) => _submitInlinePageJump(),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: math.max(30.0, (_currentPage.toString().length * 9.0) + 16.0),
-                    height: 22.0,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: MoscaroTokens.backgroundSurface.withValues(alpha: 0.70),
-                      borderRadius: BorderRadius.circular(5.0),
-                      border: Border.all(
-                        color: themeAccent.withValues(alpha: 0.65),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        textSelectionTheme: TextSelectionThemeData(
-                          selectionColor: themeAccent.withValues(alpha: 0.35),
-                          selectionHandleColor: themeAccent,
-                          cursorColor: themeAccent,
+              child: isHorizontal
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: math.max(30.0, (_currentPage.toString().length * 9.0) + 16.0),
+                          height: 22.0,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: MoscaroTokens.backgroundSurface.withValues(alpha: 0.70),
+                            borderRadius: BorderRadius.circular(5.0),
+                            border: Border.all(
+                              color: themeAccent.withValues(alpha: 0.65),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Theme(
+                            data: Theme.of(context).copyWith(
+                              textSelectionTheme: TextSelectionThemeData(
+                                selectionColor: themeAccent.withValues(alpha: 0.35),
+                                selectionHandleColor: themeAccent,
+                                cursorColor: themeAccent,
+                              ),
+                            ),
+                            child: TextField(
+                              controller: _pageInlineController,
+                              focusNode: _pageInlineFocusNode,
+                              autofocus: true,
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.done,
+                              textAlign: TextAlign.center,
+                              textAlignVertical: TextAlignVertical.center,
+                              cursorColor: themeAccent,
+                              cursorWidth: 1.5,
+                              cursorHeight: 12.0,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: themeAccent,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isCollapsed: true,
+                                contentPadding: EdgeInsets.only(bottom: 2.5),
+                              ),
+                              onEditingComplete: _submitInlinePageJump,
+                              onSubmitted: (text) => _submitInlinePageJump(text),
+                            ),
+                          ),
                         ),
-                      ),
-                      child: TextField(
-                        controller: _pageInlineController,
-                        focusNode: _pageInlineFocusNode,
-                        autofocus: true,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                        textAlign: TextAlign.center,
-                        textAlignVertical: TextAlignVertical.center,
-                        cursorColor: themeAccent,
-                        cursorWidth: 1.5,
-                        cursorHeight: 12.0,
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: themeAccent,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                        Padding(
+                          padding: const EdgeInsets.only(left: 3.0, right: 4.0),
+                          child: Text(
+                            '/ ${_totalPages.toString().padLeft(2, '0')}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: textPrimary.withValues(alpha: 0.7),
+                              letterSpacing: 0.5,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
-                        decoration: const InputDecoration(
-                          border: InputBorder.none,
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.only(bottom: 2.5),
+                      ],
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 26.0,
+                          height: 18.0,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: MoscaroTokens.backgroundSurface.withValues(alpha: 0.70),
+                            borderRadius: BorderRadius.circular(4.0),
+                            border: Border.all(
+                              color: themeAccent.withValues(alpha: 0.65),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: Theme(
+                            data: Theme.of(context).copyWith(
+                              textSelectionTheme: TextSelectionThemeData(
+                                selectionColor: themeAccent.withValues(alpha: 0.35),
+                                selectionHandleColor: themeAccent,
+                              cursorColor: themeAccent,
+                              ),
+                            ),
+                            child: TextField(
+                              controller: _pageInlineController,
+                              focusNode: _pageInlineFocusNode,
+                              autofocus: true,
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.done,
+                              textAlign: TextAlign.center,
+                              textAlignVertical: TextAlignVertical.center,
+                              cursorColor: themeAccent,
+                              cursorWidth: 1.5,
+                              cursorHeight: 11.0,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 10.0,
+                                fontWeight: FontWeight.w700,
+                                color: themeAccent,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isCollapsed: true,
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                              onEditingComplete: _submitInlinePageJump,
+                              onSubmitted: (text) => _submitInlinePageJump(text),
+                            ),
+                          ),
                         ),
-                        onEditingComplete: _submitInlinePageJump,
-                        onSubmitted: (text) => _submitInlinePageJump(text),
-                      ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2.0),
+                          child: Text(
+                            _totalPages.toString().padLeft(2, '0'),
+                            style: TextStyle(
+                              fontSize: 9.0,
+                              fontWeight: FontWeight.w500,
+                              color: textPrimary.withValues(alpha: 0.65),
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 3.0, right: 4.0),
-                  child: Text(
-                    '/ ${_totalPages.toString().padLeft(2, '0')}',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: textPrimary.withValues(alpha: 0.7),
-                      letterSpacing: 0.5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
             ),
-          ),
           _PillActionButton(
-            iconName: 'chevron_right',
+            iconName: isHorizontal ? 'chevron_right' : 'chevron_down',
             tooltip: hasNextPage ? 'Próxima página' : 'Última página',
-            size: 26.0,
-            iconSize: 13.0,
+            size: isHorizontal ? 26.0 : 22.0,
+            iconSize: isHorizontal ? 13.0 : 12.0,
             isEnabled: hasNextPage,
             onPressed: hasNextPage ? _goToNextPage : null,
           ),
@@ -1503,11 +1664,15 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
   }
 
   Widget _buildDivider(Color color) {
+    final isHorizontal = widget.direction == Axis.horizontal;
     return Container(
-      width: 1.0,
-      height: 16.0,
+      width: isHorizontal ? 1.0 : 16.0,
+      height: isHorizontal ? 16.0 : 1.0,
       color: color,
-      margin: const EdgeInsets.symmetric(horizontal: 3.0),
+      margin: EdgeInsets.symmetric(
+        horizontal: isHorizontal ? 3.0 : 0.0,
+        vertical: isHorizontal ? 0.0 : 3.0,
+      ),
     );
   }
 }
@@ -1621,6 +1786,77 @@ class _PillActionButtonState extends State<_PillActionButton> {
                 color: effectiveColor,
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HoverablePillAction extends StatefulWidget {
+  final String title;
+  final String icon;
+  final Color themeAccent;
+  final VoidCallback onTap;
+
+  const _HoverablePillAction({
+    required this.title,
+    required this.icon,
+    required this.themeAccent,
+    required this.onTap,
+  });
+
+  @override
+  State<_HoverablePillAction> createState() => _HoverablePillActionState();
+}
+
+class _HoverablePillActionState extends State<_HoverablePillAction> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+          decoration: BoxDecoration(
+            color: _isHovered
+                ? widget.themeAccent.withValues(alpha: 0.16)
+                : widget.themeAccent.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12.0),
+            border: Border.all(
+              color: _isHovered
+                  ? widget.themeAccent.withValues(alpha: 0.50)
+                  : widget.themeAccent.withValues(alpha: 0.18),
+              width: 0.8,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgIcon(
+                name: widget.icon,
+                size: 12.0,
+                color: widget.themeAccent,
+              ),
+              const SizedBox(width: 5.0),
+              Text(
+                widget.title,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11.0,
+                  fontWeight: FontWeight.w500,
+                  color: MoscaroTokens.textPrimary,
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -876,13 +876,17 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => widget.onSelectCard?.call(),
-      onDoubleTapDown: (details) {
-        _lastEmptyAreaDoubleTapPos = details.localPosition;
-      },
-      onDoubleTap: () {
-        widget.onSelectCard?.call();
-        _handleDoubleTapOnEmptyArea(_lastEmptyAreaDoubleTapPos ?? Offset.zero);
-      },
+      onDoubleTapDown: _editingBlockIndex != null
+          ? null
+          : (details) {
+              _lastEmptyAreaDoubleTapPos = details.localPosition;
+            },
+      onDoubleTap: _editingBlockIndex != null
+          ? null
+          : () {
+              widget.onSelectCard?.call();
+              _handleDoubleTapOnEmptyArea(_lastEmptyAreaDoubleTapPos ?? Offset.zero);
+            },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: ClipRect(
@@ -1125,43 +1129,35 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         child: Stack(
         clipBehavior: Clip.none,
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              // Posiciona o cursor no final do texto e foca
-              _blockController.selection = TextSelection.collapsed(offset: _blockController.text.length);
-              _blockFocusNode.requestFocus();
-            },
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 4),
-              padding: EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: math.max(6.0, effectiveFontSize * 0.22),
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: EdgeInsets.symmetric(
+              horizontal: 6,
+              vertical: math.max(6.0, effectiveFontSize * 0.22),
+            ),
+            decoration: BoxDecoration(
+              color: themeAccent.withValues(alpha: isLight ? 0.06 : 0.10),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: themeAccent.withValues(alpha: 0.5), width: 1.0),
+            ),
+            child: TextField(
+              controller: _blockController,
+              focusNode: _blockFocusNode,
+              maxLines: null,
+              minLines: 1,
+              style: TextStyle(
+                color: textPrimary,
+                fontFamily: fontFamily,
+                fontSize: effectiveFontSize,
+                height: 1.35,
               ),
-              decoration: BoxDecoration(
-                color: themeAccent.withValues(alpha: isLight ? 0.06 : 0.10),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: themeAccent.withValues(alpha: 0.5), width: 1.0),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.only(left: 6, top: 2, bottom: 2, right: 88),
               ),
-              child: TextField(
-                controller: _blockController,
-                focusNode: _blockFocusNode,
-                maxLines: null,
-                minLines: 1,
-                style: TextStyle(
-                  color: textPrimary,
-                  fontFamily: fontFamily,
-                  fontSize: effectiveFontSize,
-                  height: 1.35,
-                ),
-                decoration: const InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  contentPadding: EdgeInsets.only(left: 6, top: 2, bottom: 2, right: 88),
-                ),
-                onChanged: (val) => _syncBlockContent(),
-              ),
+              onChanged: (val) => _syncBlockContent(),
             ),
           ),
 
@@ -1936,13 +1932,17 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
-                child: Math.tex(
-                  mathSnippet,
-                  textStyle: TextStyle(
-                    color: textPrimary,
-                    fontSize: fontSize * 1.15,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Math.tex(
+                    mathSnippet,
+                    textStyle: TextStyle(
+                      color: textPrimary,
+                      fontSize: fontSize * 1.15,
+                    ),
+                    onErrorFallback: (_) => Text(line, style: TextStyle(color: textPrimary, fontSize: fontSize)),
                   ),
-                  onErrorFallback: (_) => Text(line, style: TextStyle(color: textPrimary, fontSize: fontSize)),
                 ),
               ),
             );
@@ -1950,13 +1950,17 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Center(
-                child: Math.tex(
-                  trimmed,
-                  textStyle: TextStyle(
-                    color: textPrimary,
-                    fontSize: fontSize * 1.15,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Math.tex(
+                    trimmed,
+                    textStyle: TextStyle(
+                      color: textPrimary,
+                      fontSize: fontSize * 1.15,
+                    ),
+                    onErrorFallback: (_) => Text(line, style: TextStyle(color: textPrimary, fontSize: fontSize)),
                   ),
-                  onErrorFallback: (_) => Text(line, style: TextStyle(color: textPrimary, fontSize: fontSize)),
                 ),
               ),
             );

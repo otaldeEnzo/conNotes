@@ -66,7 +66,9 @@ class CardsSubBar extends StatelessWidget {
         Widget content = Container(
           height: isHorizontal ? 46 : null,
           width: isHorizontal ? null : 46,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: isHorizontal
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 4)
+              : const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           decoration: BoxDecoration(
             color: isLight
                 ? const Color(0xFFF8FAFC).withValues(alpha: 0.92)
@@ -84,41 +86,46 @@ class CardsSubBar extends StatelessWidget {
               ),
             ],
           ),
-          child: Flex(
-            direction: direction,
-            mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final item in items) ...[
-                    Builder(
-                      builder: (ctx) {
-                        final preset = item['preset'] as CardTypePreset;
-                        final isSel = activePreset == preset;
+          child: SingleChildScrollView(
+            scrollDirection: direction,
+            child: Flex(
+              direction: direction,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final item in items) ...[
+                  Builder(
+                    builder: (ctx) {
+                      final preset = item['preset'] as CardTypePreset;
+                      final isSel = activePreset == preset;
 
-                        return Tooltip(
-                          message: '${item['label']}\n${item['desc']}\nClique no canvas para inserir.',
-                          child: InkWell(
-                            onTap: () => onSelectPreset(preset),
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: isSel
-                                    ? themeAccent.withValues(alpha: 0.18)
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSel ? themeAccent : Colors.transparent,
-                                  width: 1.0,
-                                ),
+                      return Tooltip(
+                        message: '${item['label']}\n${item['desc']}\nClique no canvas para inserir.',
+                        child: InkWell(
+                          onTap: () => onSelectPreset(preset),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: isHorizontal
+                                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                                : const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? themeAccent.withValues(alpha: 0.18)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSel ? themeAccent : Colors.transparent,
+                                width: 1.0,
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SvgIcon(
-                                    name: item['icon'] as String,
-                                    size: 16,
-                                    color: isSel ? themeAccent : textPrimary,
-                                  ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SvgIcon(
+                                  name: item['icon'] as String,
+                                  size: 16,
+                                  color: isSel ? themeAccent : textPrimary,
+                                ),
+                                if (isHorizontal) ...[
                                   const SizedBox(width: 8),
                                   Text(
                                     item['label'] as String,
@@ -129,16 +136,19 @@ class CardsSubBar extends StatelessWidget {
                                     ),
                                   ),
                                 ],
-                              ),
+                              ],
                             ),
                           ),
-                        );
-                      },
-                    ),
-                    if (item != items.last) const SizedBox(width: 4),
-                  ],
+                        ),
+                      );
+                    },
+                  ),
+                  if (item != items.last)
+                    SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
                 ],
-              ),
+              ],
+            ),
+          ),
             );
 
         return ClipRRect(

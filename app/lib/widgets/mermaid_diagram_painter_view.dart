@@ -189,12 +189,6 @@ class _MermaidDiagramPainterViewState extends State<MermaidDiagramPainterView> {
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.12),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-                border: Border(
-                  bottom: BorderSide(
-                    color: accent.withValues(alpha: 0.24),
-                    width: 1.0,
-                  ),
-                ),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -250,6 +244,10 @@ class _MermaidDiagramPainterViewState extends State<MermaidDiagramPainterView> {
                   ),
                 ],
               ),
+            ),
+            Container(
+              height: 1.0,
+              color: accent.withValues(alpha: 0.24),
             ),
             content,
           ],

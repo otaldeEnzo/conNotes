@@ -233,23 +233,31 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
-          final newSize = Size(constraints.maxWidth, constraints.maxHeight);
-          if (_viewportSize != newSize) {
-            _viewportSize = newSize;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _recomputeVisibleCards(force: true);
-            });
-          }
-        }
-        if (_visibleCardIds == null) {
-          _recomputeVisibleCards(force: true);
-        }
+    if (_visibleCardIds == null) {
+      _recomputeVisibleCards(force: true);
+    }
 
-        return SizedBox.expand(
-          child: ClipRect(
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+                  final newSize = Size(constraints.maxWidth, constraints.maxHeight);
+                  if (_viewportSize != newSize) {
+                    _viewportSize = newSize;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted) _recomputeVisibleCards(force: true);
+                    });
+                  }
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+          ClipRect(
             child: ValueListenableBuilder<Offset>(
               valueListenable: widget.panNotifier,
               builder: (context, pan, child) {
@@ -274,8 +282,8 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
               ),
             ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 

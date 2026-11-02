@@ -15,6 +15,7 @@ import '../widgets/stem_ruler_model.dart';
 import '../widgets/stem_protractor_model.dart';
 import '../widgets/card_format_floating_pill.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../services/cards_telemetry_controller.dart';
 import '../services/stylus_native_channel.dart';
 
@@ -462,27 +463,8 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         },
         onPointerHover: (event) {
           _handleButtonTransitions(event.buttons);
-          if (globalIsHoveringFloatingPill) {
-            if (ctx.selectedCardId == null) {
-              globalIsHoveringFloatingPill = false;
-            } else if (note != null) {
-              final rawPt = (event.localPosition - ctx.panOffset) / ctx.zoomScale;
-              final pt = Offset(math.max(0.0, rawPt.dx), math.max(0.0, rawPt.dy));
-              final card = note.cards.where((c) => c.id == ctx.selectedCardId).firstOrNull;
-              if (card != null) {
-                final cx = card.x + card.width / 2.0;
-                final safeRect = Rect.fromLTRB(
-                  cx - math.max(card.width / 2.0 + 550.0, 650.0),
-                  card.y - 850.0,
-                  cx + math.max(card.width / 2.0 + 550.0, 650.0),
-                  card.y + card.height + 400.0,
-                );
-                if (!safeRect.contains(pt)) {
-                  globalIsHoveringFloatingPill = false;
-                }
-              }
-            }
-          }
+          final bool isOverFloatingBar = FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.localPosition);
+          globalIsHoveringFloatingPill = isOverFloatingBar || CardFormatFloatingPill.hasActivePopover;
 
           final rawCanvasPoint = (event.localPosition - ctx.panOffset) / ctx.zoomScale;
           final canvasPoint = Offset(math.max(0.0, rawCanvasPoint.dx), math.max(0.0, rawCanvasPoint.dy));
@@ -735,61 +717,29 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               return;
             }
 
-            // Desmarca cards caso o clique seja no vazio (deferir para pós-frame para não quebrar propagação)
-            // Antes, verifica se o ponto está na zona da pílula flutuante (popover) do card selecionado,
-            // que fica acima do corpo do card e não é detectada por cardUnderPointer.
-            bool isInFloatingPillZone = globalIsHoveringFloatingPill;
-            if (!isInFloatingPillZone && ctx.selectedCardId != null && note != null) {
-              for (final card in note.cards) {
-                if (card.id == ctx.selectedCardId) {
-                  final cx = card.x + card.width / 2.0;
-                  if (CardFormatFloatingPill.hasActivePopover) {
-                    final pillRect = Rect.fromLTRB(
-                      cx - math.max(card.width / 2.0 + 550.0, 650.0),
-                      card.y - 850.0,
-                      cx + math.max(card.width / 2.0 + 550.0, 650.0),
-                      card.y + 60.0,
-                    );
-                    if (pillRect.contains(canvasPoint) || pillRect.contains(rawCanvasPoint)) {
-                      isInFloatingPillZone = true;
-                    }
-                  } else {
-                    final pillPhysicalRect = Rect.fromCenter(
-                      center: Offset(cx, card.y - 25.0),
-                      width: math.max(card.width, 420.0),
-                      height: 54.0,
-                    );
-                    if (pillPhysicalRect.contains(canvasPoint) || pillPhysicalRect.contains(rawCanvasPoint)) {
-                      isInFloatingPillZone = true;
-                    }
-                  }
-                  break;
-                }
-              }
-            }
+            // 1. Verifica se o ponto está sobre alguma barra flutuante visível em tela (Toolbar, pílula de card, popover ou sub-barra)
+            final bool isOverFloatingBar = globalIsHoveringFloatingPill ||
+                FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.position) ||
+                FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.localPosition);
 
-            // Se houver popover aberto na pílula flutuante (ex: STEM Hub, Cores, Tipografia), o 1º clique no canvas fecha o popover mantendo o card selecionado
-            if (CardFormatFloatingPill.hasActivePopover && !isInFloatingPillZone && cardUnderPointer == null) {
+            // 2. Se houver popover aberto na pílula flutuante (ex: STEM Hub, Cores, Tipografia), o 1º clique fora fecha o popover
+            if (CardFormatFloatingPill.hasActivePopover && !isOverFloatingBar && cardUnderPointer == null) {
               CardFormatFloatingPill.closeActivePopover?.call();
               return;
             }
 
-            if (!isInFloatingPillZone && !isDrawOverMediaCard && cardUnderPointer == null && ctx.selectedCardId != null && ctx.selectionState.selectedCardIds.isEmpty) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                ctx.selectCard(null);
-              });
-            } else if (!isInFloatingPillZone && !isDrawOverMediaCard && cardUnderPointer == null && ctx.selectionState.selectedCardIds.isNotEmpty) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                ctx.selectCard(null);
+            // 3. Se o clique foi no vazio (fora de qualquer card e fora da barra), desmarca o card imediatamente
+            if (!isOverFloatingBar && !isDrawOverMediaCard && cardUnderPointer == null && ctx.selectedCardId != null) {
+              FocusManager.instance.primaryFocus?.unfocus();
+              ctx.selectCard(null);
+              if (ctx.selectionState.selectedCardIds.isNotEmpty) {
                 ctx.updateSelectionState(SelectionState.empty());
-              });
+              }
+              globalIsHoveringFloatingPill = false;
             }
 
-            // Se o clique está na zona da pílula flutuante ou menus expansíveis, deixar o Flutter processar
-            // os InkWell/GestureDetectors do popover sem iniciar traços ou outras ações do canvas.
-            if (isInFloatingPillZone) {
+            // 4. Se o clique é diretamente sobre a barra flutuante, deixa os botões dela processarem o evento sem iniciar traços
+            if (isOverFloatingBar) {
               _isInteractingWithCard = true;
               return;
             }

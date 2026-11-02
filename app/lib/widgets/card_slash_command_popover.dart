@@ -210,14 +210,6 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
                     decoration: BoxDecoration(
                       color: themeAccent.withValues(alpha: isLight ? 0.08 : 0.14),
                       borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
-                      border: Border(
-                        bottom: BorderSide(
-                          color: isLight
-                              ? MoscaroTokens.borderSubtle
-                              : themeAccent.withValues(alpha: 0.25),
-                          width: 1.0,
-                        ),
-                      ),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -246,6 +238,12 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
                         ),
                       ],
                     ),
+                  ),
+                  Container(
+                    height: 1.0,
+                    color: isLight
+                        ? MoscaroTokens.borderSubtle
+                        : themeAccent.withValues(alpha: 0.25),
                   ),
 
                   // Lista com Rolagem Fluida e Scrollbar Moscaro

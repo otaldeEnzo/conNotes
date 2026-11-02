@@ -745,5 +745,68 @@ void main() {
       expect(selectedCardId, equals('card_unselected_layer_2'), reason: 'Duplo clique no bloco deve selecionar o card');
       expect(find.byType(TextField), findsOneWidget, reason: 'TextField do bloco existente deve estar em edicao');
     });
+    testWidgets('16. Duplo e triplo clique dentro do TextField em edicao seleciona palavra/paragrafo e nao fecha a edicao', (tester) async {
+      String? selectedCardId = 'card_editing_test';
+      final card = CanvasCardModel(
+        id: 'card_editing_test',
+        title: 'Card Multi Click Test',
+        x: 100,
+        y: 100,
+        width: 320,
+        height: 200,
+        content: 'Primeira palavra selecionavel no bloco de texto.',
+      );
+
+      final selectionUpdateNotifier = ValueNotifier<int>(0);
+      final panNotifier = ValueNotifier<Offset>(Offset.zero);
+      final zoomNotifier = ValueNotifier<double>(1.0);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 800,
+            height: 800,
+            child: CanvasCardsLayer(
+              cards: [card],
+              selectedCardId: selectedCardId,
+              selectionUpdateNotifier: selectionUpdateNotifier,
+              panNotifier: panNotifier,
+              zoomNotifier: zoomNotifier,
+              onSelectCard: (id) => selectedCardId = id,
+              onUpdateCard: (_) {},
+              onDeleteCard: (_) {},
+              onDuplicateCard: (_) {},
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final blockFinder = find.textContaining('Primeira palavra');
+      expect(blockFinder, findsOneWidget);
+
+      await tester.tap(blockFinder);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(blockFinder);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      final textFieldFinder = find.byType(TextField);
+      expect(textFieldFinder, findsOneWidget, reason: 'TextField deve estar aberto em modo de edicao');
+
+      await tester.tap(textFieldFinder);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(textFieldFinder);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsOneWidget, reason: 'Duplo clique dentro do TextField NAO deve fechar a edicao');
+
+      await tester.tap(textFieldFinder);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsOneWidget, reason: 'Triplo clique dentro do TextField NAO deve fechar a edicao');
+    });
   });
 }
