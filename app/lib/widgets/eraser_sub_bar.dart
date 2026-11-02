@@ -14,6 +14,7 @@ class EraserSubBar extends StatelessWidget {
   final ValueChanged<EraserMode> onSelectMode;
   final ValueChanged<double> onChangeRadius;
   final ValueChanged<bool> onToggleHighlighterOnly;
+  final Axis direction;
 
   static const List<double> sizePresets = [12.0, 24.0, 48.0, 96.0];
 
@@ -26,6 +27,7 @@ class EraserSubBar extends StatelessWidget {
     required this.onSelectMode,
     required this.onChangeRadius,
     required this.onToggleHighlighterOnly,
+    this.direction = Axis.horizontal,
   });
 
   @override
@@ -50,9 +52,11 @@ class EraserSubBar extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             opacity: isVisible ? 1.0 : 0.0,
             child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
+              height: direction == Axis.horizontal ? 44 : null,
+              width: direction == Axis.horizontal ? null : 44,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Flex(
+                direction: direction,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // 1. Botão: Borracha de Traço Inteiro

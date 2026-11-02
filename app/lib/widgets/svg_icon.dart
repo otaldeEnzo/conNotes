@@ -12,6 +12,39 @@ class SvgIcon extends StatelessWidget {
   String get iconKey => name ?? assetName ?? 'file';
 
   static const Map<String, String> _builtinSvgStrings = {
+    'drag_grip': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="9" cy="6" r="1.3" fill="currentColor"/>
+  <circle cx="15" cy="6" r="1.3" fill="currentColor"/>
+  <circle cx="9" cy="12" r="1.3" fill="currentColor"/>
+  <circle cx="15" cy="12" r="1.3" fill="currentColor"/>
+  <circle cx="9" cy="18" r="1.3" fill="currentColor"/>
+  <circle cx="15" cy="18" r="1.3" fill="currentColor"/>
+</svg>''',
+    'axis_rotate': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 6h10v4H4z"/>
+  <path d="M14 14h4v6h-4z"/>
+  <path d="M18 6a4 4 0 0 1 4 4v1m0 0-2-2m2 2 2-2"/>
+</svg>''',
+    'pill_minimize': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M4 14h6v6"/>
+  <path d="M20 10h-6V4"/>
+  <path d="M14 10l7-7"/>
+  <path d="M3 21l7-7"/>
+</svg>''',
+    'pill_expand': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M15 3h6v6"/>
+  <path d="M9 21H3v-6"/>
+  <path d="M21 3l-7 7"/>
+  <path d="M3 21l7-7"/>
+</svg>''',
+    'pin_attach': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M16 3l5 5-7 7-2 6-3-3 2-5-5-5 3-3 5 2 7-7z"/>
+</svg>''',
+    'stroke_weight': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="3" y1="6" x2="21" y2="6" stroke-width="1.5"/>
+  <line x1="3" y1="12" x2="21" y2="12" stroke-width="3"/>
+  <line x1="3" y1="18" x2="21" y2="18" stroke-width="4.5"/>
+</svg>''',
     'drag_handle': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <circle cx="9" cy="6" r="1.2" fill="currentColor"/>
   <circle cx="15" cy="6" r="1.2" fill="currentColor"/>

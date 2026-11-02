@@ -18,6 +18,7 @@ class PenSlotsSubBar extends StatefulWidget {
   final Function(int oldIndex, int newIndex) onReorderSlots;
   final VoidCallback onAddNewSlot;
   final ValueChanged<String> onDeleteSlot;
+  final Axis direction;
 
   const PenSlotsSubBar({
     super.key,
@@ -29,6 +30,7 @@ class PenSlotsSubBar extends StatefulWidget {
     required this.onReorderSlots,
     required this.onAddNewSlot,
     required this.onDeleteSlot,
+    this.direction = Axis.horizontal,
   });
 
   @override
@@ -130,10 +132,15 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             duration: const Duration(milliseconds: 200),
             opacity: widget.isVisible ? 1.0 : 0.0,
             child: Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Row(
+              height: widget.direction == Axis.horizontal ? 44 : null,
+              width: widget.direction == Axis.horizontal ? null : 44,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              constraints: BoxConstraints(
+                maxWidth: widget.direction == Axis.horizontal ? 520 : 64,
+                maxHeight: widget.direction == Axis.horizontal ? 64 : 520,
+              ),
+              child: Flex(
+                direction: widget.direction,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Carrossel Reordenável (Drag & Drop) de Slots
@@ -151,8 +158,9 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                         ),
                         child: SingleChildScrollView(
                           controller: _scrollController,
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
+                          scrollDirection: widget.direction,
+                          child: Flex(
+                            direction: widget.direction,
                             mainAxisSize: MainAxisSize.min,
                             children: List.generate(widget.presets.length, (index) {
                               final preset = widget.presets[index];
@@ -187,13 +195,19 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: widget.direction == Axis.horizontal ? 4 : 0,
+                    height: widget.direction == Axis.vertical ? 4 : 0,
+                  ),
                   Container(
-                    width: 1,
-                    height: 18,
+                    width: widget.direction == Axis.horizontal ? 1 : 18,
+                    height: widget.direction == Axis.horizontal ? 18 : 1,
                     color: isLight ? Colors.black12 : Colors.white24,
                   ),
-                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: widget.direction == Axis.horizontal ? 4 : 0,
+                    height: widget.direction == Axis.vertical ? 4 : 0,
+                  ),
                   // Botão Adicionar Novo Slot
                   IconButton(
                     icon: SvgIcon(name: 'plus', size: 16, color: MoscaroTokens.auroraBlue),

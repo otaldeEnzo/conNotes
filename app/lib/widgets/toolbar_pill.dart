@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_theme_controller.dart';
 import '../theme/stem_ink_theme_adapter.dart';
 import 'canvas_dot_grid_painter.dart';
 import 'svg_icon.dart';
 import 'ink_models.dart';
 import 'selection_models.dart';
+import 'scrubbable_action_wrapper.dart';
 
 /// Pílula Flutuante Principal contendo Desfazer, Refazer, Caneta Ativa, Borracha, Grid e IA.
 class ToolbarPill extends StatefulWidget {
@@ -34,6 +36,18 @@ class ToolbarPill extends StatefulWidget {
   final VoidCallback onToggleCards;
   final bool isGridMenuOpen;
   final VoidCallback onToggleGridMenu;
+  final Axis direction;
+  final bool isMinimized;
+  final VoidCallback? onToggleAxis;
+  final VoidCallback? onToggleMinimize;
+  final GestureDragStartCallback? onDragStart;
+  final GestureDragUpdateCallback? onDragUpdate;
+  final GestureDragEndCallback? onDragEnd;
+  final VoidCallback? onDoubleTapGrip;
+  final ValueChanged<double>? onScrubPenWidth;
+  final ValueChanged<double>? onScrubEraserRadius;
+  final double? currentPenWidth;
+  final double? currentEraserRadius;
 
   const ToolbarPill({
     super.key,
@@ -63,6 +77,18 @@ class ToolbarPill extends StatefulWidget {
     required this.canRedo,
     this.isGridMenuOpen = false,
     required this.onToggleGridMenu,
+    this.direction = Axis.horizontal,
+    this.isMinimized = false,
+    this.onToggleAxis,
+    this.onToggleMinimize,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+    this.onDoubleTapGrip,
+    this.onScrubPenWidth,
+    this.onScrubEraserRadius,
+    this.currentPenWidth,
+    this.currentEraserRadius,
   });
 
   @override
@@ -74,15 +100,139 @@ class _ToolbarPillState extends State<ToolbarPill> {
   Widget build(BuildContext context) {
     const double iconSize = 20.0;
     final isLight = MoscaroTokens.isLight;
+    final theme = MoscaroThemeController.instance.currentTheme;
     final dividerColor = isLight ? Colors.black12 : Colors.white24;
     final displayPenColor = StemInkThemeAdapter.adaptStrokeColor(
       widget.activePenPreset.color,
       isLightTheme: isLight,
     );
+    final isHorizontal = widget.direction == Axis.horizontal;
 
-    return Row(
+    Widget buildDivider() {
+      return Container(
+        width: isHorizontal ? 1 : 18,
+        height: isHorizontal ? 18 : 1,
+        color: dividerColor,
+      );
+    }
+
+    Widget buildGap(double size) {
+      return SizedBox(
+        width: isHorizontal ? size : 0,
+        height: isHorizontal ? 0 : size,
+      );
+    }
+
+    // Drag Grip na extremidade
+    final dragGrip = MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: widget.onDragStart,
+        onPanUpdate: widget.onDragUpdate,
+        onPanEnd: widget.onDragEnd,
+        onDoubleTap: widget.onDoubleTapGrip,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
+          child: SvgIcon(name: 'drag_grip', size: 14, color: MoscaroTokens.iconInactive),
+        ),
+      ),
+    );
+
+    if (widget.isMinimized) {
+      return Flex(
+        direction: widget.direction,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          dragGrip,
+          buildGap(3),
+          buildDivider(),
+          buildGap(3),
+          _ToolbarActionButton(
+            assetName: widget.isPenActive
+                ? 'pen'
+                : (widget.isEraserActive
+                    ? 'eraser'
+                    : (widget.isShapesActive
+                        ? 'shapes'
+                        : (widget.isSelectActive ? 'select' : 'pen'))),
+            tooltip: 'Ferramenta Ativa',
+            onPressed: widget.onSelectPen,
+            iconSize: iconSize,
+            customActiveColor: widget.isPenActive ? displayPenColor : theme.accentPrimary,
+            badgeColor: widget.isPenActive ? displayPenColor : null,
+          ),
+          buildGap(3),
+          _ToolbarActionButton(
+            assetName: 'undo',
+            tooltip: 'Desfazer (Ctrl + Z)',
+            onPressed: widget.onUndo,
+            isEnabled: widget.canUndo,
+            iconSize: 18,
+          ),
+          buildGap(3),
+          buildDivider(),
+          buildGap(3),
+          if (widget.onToggleMinimize != null)
+            _ToolbarActionButton(
+              assetName: 'pill_expand',
+              tooltip: 'Expandir Barra',
+              onPressed: widget.onToggleMinimize,
+              iconSize: 16,
+            ),
+        ],
+      );
+    }
+
+    Widget penButton = _ToolbarActionButton(
+      assetName: 'pen',
+      tooltip: 'Caneta STEM (${widget.activePenPreset.name})',
+      onPressed: widget.onSelectPen,
+      iconSize: iconSize,
+      customActiveColor: widget.isPenActive ? displayPenColor : null,
+      badgeColor: displayPenColor,
+    );
+
+    if (widget.onScrubPenWidth != null) {
+      penButton = ScrubbableActionWrapper(
+        onScrubDelta: widget.onScrubPenWidth!,
+        deltaStep: 0.5,
+        indicatorColor: displayPenColor,
+        currentVisualDiameter: widget.currentPenWidth,
+        getFormattedValue: () => '${(widget.currentPenWidth ?? 2.0).toStringAsFixed(1)} px',
+        isHorizontalPlacement: isHorizontal,
+        child: penButton,
+      );
+    }
+
+    Widget eraserButton = _ToolbarActionButton(
+      assetName: 'eraser',
+      tooltip: 'Borracha Inteligente',
+      onPressed: widget.onSelectEraser,
+      iconSize: iconSize,
+      customActiveColor: widget.isEraserActive ? MoscaroTokens.auroraPink : null,
+    );
+
+    if (widget.onScrubEraserRadius != null) {
+      eraserButton = ScrubbableActionWrapper(
+        onScrubDelta: widget.onScrubEraserRadius!,
+        deltaStep: 2.0,
+        indicatorColor: MoscaroTokens.auroraPink,
+        currentVisualDiameter: widget.currentEraserRadius != null ? (widget.currentEraserRadius! / 2.0) : null,
+        getFormattedValue: () => '${(widget.currentEraserRadius ?? 20.0).round()} px',
+        isHorizontalPlacement: isHorizontal,
+        child: eraserButton,
+      );
+    }
+
+    return Flex(
+      direction: widget.direction,
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        dragGrip,
+        buildGap(2),
         // 1. Desfazer (Undo)
         _ToolbarActionButton(
           assetName: 'undo',
@@ -91,7 +241,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
           isEnabled: widget.canUndo,
           iconSize: 18,
         ),
-        const SizedBox(width: 2),
+        buildGap(2),
 
         // 2. Refazer (Redo)
         _ToolbarActionButton(
@@ -101,30 +251,17 @@ class _ToolbarPillState extends State<ToolbarPill> {
           isEnabled: widget.canRedo,
           iconSize: 18,
         ),
-        const SizedBox(width: 4),
-        Container(width: 1, height: 20, color: dividerColor),
-        const SizedBox(width: 6),
+        buildGap(4),
+        buildDivider(),
+        buildGap(6),
 
-        // 3. Caneta STEM (SVG) com indicador da cor ativa integrado
-        _ToolbarActionButton(
-          assetName: 'pen',
-          tooltip: 'Caneta STEM (${widget.activePenPreset.name})',
-          onPressed: widget.onSelectPen,
-          iconSize: iconSize,
-          customActiveColor: widget.isPenActive ? displayPenColor : null,
-          badgeColor: displayPenColor,
-        ),
-        const SizedBox(width: 4),
+        // 3. Caneta STEM com Scrubbing
+        penButton,
+        buildGap(4),
 
-        // 4. Borracha Inteligente (SVG)
-        _ToolbarActionButton(
-          assetName: 'eraser',
-          tooltip: 'Borracha Inteligente',
-          onPressed: widget.onSelectEraser,
-          iconSize: iconSize,
-          customActiveColor: widget.isEraserActive ? MoscaroTokens.auroraPink : null,
-        ),
-        const SizedBox(width: 4),
+        // 4. Borracha Inteligente com Scrubbing
+        eraserButton,
+        buildGap(4),
 
         // 4.1 Formas Geométricas (SVG)
         _ToolbarActionButton(
@@ -134,7 +271,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
           iconSize: iconSize,
           customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
         ),
-        const SizedBox(width: 4),
+        buildGap(4),
 
         // 4.2 Seleção e Transformação (SVG)
         _ToolbarActionButton(
@@ -142,9 +279,9 @@ class _ToolbarPillState extends State<ToolbarPill> {
           tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
           onPressed: widget.onSelectTool,
           iconSize: iconSize,
-          customActiveColor: widget.isSelectActive ? MoscaroTokens.auroraBlue : null,
+          customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
         ),
-        const SizedBox(width: 4),
+        buildGap(4),
 
         // 4.3 Ponteiro Laser STEM (SVG)
         _ToolbarActionButton(
@@ -154,7 +291,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
           iconSize: iconSize,
           customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
         ),
-        const SizedBox(width: 4),
+        buildGap(4),
 
         // 5. Régua & Transferidor STEM (SVG)
         _ToolbarActionButton(
@@ -162,9 +299,9 @@ class _ToolbarPillState extends State<ToolbarPill> {
           tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
           onPressed: widget.onToggleRuler,
           iconSize: iconSize,
-          customActiveColor: widget.isRulerActive ? MoscaroTokens.auroraBlue : null,
+          customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
         ),
-        const SizedBox(width: 4),
+        buildGap(4),
 
         // 5.1 Inserir Cards no Canvas (Card STEM)
         _ToolbarActionButton(
@@ -172,11 +309,11 @@ class _ToolbarPillState extends State<ToolbarPill> {
           tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
           onPressed: widget.onToggleCards,
           iconSize: iconSize,
-          customActiveColor: widget.isCardsActive ? MoscaroTokens.auroraBlue : null,
+          customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
         ),
-        const SizedBox(width: 8),
-        Container(width: 1, height: 20, color: dividerColor),
-        const SizedBox(width: 8),
+        buildGap(4),
+        buildDivider(),
+        buildGap(6),
 
         // 6. Grid / Fundo (SVG)
         _ToolbarActionButton(
@@ -184,12 +321,12 @@ class _ToolbarPillState extends State<ToolbarPill> {
           tooltip: 'Fundo do Canvas',
           onPressed: widget.onToggleGridMenu,
           iconSize: iconSize,
-          customActiveColor: widget.isGridMenuOpen ? MoscaroTokens.auroraBlue : null,
+          customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
           rotateWhenActive: true,
         ),
-        const SizedBox(width: 8),
-        Container(width: 1, height: 20, color: dividerColor),
-        const SizedBox(width: 8),
+        buildGap(4),
+        buildDivider(),
+        buildGap(6),
 
         // 7. Botão IA (SVG)
         _ToolbarActionButton(
@@ -199,6 +336,27 @@ class _ToolbarPillState extends State<ToolbarPill> {
           iconSize: iconSize,
           customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
         ),
+        buildGap(4),
+        buildDivider(),
+        buildGap(4),
+
+        // 8. Controles de Layout (Horizontal / Vertical e Minimizar)
+        if (widget.onToggleAxis != null)
+          _ToolbarActionButton(
+            assetName: 'axis_rotate',
+            tooltip: 'Alternar Horizontal / Vertical',
+            onPressed: widget.onToggleAxis,
+            iconSize: 15,
+          ),
+        if (widget.onToggleMinimize != null) ...[
+          buildGap(2),
+          _ToolbarActionButton(
+            assetName: 'pill_minimize',
+            tooltip: 'Modo Compacto (Mini-Pod)',
+            onPressed: widget.onToggleMinimize,
+            iconSize: 15,
+          ),
+        ],
       ],
     );
   }

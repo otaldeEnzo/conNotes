@@ -15,12 +15,14 @@ class CardsSubBar extends StatelessWidget {
   final bool isVisible;
   final CardTypePreset? activePreset;
   final ValueChanged<CardTypePreset> onSelectPreset;
+  final Axis direction;
 
   const CardsSubBar({
     super.key,
     required this.isVisible,
     this.activePreset,
     required this.onSelectPreset,
+    this.direction = Axis.horizontal,
   });
 
   @override
@@ -59,8 +61,11 @@ class CardsSubBar extends StatelessWidget {
           },
         ];
 
+        final isHorizontal = direction == Axis.horizontal;
+
         Widget content = Container(
-          height: 46,
+          height: isHorizontal ? 46 : null,
+          width: isHorizontal ? null : 46,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: isLight
@@ -79,8 +84,9 @@ class CardsSubBar extends StatelessWidget {
               ),
             ],
           ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+          child: Flex(
+            direction: direction,
+            mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final item in items) ...[
                     Builder(

@@ -10,12 +10,14 @@ class ShapesSubBar extends StatefulWidget {
   final bool isVisible;
   final ShapeType activeShape;
   final ValueChanged<ShapeType> onSelectShape;
+  final Axis direction;
 
   const ShapesSubBar({
     super.key,
     required this.isVisible,
     required this.activeShape,
     required this.onSelectShape,
+    this.direction = Axis.horizontal,
   });
 
   @override
@@ -72,51 +74,78 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
   }
 
   @override
-  @override
   Widget build(BuildContext context) {
+    final isHorizontal = widget.direction == Axis.horizontal;
+
+    final categoriesList = [
+      _buildCategoryButton(ShapeCategory.lines, 'Linhas', 'shape_line'),
+      SizedBox(width: isHorizontal ? 3 : 0, height: isHorizontal ? 0 : 3),
+      _buildCategoryButton(ShapeCategory.circles, 'Círculos', 'shape_circle'),
+      SizedBox(width: isHorizontal ? 3 : 0, height: isHorizontal ? 0 : 3),
+      _buildCategoryButton(ShapeCategory.triangles, 'Triângulos', 'shape_triangle'),
+      SizedBox(width: isHorizontal ? 3 : 0, height: isHorizontal ? 0 : 3),
+      _buildCategoryButton(ShapeCategory.polygons, 'Polígonos', 'shape_rect'),
+    ];
+
+    final categoriesWidget = isHorizontal
+        ? Row(mainAxisSize: MainAxisSize.min, children: categoriesList)
+        : Column(mainAxisSize: MainAxisSize.min, children: categoriesList);
+
+    final subShapesWidget = AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: child,
+        ),
+        child: isHorizontal
+            ? Row(
+                key: ValueKey(_activeCategory),
+                mainAxisSize: MainAxisSize.min,
+                children: _buildSubShapesForCategory(_activeCategory),
+              )
+            : Column(
+                key: ValueKey(_activeCategory),
+                mainAxisSize: MainAxisSize.min,
+                children: _buildSubShapesForCategory(_activeCategory),
+              ),
+      ),
+    );
+
+    final divider = Container(
+      width: isHorizontal ? 1 : 18,
+      height: isHorizontal ? 18 : 1,
+      color: Colors.white24,
+      margin: EdgeInsets.symmetric(horizontal: isHorizontal ? 6 : 0, vertical: isHorizontal ? 0 : 6),
+    );
+
     return AnimatedSize(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       child: Container(
-        height: 44,
+        height: isHorizontal ? 44 : null,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 1. Categorias Principais
-            _buildCategoryButton(ShapeCategory.lines, 'Linhas', 'shape_line'),
-            const SizedBox(width: 3),
-            _buildCategoryButton(ShapeCategory.circles, 'Círculos', 'shape_circle'),
-            const SizedBox(width: 3),
-            _buildCategoryButton(ShapeCategory.triangles, 'Triângulos', 'shape_triangle'),
-            const SizedBox(width: 3),
-            _buildCategoryButton(ShapeCategory.polygons, 'Polígonos', 'shape_rect'),
-
-            const SizedBox(width: 6),
-            Container(width: 1, height: 18, color: Colors.white24),
-            const SizedBox(width: 6),
-
-            // 2. Sub-formas com transição fluida de tamanho e cross-fade
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: child,
-                ),
-                child: Row(
-                  key: ValueKey(_activeCategory),
-                  mainAxisSize: MainAxisSize.min,
-                  children: _buildSubShapesForCategory(_activeCategory),
-                ),
+        child: isHorizontal
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  categoriesWidget,
+                  divider,
+                  subShapesWidget,
+                ],
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  categoriesWidget,
+                  Container(width: 1, height: 120, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 6)),
+                  subShapesWidget,
+                ],
               ),
-            ),
-          ],
-        ),
       ).moscaroV2(
         borderRadius: MoscaroTokens.radiusPill,
         padding: EdgeInsets.zero,

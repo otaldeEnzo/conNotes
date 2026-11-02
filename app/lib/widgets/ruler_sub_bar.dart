@@ -11,16 +11,20 @@ class RulerSubBar extends StatelessWidget {
   final bool isVisible;
   final MeasurementToolType activeTool;
   final ValueChanged<MeasurementToolType> onSelectTool;
+  final Axis direction;
 
   const RulerSubBar({
     super.key,
     required this.isVisible,
     required this.activeTool,
     required this.onSelectTool,
+    this.direction = Axis.horizontal,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isHorizontal = direction == Axis.horizontal;
+
     return IgnorePointer(
       ignoring: !isVisible,
       child: AnimatedSlide(
@@ -35,9 +39,11 @@ class RulerSubBar extends StatelessWidget {
             duration: const Duration(milliseconds: 200),
             opacity: isVisible ? 1.0 : 0.0,
             child: Container(
-              height: 44,
+              height: isHorizontal ? 44 : null,
+              width: isHorizontal ? null : 44,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
+              child: Flex(
+                direction: direction,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // 1. Botão Régua Linear

@@ -10,16 +10,20 @@ class SelectionSubBar extends StatelessWidget {
   final bool isVisible;
   final SelectionType activeType;
   final ValueChanged<SelectionType> onSelectType;
+  final Axis direction;
 
   const SelectionSubBar({
     super.key,
     required this.isVisible,
     required this.activeType,
     required this.onSelectType,
+    this.direction = Axis.horizontal,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isHorizontal = direction == Axis.horizontal;
+
     return IgnorePointer(
       ignoring: !isVisible,
       child: AnimatedSlide(
@@ -37,9 +41,11 @@ class SelectionSubBar extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               child: Container(
-                height: 44,
+                height: isHorizontal ? 44 : null,
+                width: isHorizontal ? null : 44,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: Row(
+                child: Flex(
+                  direction: direction,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 1. Botão Retângulo
