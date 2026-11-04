@@ -218,14 +218,24 @@ class AiServiceBridge {
     return controller.stream;
   }
 
-  /// Sanitiza dados base64 de imagem extraindo o MIME type e removendo headers data URI
+  /// Sanitiza dados base64 de imagem extraindo o MIME type e removendo headers data URI.
+  /// Rejeita conteúdos vetoriais SVG ou texto bruto que quebram a decodificação TYPE_BYTES do Gemini.
   static ({String cleanBase64, String mimeType}) _sanitizeBase64Image(String raw) {
     String cleanBase64 = raw.trim();
     String mimeType = 'image/jpeg';
+
+    if (cleanBase64.startsWith('<svg') ||
+        cleanBase64.contains('<svg') ||
+        cleanBase64.startsWith('```svg') ||
+        cleanBase64.startsWith('data:image/svg+xml')) {
+      // SVGs são gráficos vetoriais em XML puro, não bytes rasterizados base64
+      return (cleanBase64: '', mimeType: 'image/svg+xml');
+    }
+
     if (raw.contains(',')) {
       final split = raw.split(',');
       final header = split[0];
-      cleanBase64 = split[1].trim();
+      cleanBase64 = split.sublist(1).join(',').trim();
       if (header.contains('image/webp')) {
         mimeType = 'image/webp';
       } else if (header.contains('image/png')) {
@@ -234,6 +244,15 @@ class AiServiceBridge {
         mimeType = 'image/gif';
       }
     }
+
+    // Remove quebras de linha acidentais
+    cleanBase64 = cleanBase64.replaceAll(RegExp(r'\s+'), '');
+
+    // Validação estrita de caracteres base64 válidos
+    if (cleanBase64.isEmpty || cleanBase64.contains('<') || cleanBase64.contains('>')) {
+      return (cleanBase64: '', mimeType: mimeType);
+    }
+
     return (cleanBase64: cleanBase64, mimeType: mimeType);
   }
 

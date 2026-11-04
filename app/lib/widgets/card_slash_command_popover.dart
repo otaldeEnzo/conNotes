@@ -24,6 +24,9 @@ class SlashCommandItem {
 
 /// Menu Flutuante de Comandos Rápidos ("Slash Commands" `/`) no padrão Moscaro Glass v2.
 class CardSlashCommandPopover extends StatefulWidget {
+  static bool hasActivePopover = false;
+  static bool isHovering = false;
+
   final String query;
   final ValueChanged<SlashCommandItem> onSelectCommand;
   final VoidCallback onClose;
@@ -164,8 +167,15 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    CardSlashCommandPopover.hasActivePopover = true;
+  }
+
+  @override
   void didUpdateWidget(CardSlashCommandPopover oldWidget) {
     super.didUpdateWidget(oldWidget);
+    CardSlashCommandPopover.hasActivePopover = true;
     if (oldWidget.query != widget.query) {
       _hoveredIndex = null;
       if (_scrollController.hasClients) {
@@ -176,6 +186,8 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
 
   @override
   void dispose() {
+    CardSlashCommandPopover.hasActivePopover = false;
+    CardSlashCommandPopover.isHovering = false;
     _scrollController.dispose();
     super.dispose();
   }
@@ -431,23 +443,27 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
           ),
         );
 
-        return Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerSignal: _handlePointerScroll,
-          onPointerDown: (_) {
-            // Consome pointer-down para impedir que cliques em áreas neutras vazem para o canvas/card
-          },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: effectiveBlur > 0
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: effectiveBlur,
-                      sigmaY: effectiveBlur,
-                    ),
-                    child: content,
-                  )
-                : content,
+        return MouseRegion(
+          onEnter: (_) => CardSlashCommandPopover.isHovering = true,
+          onExit: (_) => CardSlashCommandPopover.isHovering = false,
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            onPointerSignal: _handlePointerScroll,
+            onPointerDown: (_) {
+              // Consome pointer-down para impedir que cliques em áreas neutras vazem para o canvas/card
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: effectiveBlur > 0
+                  ? BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: effectiveBlur,
+                        sigmaY: effectiveBlur,
+                      ),
+                      child: content,
+                    )
+                  : content,
+            ),
           ),
         );
       },
