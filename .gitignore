@@ -115,6 +115,9 @@ skill.txt
 !app/**/icons/*.png
 !app/**/resources/*.ico
 !app/web/**/*.png
-# Ignorar todos os arquivos markdown (.md)
+# Ignorar todos os arquivos markdown (.md) exceto regras do agente
 *.md
 **/*.md
+!.agents/**/*.md
+!GEMINI.md
+!README.md
