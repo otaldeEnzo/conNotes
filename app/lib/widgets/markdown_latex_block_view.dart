@@ -1830,7 +1830,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
             child: ScrollConfiguration(
               behavior: const _NoScrollbarBehavior(),
               child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
+                physics: const ClampingScrollPhysics(),
                 child: Container(
                   constraints: BoxConstraints(minHeight: availableBodyHeight),
                   alignment: Alignment.topLeft,

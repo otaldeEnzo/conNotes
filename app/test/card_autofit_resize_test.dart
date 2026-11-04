@@ -165,5 +165,24 @@ void main() {
       expect(liveCard.isAutoFitHeight, isTrue);
       expect(liveCard.height, lessThan(500.0));
     });
+
+    test('calculateEditingMinHeight expands when raw text or formula is longer than rendered block', () {
+      final card = CanvasCardModel(
+        id: 'c_edit',
+        x: 0,
+        y: 0,
+        width: 320.0,
+        content: "Diagrama Vetorial\n---\nTexto base com formula",
+      );
+      final normalH = card.calculateMinHeight();
+
+      final editingH = card.calculateEditingMinHeight(
+        editingBlockIndex: 1,
+        activeEditingText: "Texto base expandido com multiplas linhas de codigo LaTeX:\n"
+            r"$$\int_{-\infty}^{\infty} e^{-x^2} dx = \sqrt{\pi}$$"
+            "\nMais explicacoes matematicas detalhadas na linha 3\nE uma quarta linha longa que quebra no card.",
+      );
+      expect(editingH, greaterThan(normalH));
+    });
   });
 }

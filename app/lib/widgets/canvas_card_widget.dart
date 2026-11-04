@@ -178,11 +178,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     if (_measureCallbackScheduled) return;
     if (widget.card.cardType != CardType.textLatex ||
         widget.card.isCollapsed ||
-        widget.card.isProcessing ||
-        _isEditingBlock) {
+        widget.card.isProcessing) {
       return;
     }
-    if (widget.card.content.trim().isEmpty && !widget.card.content.contains('\n---\n')) {
+    if (widget.card.content.trim().isEmpty && !widget.card.content.contains('\n---\n') && !_isEditingBlock) {
       return;
     }
 
@@ -192,8 +191,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       if (!mounted ||
           widget.card.cardType != CardType.textLatex ||
           widget.card.isCollapsed ||
-          widget.card.isProcessing ||
-          _isEditingBlock) {
+          widget.card.isProcessing) {
         return;
       }
 
@@ -217,7 +215,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       final hasManualGap = widget.card.hasManualSizeOverride ||
           (!widget.card.isAutoFitHeight && widget.card.height > measuredTotal + 10.0);
       final isHugContent = widget.card.isAutoFitHeight || !hasManualGap;
-      final targetHeight = isHugContent ? measuredTotal : math.max(widget.card.height, measuredTotal);
+      // Durante edição de bloco, o card expande elásticamente se o conteúdo/código crescer
+      final targetHeight = _isEditingBlock
+          ? math.max(widget.card.height, measuredTotal)
+          : (isHugContent ? measuredTotal : math.max(widget.card.height, measuredTotal));
       final shouldSyncCardHeight = (effectiveWidth - widget.card.width).abs() <= 2.0 &&
           (widget.card.height - targetHeight).abs() > 2.0;
 
@@ -777,12 +778,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                           _elasticEditingHeight = null;
                                         }
                                       });
-                                      if (!editing) {
-                                        _scheduleContentMeasurement(
-                                          forWidth: widget.card.width,
-                                          followUpFrame: true,
-                                        );
-                                      }
+                                      _scheduleContentMeasurement(
+                                        forWidth: widget.card.width,
+                                        followUpFrame: true,
+                                      );
                                     }
                                   });
                                 }
@@ -799,6 +798,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                       }
                                     });
                                   }
+                                  _scheduleContentMeasurement(
+                                    forWidth: widget.card.width,
+                                    followUpFrame: false,
+                                  );
                                 }
                               },
                               onActiveStylesChanged: (styles) {
@@ -866,8 +869,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
             if (widget.card.cardType == CardType.textLatex &&
                 !isCollapsed &&
                 !isProcessing &&
-                !_isEditingBlock &&
-                (widget.card.content.trim().isNotEmpty || widget.card.content.contains('\n---\n'))) {
+                (widget.card.content.trim().isNotEmpty || widget.card.content.contains('\n---\n') || _isEditingBlock)) {
               if (_lastRequestedMeasureWidth == null ||
                   (_lastRequestedMeasureWidth! - currentSize.width).abs() >= 1.0 ||
                   _lastRequestedMeasureContent != widget.card.content ||
