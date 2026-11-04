@@ -26,21 +26,10 @@ class SelectionSubBar extends StatelessWidget {
 
     return IgnorePointer(
       ignoring: !isVisible,
-      child: AnimatedSlide(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        offset: isVisible ? Offset.zero : const Offset(0, 0.4),
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          scale: isVisible ? 1.0 : 0.88,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 200),
-            opacity: isVisible ? 1.0 : 0.0,
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              child: Container(
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 100),
+        opacity: isVisible ? 1.0 : 0.0,
+        child: Container(
                 height: isHorizontal ? 44 : null,
                 width: isHorizontal ? null : 44,
                 padding: isHorizontal
@@ -83,11 +72,8 @@ class SelectionSubBar extends StatelessWidget {
                 borderRadius: MoscaroTokens.radiusPill,
                 padding: EdgeInsets.zero,
               ),
-            ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 

@@ -170,18 +170,10 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
 
     return IgnorePointer(
       ignoring: !widget.isVisible,
-      child: AnimatedSlide(
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        offset: widget.isVisible ? Offset.zero : const Offset(0, 0.4),
-        child: AnimatedScale(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          scale: widget.isVisible ? 1.0 : 0.88,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 200),
-            opacity: widget.isVisible ? 1.0 : 0.0,
-            child: Container(
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 100),
+        opacity: widget.isVisible ? 1.0 : 0.0,
+        child: Container(
               height: widget.direction == Axis.horizontal ? 44 : null,
               width: widget.direction == Axis.horizontal ? null : 44,
               padding: widget.direction == Axis.horizontal
@@ -280,9 +272,7 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
               padding: EdgeInsets.zero,
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 
   Widget _buildSlotPill(BuildContext context, PenSlotPreset preset, bool isSelected, {bool isGhost = false}) {

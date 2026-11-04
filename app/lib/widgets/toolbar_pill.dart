@@ -515,17 +515,11 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
 
     final double currentRotation = (widget.rotateWhenActive && isActive) ? 0.125 : 0.0;
 
-    final Widget iconSwitcher = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 180),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, anim) => ScaleTransition(scale: anim, child: child),
-      child: SvgIcon(
-        key: ValueKey(widget.assetName),
-        name: widget.assetName,
-        size: widget.iconSize,
-        color: currentColor,
-      ),
+    final Widget iconWidget = SvgIcon(
+      key: ValueKey(widget.assetName),
+      name: widget.assetName,
+      size: widget.iconSize,
+      color: currentColor,
     );
 
     return RepaintBoundary(
@@ -552,10 +546,10 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
             message: widget.tooltip,
             child: AnimatedScale(
               scale: currentScale,
-              duration: const Duration(milliseconds: 140),
+              duration: const Duration(milliseconds: 60),
               curve: Curves.easeOutCubic,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
+                duration: const Duration(milliseconds: 80),
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
@@ -588,17 +582,17 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
                     widget.rotateWhenActive
                         ? AnimatedRotation(
                             turns: currentRotation,
-                            duration: const Duration(milliseconds: 180),
+                            duration: const Duration(milliseconds: 100),
                             curve: Curves.easeOutCubic,
-                            child: iconSwitcher,
+                            child: iconWidget,
                           )
-                        : iconSwitcher,
+                        : iconWidget,
                     if (widget.badgeColor != null)
                       Positioned(
                         right: -3,
                         bottom: -3,
                         child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
+                          duration: const Duration(milliseconds: 80),
                           width: 9,
                           height: 9,
                           decoration: BoxDecoration(

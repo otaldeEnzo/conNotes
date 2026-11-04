@@ -8,6 +8,7 @@ import 'svg_icon.dart';
 class CardContextualMediaCluster extends StatelessWidget {
   final bool isMediaActive;
   final Axis direction;
+  final VoidCallback? onChangeMedia;
   final VoidCallback? onOpenLightbox;
   final VoidCallback? onPopOutToMediaCard;
   final VoidCallback? onCopyMedia;
@@ -17,6 +18,7 @@ class CardContextualMediaCluster extends StatelessWidget {
     super.key,
     required this.isMediaActive,
     this.direction = Axis.horizontal,
+    this.onChangeMedia,
     this.onOpenLightbox,
     this.onPopOutToMediaCard,
     this.onCopyMedia,
@@ -28,13 +30,18 @@ class CardContextualMediaCluster extends StatelessWidget {
     return ListenableBuilder(
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
-        final theme = MoscaroThemeController.instance.currentTheme;
+        final isLight = MoscaroTokens.isLight;
+        final textPrimary = isLight ? MoscaroTokens.textPrimary : MoscaroTokens.textSecondary;
         final isHorizontal = direction == Axis.horizontal;
 
         final divider = Container(
-          width: isHorizontal ? 1 : 16,
-          height: isHorizontal ? 16 : 1,
-          color: theme.accentPrimary.withValues(alpha: 0.45),
+          width: isHorizontal ? 1 : 18,
+          height: isHorizontal ? 18 : 1,
+          margin: EdgeInsets.symmetric(
+            horizontal: isHorizontal ? 5 : 0,
+            vertical: isHorizontal ? 0 : 5,
+          ),
+          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
         );
 
         return AnimatedSize(
@@ -48,15 +55,21 @@ class CardContextualMediaCluster extends StatelessWidget {
                     direction: direction,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      divider,
+                      _buildClusterButton(
+                        iconName: 'folder',
+                        tooltip: 'Trocar Mídia (Selecionar Arquivo)',
+                        iconColor: textPrimary.withValues(alpha: 0.85),
+                        onTap: onChangeMedia,
+                        isHorizontal: isHorizontal,
+                      ),
                       SizedBox(
-                        width: isHorizontal ? 4 : 0,
-                        height: isHorizontal ? 0 : 4,
+                        width: isHorizontal ? 2 : 0,
+                        height: isHorizontal ? 0 : 2,
                       ),
                       _buildClusterButton(
                         iconName: 'maximize',
                         tooltip: 'Visualizar em Tela Cheia (Lightbox)',
-                        themeAccent: theme.accentPrimary,
+                        iconColor: textPrimary.withValues(alpha: 0.85),
                         onTap: onOpenLightbox,
                         isHorizontal: isHorizontal,
                       ),
@@ -67,7 +80,7 @@ class CardContextualMediaCluster extends StatelessWidget {
                       _buildClusterButton(
                         iconName: 'external',
                         tooltip: 'Destacar para Card de Mídia no Canvas',
-                        themeAccent: theme.accentPrimary,
+                        iconColor: textPrimary.withValues(alpha: 0.85),
                         onTap: onPopOutToMediaCard,
                         isHorizontal: isHorizontal,
                       ),
@@ -78,7 +91,7 @@ class CardContextualMediaCluster extends StatelessWidget {
                       _buildClusterButton(
                         iconName: 'copy',
                         tooltip: 'Copiar Mídia (Área de Transferência)',
-                        themeAccent: theme.accentPrimary,
+                        iconColor: textPrimary.withValues(alpha: 0.85),
                         onTap: onCopyMedia,
                         isHorizontal: isHorizontal,
                       ),
@@ -89,13 +102,9 @@ class CardContextualMediaCluster extends StatelessWidget {
                       _buildClusterButton(
                         iconName: 'trash',
                         tooltip: 'Excluir Mídia do Card',
-                        themeAccent: Colors.redAccent,
+                        iconColor: Colors.redAccent.withValues(alpha: 0.85),
                         onTap: onDeleteMedia,
                         isHorizontal: isHorizontal,
-                      ),
-                      SizedBox(
-                        width: isHorizontal ? 4 : 0,
-                        height: isHorizontal ? 0 : 4,
                       ),
                       divider,
                     ],
@@ -110,7 +119,7 @@ class CardContextualMediaCluster extends StatelessWidget {
   Widget _buildClusterButton({
     required String iconName,
     required String tooltip,
-    required Color themeAccent,
+    required Color iconColor,
     required VoidCallback? onTap,
     required bool isHorizontal,
   }) {
@@ -123,18 +132,13 @@ class CardContextualMediaCluster extends StatelessWidget {
           width: isHorizontal ? 26 : 30,
           height: isHorizontal ? 26 : 30,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: themeAccent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: themeAccent.withValues(alpha: 0.35),
-              width: 0.8,
-            ),
+          decoration: const BoxDecoration(
+            color: Colors.transparent,
           ),
           child: SvgIcon(
             name: iconName,
             size: 13,
-            color: themeAccent,
+            color: iconColor,
           ),
         ),
       ),

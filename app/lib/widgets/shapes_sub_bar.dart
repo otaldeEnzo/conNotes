@@ -92,10 +92,10 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
         : Column(mainAxisSize: MainAxisSize.min, children: categoriesList);
 
     final subShapesWidget = AnimatedSize(
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 80),
       curve: Curves.easeOutCubic,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 80),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         transitionBuilder: (child, animation) => FadeTransition(
@@ -126,7 +126,7 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
     );
 
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 80),
       curve: Curves.easeOutCubic,
       child: Container(
         height: isHorizontal ? 44 : null,

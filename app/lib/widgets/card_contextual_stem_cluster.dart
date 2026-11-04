@@ -28,10 +28,16 @@ class CardContextualStemCluster extends StatelessWidget {
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
+        final isLight = MoscaroTokens.isLight;
+        final isHorizontal = direction == Axis.horizontal;
         final divider = Container(
-          width: direction == Axis.horizontal ? 1 : 16,
-          height: direction == Axis.horizontal ? 16 : 1,
-          color: theme.accentPrimary.withValues(alpha: 0.45),
+          width: isHorizontal ? 1 : 18,
+          height: isHorizontal ? 18 : 1,
+          margin: EdgeInsets.symmetric(
+            horizontal: isHorizontal ? 5 : 0,
+            vertical: isHorizontal ? 0 : 5,
+          ),
+          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
         );
 
         return AnimatedSize(
@@ -44,19 +50,10 @@ class CardContextualStemCluster extends StatelessWidget {
               direction: direction,
               mainAxisSize: MainAxisSize.min,
               children: [
-                divider,
-                SizedBox(
-                  width: direction == Axis.horizontal ? 6 : 0,
-                  height: direction == Axis.vertical ? 6 : 0,
-                ),
                 if (hasSelection)
                   ..._buildHighlightQuickActions(theme)
                 else
                   ..._buildLatexQuickActions(theme),
-                SizedBox(
-                  width: direction == Axis.horizontal ? 6 : 0,
-                  height: direction == Axis.vertical ? 6 : 0,
-                ),
                 divider,
               ],
             ),

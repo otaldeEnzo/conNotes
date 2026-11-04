@@ -951,6 +951,12 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     return null;
   }
 
+  Future<void> pickActiveMedia() async {
+    if (_activeMediaBlockIndex != null) {
+      await _pickMediaFileForBlock(_activeMediaBlockIndex!);
+    }
+  }
+
   Future<void> copyActiveMedia() async {
     final media = activeMediaData;
     if (media != null && !_isEmptyOrPlaceholderMediaSource(media)) {
@@ -2579,53 +2585,6 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
                 ),
               ),
             ],
-            // Controles contextuais só aparecem se o bloco estiver explicitamente selecionado
-            // (nunca em hover transitório, impedindo oscilação ou pulos no auto-fit)
-            if (isSelectedMedia && widget.isInteractive)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildMediaActionButton(
-                      iconName: 'folder',
-                      tooltip: 'Trocar mídia',
-                      themeAccent: effectiveAccent,
-                      onTap: () => _pickMediaFileForBlock(block.index),
-                    ),
-                    if (!isEmptySource) ...[
-                      const SizedBox(width: 6),
-                      _buildMediaActionButton(
-                        iconName: 'maximize',
-                        tooltip: 'Visualizar em Tela Cheia (Lightbox)',
-                        themeAccent: effectiveAccent,
-                        onTap: () => openActiveMediaLightbox(source: source, title: alt),
-                      ),
-                      const SizedBox(width: 6),
-                      _buildMediaActionButton(
-                        iconName: 'external',
-                        tooltip: 'Destacar para Card de Mídia no Canvas',
-                        themeAccent: effectiveAccent,
-                        onTap: () => popOutActiveMedia(mediaData: source),
-                      ),
-                      const SizedBox(width: 6),
-                      _buildMediaActionButton(
-                        iconName: 'copy',
-                        tooltip: 'Copiar Imagem Binária (PNG)',
-                        themeAccent: effectiveAccent,
-                        onTap: () => _copyMediaToClipboard(source.isNotEmpty ? source : text),
-                      ),
-                    ],
-                    const SizedBox(width: 6),
-                    _buildMediaActionButton(
-                      iconName: 'trash',
-                      tooltip: 'Excluir Mídia',
-                      themeAccent: Colors.redAccent,
-                      onTap: () => deleteBlock(block.index),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),
@@ -2762,33 +2721,6 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
           _pickMediaFileForBlock(blockIndex);
         },
         child: blurredPlaceholder,
-      ),
-    );
-  }
-
-  Widget _buildMediaActionButton({
-    required String iconName,
-    required String tooltip,
-    required Color themeAccent,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: themeAccent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: themeAccent.withValues(alpha: 0.35),
-              width: 0.8,
-            ),
-          ),
-          child: SvgIcon(name: iconName, size: 12, color: themeAccent),
-        ),
       ),
     );
   }

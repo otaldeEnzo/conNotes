@@ -1207,6 +1207,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                                     widget.onUpdateCard(widget.card.copyWith(fontSize: size));
                                                   }
                                                 },
+                                                onChangeMedia: () => _blockViewKey.currentState?.pickActiveMedia(),
                                                 onOpenLightbox: () => _blockViewKey.currentState?.openActiveMediaLightbox(),
                                                  onPopOutToMediaCard: () => _blockViewKey.currentState?.popOutActiveMedia(),
                                                  onCopyMedia: () => _blockViewKey.currentState?.copyActiveMedia(),

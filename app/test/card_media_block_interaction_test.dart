@@ -37,6 +37,7 @@ void main() {
     });
 
     testWidgets('2. CardContextualMediaCluster expands smoothly when media is active', (tester) async {
+      bool changeMediaClicked = false;
       bool lightboxClicked = false;
       bool popOutClicked = false;
 
@@ -47,6 +48,7 @@ void main() {
               builder: (context, setState) {
                 return CardContextualMediaCluster(
                   isMediaActive: true,
+                  onChangeMedia: () => changeMediaClicked = true,
                   onOpenLightbox: () => lightboxClicked = true,
                   onPopOutToMediaCard: () => popOutClicked = true,
                 );
@@ -59,11 +61,16 @@ void main() {
       await tester.pumpAndSettle();
 
       // Encontra botões do cluster de mídia
+      final folderBtn = find.byTooltip('Trocar Mídia (Selecionar Arquivo)');
       final maximizeBtn = find.byTooltip('Visualizar em Tela Cheia (Lightbox)');
       final popOutBtn = find.byTooltip('Destacar para Card de Mídia no Canvas');
 
+      expect(folderBtn, findsOneWidget);
       expect(maximizeBtn, findsOneWidget);
       expect(popOutBtn, findsOneWidget);
+
+      await tester.tap(folderBtn);
+      expect(changeMediaClicked, isTrue);
 
       await tester.tap(maximizeBtn);
       expect(lightboxClicked, isTrue);

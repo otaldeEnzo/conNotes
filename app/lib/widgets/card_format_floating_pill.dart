@@ -127,6 +127,7 @@ class CardFormatFloatingPill extends StatefulWidget {
   final bool openPopoversUpward;
   final bool openPopoversLeftward;
 
+  final VoidCallback? onChangeMedia;
   final VoidCallback? onOpenLightbox;
   final VoidCallback? onPopOutToMediaCard;
   final VoidCallback? onCopyMedia;
@@ -146,6 +147,7 @@ class CardFormatFloatingPill extends StatefulWidget {
     this.onApplyFontFamily,
     required this.onDeleteCard,
     required this.onDuplicateCard,
+    this.onChangeMedia,
     this.onOpenLightbox,
     this.onPopOutToMediaCard,
     this.onCopyMedia,
@@ -413,6 +415,7 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
                 CardContextualMediaCluster(
                   isMediaActive: widget.activeStyles.isMediaActive,
                   direction: widget.direction,
+                  onChangeMedia: widget.onChangeMedia,
                   onOpenLightbox: widget.onOpenLightbox,
                   onPopOutToMediaCard: widget.onPopOutToMediaCard,
                   onCopyMedia: widget.onCopyMedia,

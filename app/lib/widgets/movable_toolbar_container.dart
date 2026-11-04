@@ -6,6 +6,7 @@ import '../models/bar_orientation.dart';
 import '../models/floating_bar_dock_state.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import 'infinite_hit_test_stack.dart';
 
 typedef MovableToolbarBuilder = Widget Function(
   BuildContext context,
@@ -64,6 +65,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   bool _isDragging = false;
   Offset _currentPillPos = Offset.zero;
   bool _dragInitialFlip = false;
+  ToolbarDockZone? _lastZone;
+  Offset? _lastNormalizedPos;
+  BarOrientation? _lastOrientation;
 
   @override
   void initState() {
@@ -178,33 +182,16 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             : (dockState.normalizedPosition.dx > 0.50 || dockState.zone == ToolbarDockZone.rightCenter);
         final bool flipSubBar = _isDragging ? _dragInitialFlip : naturalFlip;
 
-        // Projeção do Cluster: a ToolbarPill permanece travada em clampedPillPos;
-        // a sub-barra se projeta para fora (para cima/baixo ou para os lados) sem deslocar a pílula principal
-        double clusterLeft = clampedPillPos.dx;
-        double clusterTop = clampedPillPos.dy;
+        _notifySpatialCoordinator(clampedPillPos, _mainPillSize);
 
-        if (isHorizontal) {
-          if (flipSubBar) {
-            clusterTop = clampedPillPos.dy - math.max(0.0, _clusterSize.height - _mainPillSize.height);
-          } else {
-            clusterTop = clampedPillPos.dy;
-          }
-          clusterLeft = clampedPillPos.dx - math.max(0.0, (_clusterSize.width - _mainPillSize.width) / 2.0);
-        } else {
-          if (flipSubBar) {
-            clusterLeft = clampedPillPos.dx - math.max(0.0, _clusterSize.width - _mainPillSize.width);
-          } else {
-            clusterLeft = clampedPillPos.dx;
-          }
-          clusterTop = clampedPillPos.dy - math.max(0.0, (_clusterSize.height - _mainPillSize.height) / 2.0);
-        }
+        final bool isDockPositionChanged = _lastZone != dockState.zone ||
+            _lastNormalizedPos != dockState.normalizedPosition ||
+            _lastOrientation != dockState.orientation ||
+            isRotating;
 
-        final boundedClusterPos = Offset(
-          clusterLeft.clamp(widget.leftSafeInset, math.max(widget.leftSafeInset, widget.viewportSize.width - widget.rightSafeInset - _clusterSize.width)),
-          clusterTop.clamp(topSafeInset, math.max(topSafeInset, widget.viewportSize.height - bottomSafeInset - _clusterSize.height)),
-        );
-
-        _notifySpatialCoordinator(boundedClusterPos, _clusterSize);
+        _lastZone = dockState.zone;
+        _lastNormalizedPos = dockState.normalizedPosition;
+        _lastOrientation = dockState.orientation;
 
         return Stack(
           children: [
@@ -218,10 +205,10 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
 
             // 2. Conjunto Físico Acoplado (ToolbarPill + Sub-Barra Ativa + GridMenuCard)
             AnimatedPositioned(
-              duration: (_isDragging || widget.isSidebarResizing || isRotating) ? Duration.zero : const Duration(milliseconds: 220),
+              duration: (_isDragging || widget.isSidebarResizing || !isDockPositionChanged) ? Duration.zero : const Duration(milliseconds: 220),
               curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-              left: boundedClusterPos.dx,
-              top: boundedClusterPos.dy,
+              left: clampedPillPos.dx,
+              top: clampedPillPos.dy,
               child: RepaintBoundary(
                 child: IgnorePointer(
                   ignoring: dockState.isEvadingStroke,
@@ -235,14 +222,6 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                       child: RepaintBoundary(
                         child: Container(
                           key: _clusterKey,
-                          constraints: BoxConstraints(
-                            maxWidth: isHorizontal
-                                ? (widget.viewportSize.width - widget.leftSafeInset - widget.rightSafeInset - 16.0)
-                                : 420.0,
-                            maxHeight: isHorizontal
-                                ? 360.0
-                                : (widget.viewportSize.height - topSafeInset - bottomSafeInset - 16.0),
-                          ),
                           child: _buildClusterLayout(
                             dockState: dockState,
                             isHorizontal: isHorizontal,
@@ -339,58 +318,63 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
       );
     }
 
-    final children = <Widget>[];
-
     if (isHorizontal) {
-      if (flipSubBar) {
-        if (gridWidget != null) children.add(gridWidget);
-        if (subBarWidget != null) {
-          children.add(subBarWidget);
-          children.add(const SizedBox(height: 6));
-        }
-        children.add(toolbarWidget);
-      } else {
-        children.add(toolbarWidget);
-        if (subBarWidget != null) {
-          children.add(const SizedBox(height: 6));
-          children.add(subBarWidget);
-        }
-        if (gridWidget != null) children.add(gridWidget);
-      }
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: children,
+      final subBarOrGrid = subBarWidget ?? gridWidget;
+      return SizedBox(
+        width: _mainPillSize.width,
+        height: _mainPillSize.height,
+        child: InfiniteHitTestStack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              width: _mainPillSize.width,
+              height: _mainPillSize.height,
+              child: toolbarWidget,
+            ),
+            if (subBarOrGrid != null)
+              Positioned(
+                bottom: flipSubBar ? (_mainPillSize.height + 6.0) : null,
+                top: flipSubBar ? null : (_mainPillSize.height + 6.0),
+                left: _mainPillSize.width / 2.0,
+                child: FractionalTranslation(
+                  translation: const Offset(-0.5, 0.0),
+                  child: subBarOrGrid,
+                ),
+              ),
+          ],
+        ),
       );
     } else {
-      // In vertical mode:
-      // If gridWidget is open (canvas background style sub-bar), align it to the grid button height (~360px).
-      final effectiveGridWidget = gridWidget != null
-          ? Padding(
-              padding: const EdgeInsets.only(top: 360.0),
-              child: gridWidget,
-            )
-          : null;
+      final bool isGrid = gridWidget != null;
+      final subBarOrGrid = subBarWidget ?? gridWidget;
 
-      if (flipSubBar) {
-        if (effectiveGridWidget != null) children.add(effectiveGridWidget);
-        if (subBarWidget != null) {
-          children.add(subBarWidget);
-          children.add(const SizedBox(width: 6));
-        }
-        children.add(toolbarWidget);
-      } else {
-        children.add(toolbarWidget);
-        if (subBarWidget != null) {
-          children.add(const SizedBox(width: 6));
-          children.add(subBarWidget);
-        }
-        if (effectiveGridWidget != null) children.add(effectiveGridWidget);
-      }
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: effectiveGridWidget != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-        children: children,
+      return SizedBox(
+        width: _mainPillSize.width,
+        height: _mainPillSize.height,
+        child: InfiniteHitTestStack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              width: _mainPillSize.width,
+              height: _mainPillSize.height,
+              child: toolbarWidget,
+            ),
+            if (subBarOrGrid != null)
+              Positioned(
+                top: isGrid ? 360.0 : (_mainPillSize.height / 2.0),
+                right: flipSubBar ? (_mainPillSize.width + 6.0) : null,
+                left: flipSubBar ? null : (_mainPillSize.width + 6.0),
+                child: FractionalTranslation(
+                  translation: Offset(0.0, isGrid ? 0.0 : -0.5),
+                  child: subBarOrGrid,
+                ),
+              ),
+          ],
+        ),
       );
     }
   }
