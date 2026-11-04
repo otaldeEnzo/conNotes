@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -10,6 +11,7 @@ import 'card_typography_popover.dart';
 import 'card_latex_editor_popover.dart';
 import 'canvas_contextual_bar_shell.dart';
 import 'card_contextual_stem_cluster.dart';
+import 'card_contextual_media_cluster.dart';
 import 'scrubbable_action_wrapper.dart';
 
 bool globalIsHoveringFloatingPill = false;
@@ -29,6 +31,7 @@ class CardActiveTextStyles {
   final Color? highlightColor;
   final double? fontSize;
   final String? fontFamily;
+  final bool isMediaActive;
 
   const CardActiveTextStyles({
     this.isBold = false,
@@ -44,6 +47,7 @@ class CardActiveTextStyles {
     this.highlightColor,
     this.fontSize,
     this.fontFamily,
+    this.isMediaActive = false,
   });
 
   @override
@@ -62,7 +66,8 @@ class CardActiveTextStyles {
         other.textColor == textColor &&
         other.highlightColor == highlightColor &&
         other.fontSize == fontSize &&
-        other.fontFamily == fontFamily;
+        other.fontFamily == fontFamily &&
+        other.isMediaActive == isMediaActive;
   }
 
   @override
@@ -80,6 +85,7 @@ class CardActiveTextStyles {
         highlightColor,
         fontSize,
         fontFamily,
+        isMediaActive,
       );
 }
 
@@ -121,6 +127,11 @@ class CardFormatFloatingPill extends StatefulWidget {
   final bool openPopoversUpward;
   final bool openPopoversLeftward;
 
+  final VoidCallback? onOpenLightbox;
+  final VoidCallback? onPopOutToMediaCard;
+  final VoidCallback? onCopyMedia;
+  final VoidCallback? onDeleteMedia;
+
   const CardFormatFloatingPill({
     super.key,
     required this.card,
@@ -135,6 +146,10 @@ class CardFormatFloatingPill extends StatefulWidget {
     this.onApplyFontFamily,
     required this.onDeleteCard,
     required this.onDuplicateCard,
+    this.onOpenLightbox,
+    this.onPopOutToMediaCard,
+    this.onCopyMedia,
+    this.onDeleteMedia,
     this.direction = Axis.horizontal,
     this.isDetached = false,
     this.isEvadingStroke = false,
@@ -365,20 +380,44 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-                // 1. Tipografia (Fonte + Tamanho com Scroll Scrubbing)
-                ScrubbableActionWrapper(
-                  isHorizontalPlacement: isHorizontal,
-                  onScrubDelta: (delta) {
-                    final current = widget.activeStyles.fontSize ?? widget.card.fontSize;
-                    final newSize = (current + delta).clamp(10.0, 48.0);
-                    widget.onApplyFontSize(newSize);
+                // 1. Tipografia (Fonte + Tamanho com Scroll Scrubbing isolado)
+                Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerSignal: (event) {
+                    if (event is PointerScrollEvent) {
+                      GestureBinding.instance.pointerSignalResolver.register(event, (resolved) {
+                        final scrollEvent = resolved as PointerScrollEvent;
+                        final delta = scrollEvent.scrollDelta.dy < 0 ? 1.0 : -1.0;
+                        final current = widget.activeStyles.fontSize ?? widget.card.fontSize;
+                        final newSize = (current + delta).clamp(10.0, 48.0);
+                        widget.onApplyFontSize(newSize);
+                      });
+                    }
                   },
-                  deltaStep: 1.0,
-                  getFormattedValue: () => '${(widget.activeStyles.fontSize ?? widget.card.fontSize).round()} pt',
-                  child: _buildTypographyButton(effectiveFont, effectiveSize, themeAccent, textPrimary),
+                  child: ScrubbableActionWrapper(
+                    isHorizontalPlacement: isHorizontal,
+                    onScrubDelta: (delta) {
+                      final current = widget.activeStyles.fontSize ?? widget.card.fontSize;
+                      final newSize = (current + delta).clamp(10.0, 48.0);
+                      widget.onApplyFontSize(newSize);
+                    },
+                    deltaStep: 1.0,
+                    getFormattedValue: () => '${(widget.activeStyles.fontSize ?? widget.card.fontSize).round()} pt',
+                    child: _buildTypographyButton(effectiveFont, effectiveSize, themeAccent, textPrimary),
+                  ),
                 ),
 
                 _buildDivider(isLight),
+
+                // Cluster contextual de Mídia (Expansão dinâmica quando bloco de imagem/SVG está ativo)
+                CardContextualMediaCluster(
+                  isMediaActive: widget.activeStyles.isMediaActive,
+                  direction: widget.direction,
+                  onOpenLightbox: widget.onOpenLightbox,
+                  onPopOutToMediaCard: widget.onPopOutToMediaCard,
+                  onCopyMedia: widget.onCopyMedia,
+                  onDeleteMedia: widget.onDeleteMedia,
+                ),
 
                 // Cluster contextual STEM (LaTeX e Cores Rápidas)
                 CardContextualStemCluster(

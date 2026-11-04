@@ -43,23 +43,26 @@ class _ScrubbableActionWrapperState extends State<ScrubbableActionWrapper> {
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
-      final delta = event.scrollDelta.dy < 0 ? widget.deltaStep : -widget.deltaStep;
-      widget.onScrubDelta(delta);
+      GestureBinding.instance.pointerSignalResolver.register(event, (resolved) {
+        final scrollEvent = resolved as PointerScrollEvent;
+        final delta = scrollEvent.scrollDelta.dy < 0 ? widget.deltaStep : -widget.deltaStep;
+        widget.onScrubDelta(delta);
 
-      if (widget.getFormattedValue != null) {
-        setState(() {
-          _cachedValue = widget.getFormattedValue!();
-          _isVisible = true;
-        });
-      }
-
-      _hideTimer?.cancel();
-      _hideTimer = Timer(const Duration(milliseconds: 650), () {
-        if (mounted) {
+        if (widget.getFormattedValue != null) {
           setState(() {
-            _isVisible = false;
+            _cachedValue = widget.getFormattedValue!();
+            _isVisible = true;
           });
         }
+
+        _hideTimer?.cancel();
+        _hideTimer = Timer(const Duration(milliseconds: 650), () {
+          if (mounted) {
+            setState(() {
+              _isVisible = false;
+            });
+          }
+        });
       });
     }
   }
@@ -67,6 +70,7 @@ class _ScrubbableActionWrapperState extends State<ScrubbableActionWrapper> {
   @override
   Widget build(BuildContext context) {
     return Listener(
+      behavior: HitTestBehavior.opaque,
       onPointerSignal: _onPointerSignal,
       child: Stack(
         clipBehavior: Clip.none,

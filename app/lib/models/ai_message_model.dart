@@ -13,6 +13,19 @@ enum InferredCardType {
   codeBlock,
 }
 
+/// Dados transportados durante o arrasto de uma mídia gerada pela IA (Mermaid, SVG ou Imagem)
+class AiMediaDragData {
+  final String mediaType; // 'mermaid' | 'svg' | 'image'
+  final String rawContent;
+  final String title;
+
+  const AiMediaDragData({
+    required this.mediaType,
+    required this.rawContent,
+    required this.title,
+  });
+}
+
 /// Ação contextual sugerida pela IA abaixo da resposta
 class AiDynamicAction {
   final String id;

@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../models/canvas_card_model.dart';
-import 'media_lightbox_modal.dart';
 import 'svg_icon.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
@@ -62,6 +62,11 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
       return;
     }
 
+    if (mediaData.trimLeft().startsWith('data:image/svg+xml')) {
+      _cachedBytes = null;
+      return;
+    }
+
     if (mediaData.startsWith('data:')) {
       final commaIndex = mediaData.indexOf(',');
       if (commaIndex != -1) {
@@ -97,24 +102,130 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
     0, 0, 0, 1, 0,
   ]);
 
+  String _extractCleanSvg(String rawMedia) {
+    String clean = rawMedia.trim();
+    if (clean.startsWith('data:image/svg+xml')) {
+      final commaIdx = clean.indexOf(',');
+      if (commaIdx != -1) {
+        final header = clean.substring(0, commaIdx).toLowerCase();
+        final payload = clean.substring(commaIdx + 1);
+        try {
+          if (header.contains('base64')) {
+            clean = utf8.decode(base64Decode(payload));
+          } else {
+            clean = Uri.decodeFull(payload);
+          }
+        } catch (_) {}
+      }
+    }
+
+    final svgBlockMatch = RegExp(r'<svg[\s\S]*?<\/svg>', caseSensitive: false).firstMatch(clean);
+    if (svgBlockMatch != null) {
+      clean = svgBlockMatch.group(0)!.trim();
+    } else {
+      if (clean.startsWith('```svg')) {
+        clean = clean.substring(6);
+      } else if (clean.startsWith('```xml')) {
+        clean = clean.substring(6);
+      } else if (clean.startsWith('```')) {
+        clean = clean.substring(3);
+      }
+      if (clean.endsWith('```')) {
+        clean = clean.substring(0, clean.length - 3);
+      }
+      clean = clean.trim();
+    }
+
+    // Garante viewBox explícito caso o SVG só possua width/height numéricos
+    final openTagMatch = RegExp(r'<svg\b([^>]*)>', caseSensitive: false).firstMatch(clean);
+    if (openTagMatch != null) {
+      final attrs = openTagMatch.group(1)!;
+      if (!RegExp(r'\bviewBox\s*=', caseSensitive: false).hasMatch(attrs)) {
+        final wMatch = RegExp(r'''\bwidth\s*=\s*["']\s*([\d.]+)(?:px|pt)?\s*["']''', caseSensitive: false).firstMatch(attrs);
+        final hMatch = RegExp(r'''\bheight\s*=\s*["']\s*([\d.]+)(?:px|pt)?\s*["']''', caseSensitive: false).firstMatch(attrs);
+        final w = wMatch != null ? double.tryParse(wMatch.group(1)!) : null;
+        final h = hMatch != null ? double.tryParse(hMatch.group(1)!) : null;
+        if (w != null && h != null && w > 0 && h > 0) {
+          clean = clean.replaceFirstMapped(
+            RegExp(r'<svg\b', caseSensitive: false),
+            (m) => '${m.group(0)} viewBox="0 0 $w $h"',
+          );
+        }
+      }
+    }
+
+    return clean;
+  }
+
   @override
   Widget build(BuildContext context) {
     final card = widget.card;
 
+    final mediaData = widget.card.mediaData;
+    final trimmedMedia = mediaData?.trim() ?? '';
+    final isSvg = trimmedMedia.isNotEmpty &&
+        (trimmedMedia.startsWith('<svg') ||
+            trimmedMedia.startsWith('```svg') ||
+            trimmedMedia.startsWith('data:image/svg+xml') ||
+            (trimmedMedia.contains('<svg') && trimmedMedia.contains('</svg>')) ||
+            trimmedMedia.toLowerCase().endsWith('.svg'));
+
     Widget imageContent;
-    if (_cachedBytes != null) {
-      Widget img = Image.memory(
-        _cachedBytes!,
-        fit: BoxFit.fill,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.medium,
-        cacheWidth: (card.width * 2.0).round().clamp(256, 2048),
-        errorBuilder: (context, error, stackTrace) {
-          return _buildPlaceholder(
-            'Erro ao carregar midia',
-            isError: true,
-          );
-        },
+    if (isSvg) {
+      final cleanSvg = _extractCleanSvg(trimmedMedia);
+
+      Widget svgWidget = SizedBox.expand(
+        child: SvgPicture.string(
+          cleanSvg,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.fill,
+          placeholderBuilder: (_) => _buildPlaceholder('Carregando SVG...'),
+        ),
+      );
+
+      if (card.invertLuminance) {
+        svgWidget = ColorFiltered(
+          colorFilter: _invertLuminanceFilter,
+          child: svgWidget,
+        );
+      }
+
+      if (card.imageRotationQuarterTurns != 0) {
+        svgWidget = RotatedBox(
+          quarterTurns: card.imageRotationQuarterTurns,
+          child: svgWidget,
+        );
+      }
+
+      if (card.isFlippedHorizontal || card.isFlippedVertical) {
+        svgWidget = Transform.scale(
+          scaleX: card.isFlippedHorizontal ? -1.0 : 1.0,
+          scaleY: card.isFlippedVertical ? -1.0 : 1.0,
+          child: svgWidget,
+        );
+      }
+
+      imageContent = RepaintBoundary(
+        child: svgWidget,
+      );
+    } else if (_cachedBytes != null) {
+      Widget img = SizedBox.expand(
+        child: Image.memory(
+          _cachedBytes!,
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.fill,
+          gaplessPlayback: true,
+          filterQuality: FilterQuality.medium,
+          cacheWidth: (card.width * 2.0).round().clamp(256, 2048),
+          errorBuilder: (context, error, stackTrace) {
+            return _buildPlaceholder(
+              'Erro ao carregar midia',
+              isError: true,
+            );
+          },
+        ),
       );
 
       if (card.invertLuminance) {
@@ -174,7 +285,7 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14.0),
+      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(13.0)),
       child: SizedBox.expand(
         child: finalContent,
       ),

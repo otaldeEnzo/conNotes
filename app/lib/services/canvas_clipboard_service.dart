@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:pasteboard/pasteboard.dart';
 import '../models/canvas_card_model.dart';
 import '../widgets/ink_models.dart';
@@ -40,6 +42,93 @@ class CanvasClipboardService {
   int _counter = 0;
 
   bool get hasInternalClipboard => _clipboardCards.isNotEmpty || _clipboardStrokes.isNotEmpty;
+
+  /// Copia bytes de imagem (PNG/JPG) diretamente para a área de transferência do sistema operacional.
+  Future<bool> copyImageBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) return false;
+    try {
+      await Pasteboard.writeImage(bytes);
+      try {
+        final tempDir = Directory.systemTemp;
+        final tempPng = File('${tempDir.path}\\connotes_clipboard_${DateTime.now().millisecondsSinceEpoch}.png');
+        await tempPng.writeAsBytes(bytes);
+        await Pasteboard.writeFiles([tempPng.path]);
+      } catch (fileErr) {
+        debugPrint('[CanvasClipboardService] Aviso ao registrar arquivo png no clipboard: $fileErr');
+      }
+      clearInternal();
+      DevHubServer.instance.logAction('Copiar Imagem Bytes para Clipboard do Sistema (${bytes.lengthInBytes ~/ 1024} KB)');
+      return true;
+    } catch (e) {
+      debugPrint('[CanvasClipboardService] Erro ao gravar bytes de imagem no clipboard: $e');
+      return false;
+    }
+  }
+
+  /// Converte código SVG (string) em PNG rasterizado com alta resolução e copia para o clipboard.
+  Future<bool> copySvgAsPng(String svgContent) async {
+    try {
+      var cleanSvg = svgContent.trim();
+      if (cleanSvg.startsWith('```svg')) {
+        cleanSvg = cleanSvg.substring(6).trim();
+      } else if (cleanSvg.startsWith('```')) {
+        cleanSvg = cleanSvg.substring(3).trim();
+      }
+      if (cleanSvg.endsWith('```')) {
+        cleanSvg = cleanSvg.substring(0, cleanSvg.length - 3).trim();
+      }
+
+      double width = 800;
+      double height = 600;
+
+      final viewBoxMatch = RegExp(r'''viewBox=["']\s*([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s+([\d.-]+)\s*["']''', caseSensitive: false).firstMatch(cleanSvg);
+      if (viewBoxMatch != null) {
+        final w = double.tryParse(viewBoxMatch.group(3) ?? '');
+        final h = double.tryParse(viewBoxMatch.group(4) ?? '');
+        if (w != null && h != null && w > 0 && h > 0) {
+          width = w;
+          height = h;
+        }
+      } else {
+        final widthMatch = RegExp(r'''<svg[^>]*\bwidth=["']\s*([\d.-]+)(?:px)?\s*["']''', caseSensitive: false).firstMatch(cleanSvg);
+        final heightMatch = RegExp(r'''<svg[^>]*\bheight=["']\s*([\d.-]+)(?:px)?\s*["']''', caseSensitive: false).firstMatch(cleanSvg);
+        if (widthMatch != null && heightMatch != null) {
+          final w = double.tryParse(widthMatch.group(1) ?? '');
+          final h = double.tryParse(heightMatch.group(1) ?? '');
+          if (w != null && h != null && w > 0 && h > 0) {
+            width = w;
+            height = h;
+          }
+        }
+      }
+
+      // Escala para alta definição (2x ou min 1200px)
+      final scale = math.max(1.0, math.min(3.0, 1600.0 / math.max(width, height)));
+      final targetWidth = (width * scale).round();
+      final targetHeight = (height * scale).round();
+
+      final pictureInfo = await vg.loadPicture(SvgStringLoader(cleanSvg), null);
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.scale(targetWidth / width, targetHeight / height);
+      canvas.drawPicture(pictureInfo.picture);
+      final renderedPic = recorder.endRecording();
+
+      final image = await renderedPic.toImage(targetWidth, targetHeight);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      pictureInfo.picture.dispose();
+      renderedPic.dispose();
+      image.dispose();
+
+      if (byteData != null) {
+        final pngBytes = byteData.buffer.asUint8List();
+        return await copyImageBytes(pngBytes);
+      }
+    } catch (e) {
+      debugPrint('[CanvasClipboardService] Falha ao rasterizar SVG para PNG: $e');
+    }
+    return false;
+  }
 
   /// Limpa o clipboard interno para que dados de texto/mídia externos tenham prioridade.
   void clearInternal() {
@@ -91,6 +180,16 @@ class CanvasClipboardService {
     if (mediaCardToCopy != null && mediaCardToCopy.mediaData != null && mediaCardToCopy.mediaData!.isNotEmpty) {
       try {
         final mediaData = mediaCardToCopy.mediaData!;
+        final trimmed = mediaData.trim();
+        if (trimmed.startsWith('<svg') || trimmed.contains('<svg') || trimmed.startsWith('```svg')) {
+          final success = await copySvgAsPng(trimmed);
+          if (success) {
+            _clipboardCards.clear();
+            _clipboardStrokes.clear();
+            return;
+          }
+        }
+
         Uint8List? bytes;
         if (mediaData.startsWith('data:') && mediaData.contains(',')) {
           bytes = base64Decode(mediaData.split(',').last);
@@ -104,19 +203,12 @@ class CanvasClipboardService {
         }
 
         if (bytes.isNotEmpty) {
-          await Pasteboard.writeImage(bytes);
-          try {
-            final tempDir = Directory.systemTemp;
-            final tempPng = File('${tempDir.path}\\connotes_clipboard_${DateTime.now().millisecondsSinceEpoch}.png');
-            await tempPng.writeAsBytes(bytes);
-            await Pasteboard.writeFiles([tempPng.path]);
-          } catch (fileErr) {
-            debugPrint('[CanvasClipboardService] Aviso ao registrar arquivo png no clipboard: $fileErr');
+          final success = await copyImageBytes(bytes);
+          if (success) {
+            _clipboardCards.clear();
+            _clipboardStrokes.clear();
+            return;
           }
-          _clipboardCards.clear();
-          _clipboardStrokes.clear();
-          DevHubServer.instance.logAction('Copiar Imagem Mídia para Clipboard do Sistema (${bytes.lengthInBytes ~/ 1024} KB)');
-          return;
         }
       } catch (e) {
         debugPrint('[CanvasClipboardService] Erro ao gravar imagem no clipboard: $e');

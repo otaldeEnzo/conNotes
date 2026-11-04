@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import '../services/diagnostics_override_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -113,6 +114,12 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       !widget.card.isCollapsed;
 
   final ValueNotifier<Offset> _dragOffsetNotifier = ValueNotifier<Offset>(Offset.zero);
+  final ValueNotifier<double?> _measuredMinHeightNotifier = ValueNotifier<double?>(null);
+  bool _measureCallbackScheduled = false;
+  double? _lastRequestedMeasureWidth;
+  String? _lastRequestedMeasureContent;
+  double? _lastRequestedMeasureFontSize;
+  String? _lastRequestedMeasureFontFamily;
   late final ValueNotifier<double> _dragRotationNotifier = ValueNotifier<double>(widget.card.rotation);
   late final ValueNotifier<bool> _showFloatingPillNotifier = ValueNotifier<bool>(_shouldShowFloatingPill);
   final OverlayPortalController _floatingBarPortalController = OverlayPortalController();
@@ -124,6 +131,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.card.title);
+    _measuredMinHeightNotifier.value = widget.card.measuredContentMinHeight;
     _pdfSearchEngine.onNavigateToPage ??= _onPdfPageJump;
     if (_shouldShowFloatingPill) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -132,6 +140,111 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
         }
       });
     }
+    if (widget.card.cardType == CardType.textLatex) {
+      _scheduleContentMeasurement(forWidth: widget.card.width, followUpFrame: true);
+    }
+  }
+
+  RenderBox? _findBlocksColumnRenderBox() {
+    final root = _blockViewKey.currentContext?.findRenderObject();
+    if (root == null) return null;
+
+    RenderObject? viewport;
+    void findViewport(RenderObject node) {
+      if (viewport != null) return;
+      if (node is RenderAbstractViewport) {
+        viewport = node;
+        return;
+      }
+      node.visitChildren(findViewport);
+    }
+    findViewport(root);
+    if (viewport == null) return null;
+
+    RenderFlex? columnFlex;
+    void findOuterColumn(RenderObject node) {
+      if (columnFlex != null) return;
+      if (node is RenderFlex && node.direction == Axis.vertical) {
+        columnFlex = node;
+        return;
+      }
+      node.visitChildren(findOuterColumn);
+    }
+    viewport!.visitChildren(findOuterColumn);
+    return columnFlex;
+  }
+
+  void _scheduleContentMeasurement({required double forWidth, bool followUpFrame = false}) {
+    if (_measureCallbackScheduled) return;
+    if (widget.card.cardType != CardType.textLatex ||
+        widget.card.isCollapsed ||
+        widget.card.isProcessing ||
+        _isEditingBlock) {
+      return;
+    }
+    if (widget.card.content.trim().isEmpty && !widget.card.content.contains('\n---\n')) {
+      return;
+    }
+
+    _measureCallbackScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureCallbackScheduled = false;
+      if (!mounted ||
+          widget.card.cardType != CardType.textLatex ||
+          widget.card.isCollapsed ||
+          widget.card.isProcessing ||
+          _isEditingBlock) {
+        return;
+      }
+
+      final columnBox = _findBlocksColumnRenderBox();
+      if (columnBox == null || !columnBox.hasSize) return;
+
+      final innerColumnHeight = columnBox.size.height;
+      if (innerColumnHeight <= 0.0 || !innerColumnHeight.isFinite) return;
+
+      // 36px cabeçalho + 16px padding vertical (8px topo + 8px base) + 4px bordas superior/inferior = 56px
+      final measuredTotal = math.max(88.0, innerColumnHeight + 56.0);
+      final measuredCardWidth = (columnBox.size.width + 31.0).clamp(160.0, 2400.0);
+      final effectiveWidth = (measuredCardWidth - forWidth).abs() <= 6.0 ? forWidth : measuredCardWidth;
+
+      final prevMeasured = widget.card.measuredContentMinHeight;
+      widget.card.measuredContentMinHeight = measuredTotal;
+      widget.card.measuredForWidth = effectiveWidth;
+      widget.card.measuredForContent = widget.card.content;
+      CanvasCardWidget.actualHeights[widget.card.id] = measuredTotal;
+
+      final hasManualGap = widget.card.hasManualSizeOverride ||
+          (!widget.card.isAutoFitHeight && widget.card.height > measuredTotal + 10.0);
+      final isHugContent = widget.card.isAutoFitHeight || !hasManualGap;
+      final targetHeight = isHugContent ? measuredTotal : math.max(widget.card.height, measuredTotal);
+      final shouldSyncCardHeight = (effectiveWidth - widget.card.width).abs() <= 2.0 &&
+          (widget.card.height - targetHeight).abs() > 2.0;
+
+      if (shouldSyncCardHeight) {
+        widget.card.height = targetHeight;
+        widget.onUpdateCard(widget.card.copyWith(
+          height: targetHeight,
+          hasManualSizeOverride: hasManualGap && !isHugContent,
+          isAutoFitHeight: isHugContent,
+        ));
+      }
+
+      if (prevMeasured == null || (prevMeasured - measuredTotal).abs() > 0.5 || shouldSyncCardHeight) {
+        _measuredMinHeightNotifier.value = measuredTotal;
+        if (shouldSyncCardHeight) {
+          setState(() {});
+        }
+      }
+
+      if (followUpFrame && (prevMeasured == null || (prevMeasured - measuredTotal).abs() > 2.0)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _scheduleContentMeasurement(forWidth: widget.card.width, followUpFrame: false);
+          }
+        });
+      }
+    });
   }
 
   void _onPdfPageJump(int newPage) {
@@ -335,6 +448,18 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     if (oldWidget.card.rotation != widget.card.rotation) {
       _dragRotationNotifier.value = widget.card.rotation;
     }
+    if (widget.card.cardType == CardType.textLatex &&
+        (oldWidget.card.content != widget.card.content ||
+            oldWidget.card.width != widget.card.width ||
+            oldWidget.card.fontSize != widget.card.fontSize ||
+            oldWidget.card.fontFamily != widget.card.fontFamily ||
+            oldWidget.card.isCollapsed != widget.card.isCollapsed ||
+            oldWidget.card.isProcessing != widget.card.isProcessing)) {
+      _scheduleContentMeasurement(
+        forWidth: widget.card.width,
+        followUpFrame: oldWidget.card.content != widget.card.content,
+      );
+    }
     if (_dragStartPos != null) {
       if (oldWidget.panNotifier != widget.panNotifier) {
         oldWidget.panNotifier?.removeListener(_onCanvasTransformDuringDrag);
@@ -365,6 +490,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     _titleController.dispose();
     _titleFocusNode.dispose();
     _dragOffsetNotifier.dispose();
+    _measuredMinHeightNotifier.dispose();
     _dragRotationNotifier.dispose();
     _pdfSearchEngine.dispose();
     super.dispose();
@@ -651,6 +777,12 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                           _elasticEditingHeight = null;
                                         }
                                       });
+                                      if (!editing) {
+                                        _scheduleContentMeasurement(
+                                          forWidth: widget.card.width,
+                                          followUpFrame: true,
+                                        );
+                                      }
                                     }
                                   });
                                 }
@@ -683,7 +815,9 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                               onContentChanged: (newContent) {
                                 final updatedCard = widget.card.copyWith(content: newContent);
                                 final calculatedMin = updatedCard.calculateMinHeight();
-                                final finalHeight = math.max(widget.card.height, calculatedMin + 8.0);
+                                final finalHeight = updatedCard.isAutoFitHeight
+                                    ? calculatedMin
+                                    : math.max(widget.card.height, calculatedMin);
                                 widget.onUpdateCard(updatedCard.copyWith(height: finalHeight));
                               },
                               onJumpToSource: (widget.card.sourceMasterCardId != null && widget.card.sourcePageNumber != null)
@@ -694,10 +828,58 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                         widget.card,
                                       )
                                   : null,
+                              onPopOutMedia: (mediaData) {
+                                double? ratio;
+                                final vbMatch = RegExp(
+                                  r'''viewBox\s*=\s*["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["']''',
+                                  caseSensitive: false,
+                                ).firstMatch(mediaData);
+                                if (vbMatch != null) {
+                                  final w = double.tryParse(vbMatch.group(3) ?? '');
+                                  final h = double.tryParse(vbMatch.group(4) ?? '');
+                                  if (w != null && h != null && w > 0 && h > 0) {
+                                    ratio = w / h;
+                                  }
+                                }
+                                const popWidth = 400.0;
+                                final popHeight = (ratio != null && ratio > 0)
+                                    ? (popWidth / ratio) + CanvasCardModel.mediaHeaderHeight
+                                    : 300.0 + CanvasCardModel.mediaHeaderHeight;
+                                final newCard = CanvasCardModel(
+                                  id: 'card_${DateTime.now().microsecondsSinceEpoch}',
+                                  x: widget.card.x + widget.card.width + 40,
+                                  y: widget.card.y,
+                                  width: popWidth,
+                                  height: popHeight,
+                                  cardType: CardType.media,
+                                  mediaData: mediaData,
+                                  originalAspectRatio: ratio,
+                                  lockAspectRatio: true,
+                                );
+                                widget.onAddCard?.call(newCard);
+                              },
                             ))))
               : const SizedBox.shrink();
 
           Widget frameBuilder(BuildContext context, Size currentSize, [Widget? resizeHandle]) {
+            CanvasCardWidget.actualHeights[widget.card.id] = currentSize.height;
+            if (widget.card.cardType == CardType.textLatex &&
+                !isCollapsed &&
+                !isProcessing &&
+                !_isEditingBlock &&
+                (widget.card.content.trim().isNotEmpty || widget.card.content.contains('\n---\n'))) {
+              if (_lastRequestedMeasureWidth == null ||
+                  (_lastRequestedMeasureWidth! - currentSize.width).abs() >= 1.0 ||
+                  _lastRequestedMeasureContent != widget.card.content ||
+                  _lastRequestedMeasureFontSize != widget.card.fontSize ||
+                  _lastRequestedMeasureFontFamily != widget.card.fontFamily) {
+                _lastRequestedMeasureWidth = currentSize.width;
+                _lastRequestedMeasureContent = widget.card.content;
+                _lastRequestedMeasureFontSize = widget.card.fontSize;
+                _lastRequestedMeasureFontFamily = widget.card.fontFamily;
+                _scheduleContentMeasurement(forWidth: currentSize.width);
+              }
+            }
             final isMasterPdfCard = isPdfCard && (widget.card.sourceMasterCardId == null || widget.card.isDetached);
             final double effectiveTextCardHeight = (_isEditingBlock && _elasticEditingHeight != null)
                 ? math.max(currentSize.height, _elasticEditingHeight!)
@@ -1023,7 +1205,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                                     widget.onUpdateCard(widget.card.copyWith(fontSize: size));
                                                   }
                                                 },
-                                                onApplyFontFamily: (family) {
+                                                onOpenLightbox: () => _blockViewKey.currentState?.openActiveMediaLightbox(),
+                                                 onPopOutToMediaCard: () => _blockViewKey.currentState?.popOutActiveMedia(),
+                                                 onCopyMedia: () => _blockViewKey.currentState?.copyActiveMedia(),
+                                                 onDeleteMedia: () => _blockViewKey.currentState?.deleteActiveMedia(),
+                                                 onApplyFontFamily: (family) {
                                                   if (_blockViewKey.currentState != null && _blockViewKey.currentState!.isEditing) {
                                                     _blockViewKey.currentState!.applyFontFamily(family);
                                                   } else {
@@ -1105,6 +1291,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           isSelected: isSelected,
           zoomScale: widget.zoomScale,
           zoomNotifier: widget.zoomNotifier,
+          measuredMinHeightNotifier: _measuredMinHeightNotifier,
           onUpdateCard: widget.onUpdateCard,
           builder: frameBuilder,
         );
@@ -1403,7 +1590,9 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       );
     }
 
-    return SizedBox(
+    return AnimatedContainer(
+      duration: _isEditingBlock ? Duration.zero : const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
       width: currentSize.width,
       height: currentSize.height,
       child: ClipRect(

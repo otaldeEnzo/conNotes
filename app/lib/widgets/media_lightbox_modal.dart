@@ -5,8 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../theme/moscaro_theme_controller.dart';
-import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/stem_ink_theme_adapter.dart';
 import '../controllers/pen_slots_controller.dart';
@@ -52,7 +52,7 @@ class MediaLightboxModal extends StatefulWidget {
   }) {
     return showDialog<List<InkStroke>>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.88),
+      barrierColor: Colors.black.withValues(alpha: 0.45),
       barrierDismissible: true,
       builder: (ctx) => MediaLightboxModal(
         mediaData: mediaData,
@@ -75,6 +75,8 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
   final TransformationController _transformController = TransformationController();
   late double _aspectRatio;
   Uint8List? _decodedBytes;
+  String? _rawSvgString;
+  bool _isSvg = false;
 
   // Ferramentas e Estado dos Traços
   String _activeTool = 'nav'; // 'nav', 'pen', 'eraser'
@@ -87,6 +89,13 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
   // Pan com Scroll Button e Cursor da Borracha
   bool _isMiddlePanning = false;
   Offset? _eraserHoverPos;
+
+  // Detecção de clique fora da imagem no backdrop escuro
+  bool _imageTapped = false;
+  bool _toolbarTapped = false;
+  Offset? _pointerDownPos;
+  DateTime? _pointerDownTime;
+  bool _pointerMoved = false;
 
   @override
   void initState() {
@@ -118,6 +127,99 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
     if (data == null || data.isEmpty) return;
 
     try {
+      final trimmed = data.trim();
+      final lower = trimmed.toLowerCase();
+
+      // Detecção abrangente de SVG: código bruto, markdown ```svg / ```xml, arquivo .svg ou data URI
+      final bool isSvgFormat = trimmed.startsWith('<svg') ||
+          trimmed.contains('<svg') ||
+          trimmed.startsWith('```svg') ||
+          trimmed.startsWith('```xml') ||
+          lower.endsWith('.svg') ||
+          lower.startsWith('data:image/svg+xml');
+
+      if (isSvgFormat) {
+        _isSvg = true;
+        var cleanSvg = trimmed;
+
+        if (lower.startsWith('data:image/svg+xml')) {
+          if (cleanSvg.contains(';base64,')) {
+            final base64Part = cleanSvg.split(';base64,')[1];
+            cleanSvg = utf8.decode(base64Decode(base64Part));
+          } else {
+            final commaIndex = cleanSvg.indexOf(',');
+            if (commaIndex != -1) {
+              cleanSvg = Uri.decodeComponent(cleanSvg.substring(commaIndex + 1));
+            }
+          }
+        } else if (lower.endsWith('.svg') && File(trimmed).existsSync()) {
+          cleanSvg = File(trimmed).readAsStringSync();
+        }
+
+        if (cleanSvg.startsWith('```svg')) {
+          cleanSvg = cleanSvg.substring(6).trim();
+        } else if (cleanSvg.startsWith('```xml')) {
+          cleanSvg = cleanSvg.substring(6).trim();
+        } else if (cleanSvg.startsWith('```')) {
+          cleanSvg = cleanSvg.substring(3).trim();
+        }
+        if (cleanSvg.endsWith('```')) {
+          cleanSvg = cleanSvg.substring(0, cleanSvg.length - 3).trim();
+        }
+
+        // Isola estritamente o elemento <svg ... </svg> caso haja texto contextual da IA ao redor
+        final svgStart = cleanSvg.indexOf('<svg');
+        final svgEnd = cleanSvg.lastIndexOf('</svg>');
+        if (svgStart != -1 && svgEnd != -1 && svgEnd > svgStart) {
+          cleanSvg = cleanSvg.substring(svgStart, svgEnd + 6);
+        }
+
+        _rawSvgString = cleanSvg;
+
+        // Tenta extrair viewBox="minX minY width height" (suporta vírgulas e múltiplos espaços)
+        final viewBoxMatch = RegExp(
+          r"""viewBox=["']\s*([\d.-]+)[,\s]+([\d.-]+)[,\s]+([\d.-]+)[,\s]+([\d.-]+)\s*["']""",
+          caseSensitive: false,
+        ).firstMatch(cleanSvg);
+        if (viewBoxMatch != null) {
+          final w = double.tryParse(viewBoxMatch.group(3) ?? '');
+          final h = double.tryParse(viewBoxMatch.group(4) ?? '');
+          if (w != null && h != null && w > 0 && h > 0) {
+            setState(() {
+              _aspectRatio = w / h;
+            });
+            return;
+          }
+        }
+
+        // Tenta extrair width e height atributos
+        final widthMatch = RegExp(r"""<svg[^>]*\bwidth=["']\s*([\d.-]+)(?:px)?\s*["']""", caseSensitive: false).firstMatch(cleanSvg);
+        final heightMatch = RegExp(r"""<svg[^>]*\bheight=["']\s*([\d.-]+)(?:px)?\s*["']""", caseSensitive: false).firstMatch(cleanSvg);
+        if (widthMatch != null && heightMatch != null) {
+          final w = double.tryParse(widthMatch.group(1) ?? '');
+          final h = double.tryParse(heightMatch.group(1) ?? '');
+          if (w != null && h != null && w > 0 && h > 0) {
+            setState(() {
+              _aspectRatio = w / h;
+            });
+            return;
+          }
+        }
+        return;
+      }
+
+      // Verificação de arquivo local SVG caso a extensão não esteja explícita
+      if (File(data).existsSync()) {
+        try {
+          final header = File(data).readAsStringSync();
+          if (header.trim().startsWith('<svg') || header.contains('<svg')) {
+            _isSvg = true;
+            _rawSvgString = header;
+            return;
+          }
+        } catch (_) {}
+      }
+
       if (data.startsWith('data:image/') || (data.length > 500 && !data.startsWith('/'))) {
         final cleanBase64 = data.contains(',') ? data.split(',')[1] : data;
         final bytes = base64Decode(cleanBase64);
@@ -340,6 +442,23 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
   }
 
   Widget _buildImage() {
+    if (_isSvg && _rawSvgString != null && _rawSvgString!.isNotEmpty) {
+      return SizedBox.expand(
+        child: SvgPicture.string(
+          _rawSvgString!,
+          fit: BoxFit.contain,
+          width: double.infinity,
+          height: double.infinity,
+          placeholderBuilder: (_) => const Center(
+            child: SizedBox(
+              width: 32,
+              height: 32,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        ),
+      );
+    }
     if (_decodedBytes != null) {
       return Image.memory(
         _decodedBytes!,
@@ -377,6 +496,23 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
         },
         child: Stack(
         children: [
+          // 0. Backdrop Fosco Glass com Blur Real cobrindo todo o canvas
+          Positioned.fill(
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(
+                  sigmaX: MoscaroTokens.blurSigma,
+                  sigmaY: MoscaroTokens.blurSigma,
+                ),
+                child: Container(
+                  color: MoscaroTokens.isLight
+                      ? Colors.white.withValues(alpha: 0.80)
+                      : Colors.black.withValues(alpha: 0.80),
+                ),
+              ),
+            ),
+          ),
+
           // Área Central Interativa (Pan & Zoom com Listener + InteractiveViewer)
           Positioned.fill(
             child: Listener(
@@ -392,6 +528,12 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                   setState(() {
                     _isMiddlePanning = true;
                   });
+                } else if ((event.buttons & kPrimaryMouseButton) != 0) {
+                  _imageTapped = false;
+                  _toolbarTapped = false;
+                  _pointerDownPos = event.position;
+                  _pointerDownTime = DateTime.now();
+                  _pointerMoved = false;
                 }
               },
               onPointerMove: (event) {
@@ -401,6 +543,10 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                   setState(() {
                     _transformController.value = translation * _transformController.value;
                   });
+                } else if (_pointerDownPos != null) {
+                  if ((event.position - _pointerDownPos!).distance > 10.0) {
+                    _pointerMoved = true;
+                  }
                 }
               },
               onPointerUp: (event) {
@@ -409,6 +555,20 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                     _isMiddlePanning = false;
                   });
                 }
+                // Fechar ao clicar no backdrop escuro fora da imagem e toolbar
+                if (!_isMiddlePanning &&
+                    !_pointerMoved &&
+                    !_imageTapped &&
+                    !_toolbarTapped &&
+                    _pointerDownPos != null &&
+                    _pointerDownTime != null) {
+                  final elapsed = DateTime.now().difference(_pointerDownTime!).inMilliseconds;
+                  if (elapsed < 350) {
+                    _handleClose();
+                  }
+                }
+                _pointerDownPos = null;
+                _pointerDownTime = null;
               },
               onPointerCancel: (_) {
                 if (_isMiddlePanning) {
@@ -416,6 +576,8 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                     _isMiddlePanning = false;
                   });
                 }
+                _pointerDownPos = null;
+                _pointerDownTime = null;
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -429,110 +591,116 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                   scaleEnabled: isNav,
                   boundaryMargin: const EdgeInsets.all(160),
                   child: Center(
-                    child: Container(
-                      constraints: BoxConstraints(
-                        maxWidth: math.max(320.0, MediaQuery.of(context).size.width * 0.88),
-                        maxHeight: math.max(220.0, MediaQuery.of(context).size.height * 0.78),
-                      ),
-                      child: AspectRatio(
-                        aspectRatio: _aspectRatio > 0 ? _aspectRatio : 1.0,
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final boxSize = Size(constraints.maxWidth, constraints.maxHeight);
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (_) => _imageTapped = true,
+                      onPanDown: (_) => _imageTapped = true,
+                      onTap: () {}, // Consome cliques na imagem para impedir fechamento do modal ao interagir com ela
+                      child: Container(
+                        constraints: BoxConstraints(
+                          maxWidth: math.max(320.0, MediaQuery.of(context).size.width * 0.88),
+                          maxHeight: math.max(220.0, MediaQuery.of(context).size.height * 0.78),
+                        ),
+                        child: AspectRatio(
+                          aspectRatio: _aspectRatio > 0 ? _aspectRatio : 1.0,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final boxSize = Size(constraints.maxWidth, constraints.maxHeight);
 
-                            return Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                // 1. Imagem
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(10.0),
-                                  child: _buildImage(),
-                                ),
-
-                                // 2. Traços (Sincronizados e Ativos)
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: CustomPaint(
-                                      painter: _LightboxStrokesPainter(
-                                        strokes: _strokes,
-                                        activePoints: _activePoints,
-                                        activeColor: _activePreset.color,
-                                        activeToolType: _activePreset.toolType,
-                                        activeStrokeWidth: _activePreset.strokeWidth,
-                                        cardX: widget.cardX,
-                                        cardY: widget.cardY,
-                                        cardWidth: widget.cardWidth,
-                                        cardHeight: widget.cardHeight,
-                                      ),
-                                    ),
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  // 1. Imagem
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10.0),
+                                    child: _buildImage(),
                                   ),
-                                ),
 
-                                // 3. Camada de Captura de Desenho / Borracha (Ativa fora do modo nav)
-                                if (!isNav)
+                                  // 2. Traços (Sincronizados e Ativos)
                                   Positioned.fill(
-                                    child: MouseRegion(
-                                      cursor: _activeTool == 'eraser'
-                                          ? SystemMouseCursors.none
-                                          : SystemMouseCursors.precise,
-                                      onHover: (event) {
-                                        if (_activeTool == 'eraser') {
-                                          setState(() {
-                                            _eraserHoverPos = event.localPosition;
-                                          });
-                                        }
-                                      },
-                                      onExit: (_) {
-                                        if (_eraserHoverPos != null) {
-                                          setState(() {
-                                            _eraserHoverPos = null;
-                                          });
-                                        }
-                                      },
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onPanDown: (d) {
-                                          if (_isMiddlePanning) return;
-                                          if (_activeTool == 'eraser') {
-                                            setState(() {
-                                              _eraserHoverPos = d.localPosition;
-                                            });
-                                            _eraseAt(d.localPosition, boxSize);
-                                          }
-                                        },
-                                        onPanStart: (d) {
-                                          if (_isMiddlePanning) return;
-                                          if (_activeTool == 'eraser') {
-                                            setState(() {
-                                              _eraserHoverPos = d.localPosition;
-                                            });
-                                          }
-                                          _onDrawingPanStart(d, boxSize);
-                                        },
-                                        onPanUpdate: (d) {
-                                          if (_isMiddlePanning) return;
-                                          if (_activeTool == 'eraser') {
-                                            setState(() {
-                                              _eraserHoverPos = d.localPosition;
-                                            });
-                                          }
-                                          _onDrawingPanUpdate(d, boxSize);
-                                        },
-                                        onPanEnd: (d) {
-                                          if (_isMiddlePanning) return;
-                                          _onDrawingPanEnd(d, boxSize);
-                                        },
-                                        child: CustomPaint(
-                                          painter: _activeTool == 'eraser' && _eraserHoverPos != null
-                                              ? _EraserCursorPainter(center: _eraserHoverPos!, radius: 24.0)
-                                              : null,
+                                    child: IgnorePointer(
+                                      child: CustomPaint(
+                                        painter: _LightboxStrokesPainter(
+                                          strokes: _strokes,
+                                          activePoints: _activePoints,
+                                          activeColor: _activePreset.color,
+                                          activeToolType: _activePreset.toolType,
+                                          activeStrokeWidth: _activePreset.strokeWidth,
+                                          cardX: widget.cardX,
+                                          cardY: widget.cardY,
+                                          cardWidth: widget.cardWidth,
+                                          cardHeight: widget.cardHeight,
                                         ),
                                       ),
                                     ),
                                   ),
-                              ],
-                            );
-                          },
+
+                                  // 3. Camada de Captura de Desenho / Borracha (Ativa fora do modo nav)
+                                  if (!isNav)
+                                    Positioned.fill(
+                                      child: MouseRegion(
+                                        cursor: _activeTool == 'eraser'
+                                            ? SystemMouseCursors.none
+                                            : SystemMouseCursors.precise,
+                                        onHover: (event) {
+                                          if (_activeTool == 'eraser') {
+                                            setState(() {
+                                              _eraserHoverPos = event.localPosition;
+                                            });
+                                          }
+                                        },
+                                        onExit: (_) {
+                                          if (_eraserHoverPos != null) {
+                                            setState(() {
+                                              _eraserHoverPos = null;
+                                            });
+                                          }
+                                        },
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onPanDown: (d) {
+                                            if (_isMiddlePanning) return;
+                                            if (_activeTool == 'eraser') {
+                                              setState(() {
+                                                _eraserHoverPos = d.localPosition;
+                                              });
+                                              _eraseAt(d.localPosition, boxSize);
+                                            }
+                                          },
+                                          onPanStart: (d) {
+                                            if (_isMiddlePanning) return;
+                                            if (_activeTool == 'eraser') {
+                                              setState(() {
+                                                _eraserHoverPos = d.localPosition;
+                                              });
+                                            }
+                                            _onDrawingPanStart(d, boxSize);
+                                          },
+                                          onPanUpdate: (d) {
+                                            if (_isMiddlePanning) return;
+                                            if (_activeTool == 'eraser') {
+                                              setState(() {
+                                                _eraserHoverPos = d.localPosition;
+                                              });
+                                            }
+                                            _onDrawingPanUpdate(d, boxSize);
+                                          },
+                                          onPanEnd: (d) {
+                                            if (_isMiddlePanning) return;
+                                            _onDrawingPanEnd(d, boxSize);
+                                          },
+                                          child: CustomPaint(
+                                            painter: _activeTool == 'eraser' && _eraserHoverPos != null
+                                                ? _EraserCursorPainter(center: _eraserHoverPos!, radius: 24.0)
+                                                : null,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
@@ -547,138 +715,199 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
             bottom: 32,
             left: 0,
             right: 0,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Sub-barra de Canetas (só aparece se a caneta estiver selecionada)
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.bottomCenter,
-                    child: _activeTool == 'pen'
-                        ? Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: PenSlotsSubBar(
-                              isVisible: true,
-                              presets: PenSlotsController.instance.slots,
-                              activePresetId: _activePreset.id,
-                              onSelectPreset: (preset) {
-                                setState(() {
-                                  _activePreset = preset;
-                                  PenSlotsController.instance.selectSlot(preset.id);
-                                });
-                              },
-                              onUpdatePreset: (updated) {
-                                setState(() {
-                                  _activePreset = updated;
-                                });
-                                PenSlotsController.instance.updateSlot(updated);
-                              },
-                              onReorderSlots: (oldIndex, newIndex) {
-                                setState(() {});
-                                PenSlotsController.instance.reorderSlots(oldIndex, newIndex);
-                              },
-                              onAddNewSlot: () async {
-                                await PenSlotsController.instance.addNewSlot();
-                                setState(() {
-                                  _activePreset = PenSlotsController.instance.activePreset;
-                                });
-                              },
-                              onDeleteSlot: (id) async {
-                                await PenSlotsController.instance.deleteSlot(id);
-                                setState(() {
-                                  _activePreset = PenSlotsController.instance.activePreset;
-                                });
-                              },
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-
-                  // Pílula Principal Inferior
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 1. Modo Navegação (Pan / Zoom)
-                        _LightboxToolButton(
-                          iconName: 'cursor',
-                          tooltip: 'Navegação (Mover / Zoom)',
-                          isActive: _activeTool == 'nav',
-                          onTap: () => setState(() => _activeTool = 'nav'),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(width: 1, height: 20, color: Colors.white24),
-                        const SizedBox(width: 8),
-
-                        // 2. Caneta com indicador da cor ativa
-                        _LightboxPenButton(
-                          isActive: _activeTool == 'pen',
-                          activePreset: _activePreset,
-                          onTap: () => setState(() => _activeTool = 'pen'),
-                        ),
-                        const SizedBox(width: 4),
-
-                        // 3. Borracha Inteligente
-                        _LightboxToolButton(
-                          iconName: 'eraser',
-                          tooltip: 'Borracha (Apaga Traços na Imagem)',
-                          isActive: _activeTool == 'eraser',
-                          onTap: () => setState(() => _activeTool = 'eraser'),
-                        ),
-
-                        const SizedBox(width: 8),
-                        Container(width: 1, height: 20, color: Colors.white24),
-                        const SizedBox(width: 8),
-
-                        // 4. Desfazer (Undo)
-                        _LightboxActionButton(
-                          iconName: 'undo',
-                          tooltip: 'Desfazer',
-                          isEnabled: _undoStack.isNotEmpty,
-                          onTap: _handleUndo,
-                        ),
-                        const SizedBox(width: 4),
-
-                        // 5. Refazer (Redo)
-                        _LightboxActionButton(
-                          iconName: 'redo',
-                          tooltip: 'Refazer',
-                          isEnabled: _redoStack.isNotEmpty,
-                          onTap: _handleRedo,
-                        ),
-
-                        const SizedBox(width: 8),
-                        Container(width: 1, height: 20, color: Colors.white24),
-                        const SizedBox(width: 8),
-
-                        // 6. Resetar Zoom (100%)
-                        _LightboxActionButton(
-                          iconName: 'maximize',
-                          tooltip: 'Redefinir Zoom (100%)',
-                          isEnabled: true,
-                          onTap: _resetZoom,
-                        ),
-                        const SizedBox(width: 4),
-
-                        // 7. Fechar e Concluir
-                        _LightboxActionButton(
-                          iconName: 'close',
-                          tooltip: 'Concluir e Salvar',
-                          isEnabled: true,
-                          onTap: _handleClose,
-                          customColor: const Color(0xFFFF5252),
-                        ),
-                      ],
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) => _toolbarTapped = true,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Sub-barra de Canetas (só aparece se a caneta estiver selecionada)
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.bottomCenter,
+                      child: _activeTool == 'pen'
+                          ? Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: PenSlotsSubBar(
+                                isVisible: true,
+                                presets: PenSlotsController.instance.slots,
+                                activePresetId: _activePreset.id,
+                                onSelectPreset: (preset) {
+                                  setState(() {
+                                    _activePreset = preset;
+                                    PenSlotsController.instance.selectSlot(preset.id);
+                                  });
+                                },
+                                onUpdatePreset: (updated) {
+                                  setState(() {
+                                    _activePreset = updated;
+                                  });
+                                  PenSlotsController.instance.updateSlot(updated);
+                                },
+                                onReorderSlots: (oldIndex, newIndex) {
+                                  setState(() {});
+                                  PenSlotsController.instance.reorderSlots(oldIndex, newIndex);
+                                },
+                                onAddNewSlot: () async {
+                                  await PenSlotsController.instance.addNewSlot();
+                                  setState(() {
+                                    _activePreset = PenSlotsController.instance.activePreset;
+                                  });
+                                },
+                                onDeleteSlot: (id) async {
+                                  await PenSlotsController.instance.deleteSlot(id);
+                                  setState(() {
+                                    _activePreset = PenSlotsController.instance.activePreset;
+                                  });
+                                },
+                              ),
+                            )
+                          : const SizedBox.shrink(),
                     ),
-                  ).moscaroV2(
-                    borderRadius: MoscaroTokens.radiusPill,
-                    enableBlur: true,
-                    padding: EdgeInsets.zero,
-                  ),
-                ],
+
+                    // Pílula Principal Inferior
+                    ListenableBuilder(
+                      listenable: MoscaroThemeController.instance,
+                      builder: (context, _) {
+                        final theme = MoscaroThemeController.instance.currentTheme;
+                        final isLight = MoscaroTokens.isLight;
+
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+                          child: BackdropFilter(
+                            filter: ui.ImageFilter.blur(
+                              sigmaX: MoscaroTokens.blurSigma,
+                              sigmaY: MoscaroTokens.blurSigma,
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isLight
+                                    ? Color.alphaBlend(
+                                        theme.accentPrimary.withValues(alpha: 0.08),
+                                        const Color(0xFFF8FAFC).withValues(alpha: 0.85),
+                                      )
+                                    : Color.alphaBlend(
+                                        theme.accentPrimary.withValues(alpha: 0.12),
+                                        theme.glassColor,
+                                      ),
+                                borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+                                border: Border.all(
+                                  color: isLight
+                                      ? MoscaroTokens.borderSubtle
+                                      : theme.borderGlowColor,
+                                  width: 1.0,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: isLight ? 0.08 : 0.45),
+                                    blurRadius: 24,
+                                    spreadRadius: -2,
+                                    offset: const Offset(0, 8),
+                                  ),
+                                  if (!isLight)
+                                    BoxShadow(
+                                      color: theme.accentPrimary.withValues(alpha: 0.15),
+                                      blurRadius: 16,
+                                      spreadRadius: 0,
+                                    ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // 1. Modo Navegação (Pan / Zoom)
+                                  _LightboxToolButton(
+                                    iconName: 'cursor',
+                                    tooltip: 'Navegação (Mover / Zoom)',
+                                    isActive: _activeTool == 'nav',
+                                    onTap: () => setState(() => _activeTool = 'nav'),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    width: 1,
+                                    height: 20,
+                                    color: theme.accentPrimary.withValues(alpha: isLight ? 0.35 : 0.25),
+                                  ),
+                                  const SizedBox(width: 8),
+
+                                  // 2. Caneta com indicador da cor ativa
+                                  _LightboxPenButton(
+                                    isActive: _activeTool == 'pen',
+                                    activePreset: _activePreset,
+                                    onTap: () => setState(() => _activeTool = 'pen'),
+                                  ),
+                                  const SizedBox(width: 4),
+
+                                  // 3. Borracha Inteligente
+                                  _LightboxToolButton(
+                                    iconName: 'eraser',
+                                    tooltip: 'Borracha (Apaga Traços na Imagem)',
+                                    isActive: _activeTool == 'eraser',
+                                    onTap: () => setState(() => _activeTool = 'eraser'),
+                                  ),
+
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    width: 1,
+                                    height: 20,
+                                    color: theme.accentPrimary.withValues(alpha: isLight ? 0.35 : 0.25),
+                                  ),
+                                  const SizedBox(width: 8),
+
+                                  // 4. Desfazer (Undo)
+                                  _LightboxActionButton(
+                                    iconName: 'undo',
+                                    tooltip: 'Desfazer',
+                                    isEnabled: _undoStack.isNotEmpty,
+                                    onTap: _handleUndo,
+                                  ),
+                                  const SizedBox(width: 4),
+
+                                  // 5. Refazer (Redo)
+                                  _LightboxActionButton(
+                                    iconName: 'redo',
+                                    tooltip: 'Refazer',
+                                    isEnabled: _redoStack.isNotEmpty,
+                                    onTap: _handleRedo,
+                                  ),
+
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    width: 1,
+                                    height: 20,
+                                    color: theme.accentPrimary.withValues(alpha: isLight ? 0.35 : 0.25),
+                                  ),
+                                  const SizedBox(width: 8),
+
+                                  // 6. Resetar Zoom (100%)
+                                  _LightboxActionButton(
+                                    iconName: 'maximize',
+                                    tooltip: 'Redefinir Zoom (100%)',
+                                    isEnabled: true,
+                                    onTap: _resetZoom,
+                                  ),
+                                  const SizedBox(width: 4),
+
+                                  // 7. Fechar e Concluir
+                                  _LightboxActionButton(
+                                    iconName: 'close',
+                                    tooltip: 'Concluir e Salvar',
+                                    isEnabled: true,
+                                    onTap: _handleClose,
+                                    customColor: const Color(0xFFFF5252),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -711,51 +940,61 @@ class _LightboxToolButtonState extends State<_LightboxToolButton> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MoscaroThemeController.instance.currentTheme;
+    return ListenableBuilder(
+      listenable: MoscaroThemeController.instance,
+      builder: (context, _) {
+        final theme = MoscaroThemeController.instance.currentTheme;
+        final isLight = MoscaroTokens.isLight;
+        final inactiveColor = isLight ? MoscaroTokens.iconInactive : Colors.white70;
+        final hoverColor = isLight ? MoscaroTokens.textPrimary : Colors.white;
 
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: widget.isActive
-                  ? theme.accentPrimary.withValues(alpha: 0.22)
-                  : (_isHovered ? Colors.white.withValues(alpha: 0.1) : Colors.transparent),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: widget.isActive ? theme.accentPrimary : Colors.transparent,
-                width: 1.5,
-              ),
-              boxShadow: widget.isActive
-                  ? [
-                      BoxShadow(
-                        color: theme.accentPrimary.withValues(alpha: 0.4),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      )
-                    ]
-                  : null,
-            ),
-            child: Center(
-              child: SvgIcon(
-                name: widget.iconName,
-                size: 18,
-                color: widget.isActive
-                    ? theme.accentPrimary
-                    : (_isHovered ? Colors.white : Colors.white70),
+        return Tooltip(
+          message: widget.tooltip,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _isHovered = true),
+            onExit: (_) => setState(() => _isHovered = false),
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: widget.isActive
+                      ? theme.accentPrimary.withValues(alpha: isLight ? 0.20 : 0.25)
+                      : (_isHovered
+                          ? (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
+                          : Colors.transparent),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: widget.isActive ? theme.accentPrimary : Colors.transparent,
+                    width: 1.5,
+                  ),
+                  boxShadow: widget.isActive
+                      ? [
+                          BoxShadow(
+                            color: theme.accentPrimary.withValues(alpha: 0.4),
+                            blurRadius: 10,
+                            spreadRadius: 1,
+                          )
+                        ]
+                      : null,
+                ),
+                child: Center(
+                  child: SvgIcon(
+                    name: widget.iconName,
+                    size: 18,
+                    color: widget.isActive
+                        ? theme.accentPrimary
+                        : (_isHovered ? hoverColor : inactiveColor),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -784,41 +1023,49 @@ class _LightboxActionButtonState extends State<_LightboxActionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.customColor ?? Colors.white;
+    return ListenableBuilder(
+      listenable: MoscaroThemeController.instance,
+      builder: (context, _) {
+        final isLight = MoscaroTokens.isLight;
+        final baseColor = widget.customColor ?? (isLight ? MoscaroTokens.textPrimary : Colors.white);
 
-    return Tooltip(
-      message: widget.tooltip,
-      child: MouseRegion(
-        cursor: widget.isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        onEnter: (_) {
-          if (widget.isEnabled) setState(() => _isHovered = true);
-        },
-        onExit: (_) {
-          if (widget.isEnabled) setState(() => _isHovered = false);
-        },
-        child: GestureDetector(
-          onTap: widget.isEnabled ? widget.onTap : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _isHovered ? Colors.white.withValues(alpha: 0.1) : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Center(
-              child: Opacity(
-                opacity: widget.isEnabled ? 1.0 : 0.3,
-                child: SvgIcon(
-                  name: widget.iconName,
-                  size: 17,
-                  color: _isHovered ? baseColor : baseColor.withValues(alpha: 0.75),
+        return Tooltip(
+          message: widget.tooltip,
+          child: MouseRegion(
+            cursor: widget.isEnabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+            onEnter: (_) {
+              if (widget.isEnabled) setState(() => _isHovered = true);
+            },
+            onExit: (_) {
+              if (widget.isEnabled) setState(() => _isHovered = false);
+            },
+            child: GestureDetector(
+              onTap: widget.isEnabled ? widget.onTap : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _isHovered
+                      ? (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Center(
+                  child: Opacity(
+                    opacity: widget.isEnabled ? 1.0 : 0.3,
+                    child: SvgIcon(
+                      name: widget.iconName,
+                      size: 17,
+                      color: _isHovered ? baseColor : baseColor.withValues(alpha: isLight ? 0.8 : 0.75),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -916,69 +1163,78 @@ class _LightboxPenButtonState extends State<_LightboxPenButton> {
 
   @override
   Widget build(BuildContext context) {
-    final isLight = MoscaroTokens.isLight;
-    final theme = MoscaroThemeController.instance.currentTheme;
-    final displayColor = StemInkThemeAdapter.adaptStrokeColor(widget.activePreset.color, isLightTheme: isLight);
+    return ListenableBuilder(
+      listenable: MoscaroThemeController.instance,
+      builder: (context, _) {
+        final isLight = MoscaroTokens.isLight;
+        final theme = MoscaroThemeController.instance.currentTheme;
+        final displayColor = StemInkThemeAdapter.adaptStrokeColor(widget.activePreset.color, isLightTheme: isLight);
+        final inactiveColor = isLight ? MoscaroTokens.iconInactive : Colors.white70;
+        final hoverColor = isLight ? MoscaroTokens.textPrimary : Colors.white;
 
-    return Tooltip(
-      message: 'Caneta (${widget.activePreset.name})',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: widget.isActive
-                  ? theme.accentPrimary.withValues(alpha: 0.22)
-                  : (_isHovered ? Colors.white.withValues(alpha: 0.1) : Colors.transparent),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: widget.isActive ? theme.accentPrimary : Colors.transparent,
-                width: 1.5,
-              ),
-              boxShadow: widget.isActive
-                  ? [
-                      BoxShadow(
-                        color: theme.accentPrimary.withValues(alpha: 0.4),
-                        blurRadius: 10,
-                        spreadRadius: 1,
-                      )
-                    ]
-                  : null,
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SvgIcon(
-                  name: 'pen',
-                  size: 18,
+        return Tooltip(
+          message: 'Caneta (${widget.activePreset.name})',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            onEnter: (_) => setState(() => _isHovered = true),
+            onExit: (_) => setState(() => _isHovered = false),
+            child: GestureDetector(
+              onTap: widget.onTap,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
                   color: widget.isActive
-                      ? theme.accentPrimary
-                      : (_isHovered ? Colors.white : Colors.white70),
-                ),
-                Positioned(
-                  bottom: 5,
-                  right: 5,
-                  child: Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: displayColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.black87, width: 1.0),
-                    ),
+                      ? theme.accentPrimary.withValues(alpha: isLight ? 0.20 : 0.25)
+                      : (_isHovered
+                          ? (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
+                          : Colors.transparent),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: widget.isActive ? theme.accentPrimary : Colors.transparent,
+                    width: 1.5,
                   ),
+                  boxShadow: widget.isActive
+                      ? [
+                          BoxShadow(
+                            color: theme.accentPrimary.withValues(alpha: 0.4),
+                            blurRadius: 10,
+                            spreadRadius: 1,
+                          )
+                        ]
+                      : null,
                 ),
-              ],
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SvgIcon(
+                      name: 'pen',
+                      size: 18,
+                      color: widget.isActive
+                          ? theme.accentPrimary
+                          : (_isHovered ? hoverColor : inactiveColor),
+                    ),
+                    Positioned(
+                      bottom: 5,
+                      right: 5,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: displayColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: isLight ? Colors.white : Colors.black87, width: 1.0),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

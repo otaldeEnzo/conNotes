@@ -9,7 +9,17 @@ class SvgIcon extends StatelessWidget {
   final double size;
   final Color color;
 
-  String get iconKey => name ?? assetName ?? 'file';
+  String get iconKey {
+    final raw = name ?? assetName ?? 'file';
+    var clean = raw.replaceAll(r'\', '/');
+    if (clean.contains('/')) {
+      clean = clean.split('/').last;
+    }
+    if (clean.toLowerCase().endsWith('.svg')) {
+      clean = clean.substring(0, clean.length - 4);
+    }
+    return clean;
+  }
 
   static const Map<String, String> _builtinSvgStrings = {
     'drag_grip': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -513,6 +523,11 @@ class SvgIcon extends StatelessWidget {
   <polyline points="15 3 21 3 21 9"/>
   <line x1="10" y1="14" x2="21" y2="3"/>
 </svg>''',
+    'external': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+  <polyline points="15 3 21 3 21 9"/>
+  <line x1="10" y1="14" x2="21" y2="3"/>
+</svg>''',
   };
 
   const SvgIcon({
@@ -524,6 +539,12 @@ class SvgIcon extends StatelessWidget {
   });
 
   static final Map<String, SvgLoader> _loaderCache = {};
+  static const Set<String> _physicalIconAssets = {
+    'add', 'ai', 'duplicate', 'eraser', 'grid', 'home', 'laser', 'palette', 'pen',
+    'select_lasso', 'select_rect', 'shapes', 'shape_arrow', 'shape_circle', 'shape_diamond',
+    'shape_double_arrow', 'shape_ellipse', 'shape_hexagon', 'shape_line', 'shape_rect',
+    'shape_triangle', 'shape_triangle_right', 'trash', 'typography'
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -543,29 +564,36 @@ class SvgIcon extends StatelessWidget {
       );
     }
 
-    final assetLoader = _loaderCache.putIfAbsent(
-      'asset:$key',
-      () => SvgAssetLoader('assets/icons/$key.svg'),
-    );
+    if (_physicalIconAssets.contains(key) || _physicalIconAssets.contains(normalized)) {
+      final assetKey = _physicalIconAssets.contains(key) ? key : normalized;
+      final assetLoader = _loaderCache.putIfAbsent(
+        'asset:$assetKey',
+        () => SvgAssetLoader('assets/icons/$assetKey.svg'),
+      );
 
+      return SvgPicture(
+        assetLoader,
+        width: size,
+        height: size,
+        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        errorBuilder: (context, error, stackTrace) => _buildFallback(),
+      );
+    }
+
+    return _buildFallback();
+  }
+
+  Widget _buildFallback() {
+    final fallbackSvg = _builtinSvgStrings['file'] ?? '<svg viewBox="0 0 24 24"></svg>';
+    final fallbackLoader = _loaderCache.putIfAbsent(
+      'str:file_fallback',
+      () => SvgStringLoader(fallbackSvg),
+    );
     return SvgPicture(
-      assetLoader,
+      fallbackLoader,
       width: size,
       height: size,
       colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-      errorBuilder: (context, error, stackTrace) {
-        final fallbackSvg = _builtinSvgStrings['file'] ?? '<svg viewBox="0 0 24 24"></svg>';
-        final fallbackLoader = _loaderCache.putIfAbsent(
-          'str:file_fallback',
-          () => SvgStringLoader(fallbackSvg),
-        );
-        return SvgPicture(
-          fallbackLoader,
-          width: size,
-          height: size,
-          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-        );
-      },
     );
   }
 }

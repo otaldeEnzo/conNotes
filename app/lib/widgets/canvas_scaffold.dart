@@ -59,6 +59,8 @@ import 'cards_debug_overlay.dart';
 import '../services/cards_telemetry_controller.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:pasteboard/pasteboard.dart';
+import 'markdown_latex_block_view.dart';
 import '../services/pdf_document_service.dart';
 import '../services/media_compression_service.dart';
 import 'canvas_area_selection_overlay.dart';
@@ -918,7 +920,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         }
       }
 
-      final isCtrl = HardwareKeyboard.instance.isControlPressed;
+      final isCtrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
       final isAlt = HardwareKeyboard.instance.isAltPressed;
       if (isCtrl) {
         if (event.logicalKey == LogicalKeyboardKey.keyA) {
@@ -1104,10 +1106,146 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     );
   }
 
+  Future<bool> _tryPasteMediaIntoSelectedTextCard(NoteDocument note) async {
+    if (_selectedCardId == null || _selectionState.hasSelection) return false;
+    if (CanvasClipboardService.instance.hasInternalClipboard) return false;
+    if (MarkdownLatexBlockView.activeBlockViewState != null &&
+        MarkdownLatexBlockView.activeBlockViewState!.isEditing) {
+      return false;
+    }
+
+    final idx = note.cards.indexWhere((c) => c.id == _selectedCardId);
+    if (idx == -1) return false;
+    final selectedCard = note.cards[idx];
+    if (selectedCard.cardType != CardType.textLatex ||
+        selectedCard.isPinned ||
+        selectedCard.isCollapsed) {
+      return false;
+    }
+
+    String? mediaBlockSnippet;
+
+    try {
+      // 1. Verifica imagem bitmap direta no clipboard do sistema
+      final clipboardImage = await Pasteboard.image;
+      if (clipboardImage != null && clipboardImage.isNotEmpty) {
+        final compressed = await MediaCompressionService.compressImageBytes(clipboardImage);
+        if (compressed != null) {
+          mediaBlockSnippet = '![Imagem Colada](${compressed.dataUri})';
+        }
+      }
+
+      // 2. Fallback: arquivos de imagem ou SVG copiados no sistema
+      if (mediaBlockSnippet == null) {
+        final files = await Pasteboard.files();
+        for (final filePath in files) {
+          final lower = filePath.toLowerCase();
+          final file = File(filePath);
+          if (!file.existsSync()) continue;
+          if (lower.endsWith('.png') ||
+              lower.endsWith('.jpg') ||
+              lower.endsWith('.jpeg') ||
+              lower.endsWith('.webp') ||
+              lower.endsWith('.gif')) {
+            final bytes = await file.readAsBytes();
+            final compressed = await MediaCompressionService.compressImageBytes(bytes);
+            if (compressed != null) {
+              mediaBlockSnippet = '![Imagem Colada](${compressed.dataUri})';
+              break;
+            }
+          } else if (lower.endsWith('.svg')) {
+            final rawSvg = await file.readAsString();
+            final svgMatch = RegExp(r'<svg[\s\S]*?<\/svg>', caseSensitive: false).firstMatch(rawSvg);
+            final cleanSvg = (svgMatch != null ? svgMatch.group(0)! : rawSvg).trim();
+            if (cleanSvg.isNotEmpty) {
+              mediaBlockSnippet = '```svg\n$cleanSvg\n```';
+              break;
+            }
+          }
+        }
+      }
+
+      // 3. Fallback: texto SVG (<svg ou ```svg) ou data URI de imagem no clipboard
+      if (mediaBlockSnippet == null) {
+        final clipData = await Clipboard.getData(Clipboard.kTextPlain);
+        final rawText = (clipData?.text ?? await Pasteboard.text)?.trim();
+        if (rawText != null && rawText.isNotEmpty) {
+          if (rawText.startsWith('<svg') ||
+              rawText.startsWith('```svg') ||
+              (rawText.contains('<svg') && rawText.contains('</svg>'))) {
+            final svgMatch = RegExp(r'<svg[\s\S]*?<\/svg>', caseSensitive: false).firstMatch(rawText);
+            String cleanSvg = svgMatch != null ? svgMatch.group(0)!.trim() : rawText;
+            if (cleanSvg.startsWith('```svg')) {
+              cleanSvg = cleanSvg.substring(6).trim();
+            }
+            if (cleanSvg.endsWith('```')) {
+              cleanSvg = cleanSvg.substring(0, cleanSvg.length - 3).trim();
+            }
+            if (cleanSvg.isNotEmpty) {
+              mediaBlockSnippet = '```svg\n$cleanSvg\n```';
+            }
+          } else if (rawText.startsWith('data:image/')) {
+            mediaBlockSnippet = '![Imagem Colada]($rawText)';
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[_tryPasteMediaIntoSelectedTextCard] Erro ao ler mídia do clipboard: $e');
+    }
+
+    if (mediaBlockSnippet == null) return false;
+
+    final placeholderRegex = RegExp(r'!\[[^\]]*\]\(\s*\)');
+    final String updatedContent;
+    if (placeholderRegex.hasMatch(selectedCard.content)) {
+      updatedContent = selectedCard.content.replaceFirst(placeholderRegex, mediaBlockSnippet);
+    } else if (selectedCard.content.trim().isEmpty) {
+      updatedContent = mediaBlockSnippet;
+    } else {
+      updatedContent = '${selectedCard.content}\n---\n$mediaBlockSnippet';
+    }
+
+    final updatedTemp = selectedCard.copyWith(content: updatedContent);
+    final calculatedMin = updatedTemp.calculateMinHeight();
+    final updatedCard = updatedTemp.copyWith(
+      height: selectedCard.isAutoFitHeight
+          ? calculatedMin
+          : math.max(selectedCard.height, calculatedMin),
+    );
+
+    _undoManager.pushCommand(
+      UpdateCardCommand(
+        cardId: selectedCard.id,
+        previousCard: selectedCard,
+        newCard: updatedCard,
+      ),
+      execute: true,
+      note: note,
+    );
+
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+    DevHubServer.instance.logAction('Colar Mídia no Card de Texto (${selectedCard.id})');
+
+    if (mounted) {
+      setState(() {
+        _activeTool = 'select';
+        _isPenSubBarVisible = false;
+        _canvasUpdateNotifier.value++;
+      });
+    }
+    return true;
+  }
+
   Future<void> _paste() async {
     final note = _currentNote;
     if (note == null) return;
 
+    // Se um card de texto estiver selecionado (sem edição de campo de texto ativa),
+    // insere mídia/SVG do clipboard diretamente dentro dele.
+    final pastedInsideTextCard = await _tryPasteMediaIntoSelectedTextCard(note);
+    if (pastedInsideTextCard) return;
+
+    final hadInternal = CanvasClipboardService.instance.hasInternalClipboard;
     final mousePos = _mousePosNotifier.value ?? const Offset(400, 300);
     final canvasMousePos = (mousePos - _panOffset) / _zoomScale;
 
@@ -1121,6 +1259,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     );
 
     if (result != null && mounted) {
+      if (!hadInternal && result.pastedCards.length == 1) {
+        final pasted = result.pastedCards.first;
+        if (pasted.cardType == CardType.media &&
+            pasted.lockAspectRatio &&
+            pasted.originalAspectRatio != null &&
+            pasted.originalAspectRatio! > 0) {
+          pasted.height = (pasted.width / pasted.originalAspectRatio!) + CanvasCardModel.mediaHeaderHeight;
+        }
+      }
       setState(() {
         _strokesVersion++;
         _committedStrokesNotifier.value++;
@@ -1585,7 +1732,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         final visualDesiredWidth = 420.0;
         final zoomScaledWidth = visualDesiredWidth / (_zoomScale > 0 ? _zoomScale : 1.0);
         final targetWidth = zoomScaledWidth.clamp(160.0, 1400.0);
-        final targetHeight = compressed.aspectRatio > 0 ? (targetWidth / compressed.aspectRatio) : 220.0;
+        final targetHeight = (compressed.aspectRatio > 0
+                ? (targetWidth / compressed.aspectRatio)
+                : 220.0) +
+            CanvasCardModel.mediaHeaderHeight;
         final newCard = CanvasCardModel(
           id: id,
           cardType: CardType.media,
@@ -1744,10 +1894,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           return KeyEventResult.ignored;
         },
         child: Scaffold(
-          body: DragTarget<AiMessage>(
-            onWillAcceptWithDetails: (_) => true,
+          body: DragTarget<Object>(
+            onWillAcceptWithDetails: (details) => details.data is AiMessage || details.data is AiMediaDragData,
             onAcceptWithDetails: (details) {
-              _handleInsertAiMessageIntoCanvas(details.data, details.offset);
+              final data = details.data;
+              if (data is AiMessage) {
+                _handleInsertAiMessageIntoCanvas(data, details.offset);
+              } else if (data is AiMediaDragData) {
+                _handleInsertAiMediaIntoCanvas(data, details.offset);
+              }
             },
             builder: (context, candidateData, rejectedData) {
               return Stack(
@@ -2934,6 +3089,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   onInsertIntoCanvas: (msg) {
                     _handleInsertAiMessageIntoCanvas(msg);
                   },
+                  onInsertMediaIntoCanvas: (mediaData) {
+                    _handleInsertAiMediaIntoCanvas(mediaData);
+                  },
                   onOpenSettings: () {
                     setState(() {
                       _isSettingsOpen = true;
@@ -3564,17 +3722,144 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         .replaceAll(RegExp(r'\[(?:SUGESTOES|SUGESTÕES):\s*.*?\]', caseSensitive: false), '')
         .trim();
 
+    // Formata em blocos estruturais e usa a estimativa calibrada inicial;
+    // no primeiro frame o RenderBox do CanvasCardWidget crava a altura real exata ao pixel.
+    final blocks = CanvasCardModel.splitContentIntoBlocks(cleanContent);
+    const double cardWidth = 440.0;
+    final formattedContent = blocks.join('\n---\n');
+
     final tempCard = CanvasCardModel(
       id: 'card_ai_${DateTime.now().millisecondsSinceEpoch}',
       title: 'IA: ${message.modelName ?? "STEM"}',
       x: worldX,
       y: worldY,
-      width: 440,
-      height: 320,
-      content: cleanContent,
+      width: cardWidth,
+      height: 160.0,
+      content: formattedContent,
+      isAutoFitHeight: true,
     );
-    final calculatedHeight = math.max(320.0, tempCard.calculateMinHeight());
-    final newCard = tempCard.copyWith(height: calculatedHeight);
+
+    final initialHeight = tempCard.calculateMinHeight();
+    final newCard = tempCard.copyWith(
+      height: initialHeight,
+      isAutoFitHeight: true,
+    );
+
+    _undoManager.pushCommand(
+      AddCardCommand(newCard),
+      execute: true,
+      note: note,
+    );
+
+    setState(() {
+      _selectedCardId = newCard.id;
+    });
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+  }
+
+  void _handleInsertAiMediaIntoCanvas(AiMediaDragData mediaData, [Offset? screenPosition]) {
+    final note = _currentNote;
+    if (note == null) return;
+
+    final size = MediaQuery.of(context).size;
+    final targetScreen = screenPosition ?? Offset(size.width / 2 - 180, size.height / 2 - 140);
+    final worldX = (targetScreen.dx - _panOffset.dx) / _zoomScale;
+    final worldY = (targetScreen.dy - _panOffset.dy) / _zoomScale;
+
+    CanvasCardModel newCard;
+
+    if (mediaData.mediaType == 'mermaid') {
+      // Mermaid: Card de Texto vivo e editável com auto-fit exato
+      final tempCard = CanvasCardModel(
+        id: 'card_mermaid_${DateTime.now().millisecondsSinceEpoch}',
+        title: mediaData.title.isNotEmpty ? mediaData.title : 'Diagrama Mermaid',
+        x: worldX,
+        y: worldY,
+        width: 440,
+        height: 200,
+        content: mediaData.rawContent,
+        isAutoFitHeight: true,
+      );
+      final calculatedH = tempCard.calculateMinHeight();
+      newCard = tempCard.copyWith(height: calculatedH, isAutoFitHeight: true);
+    } else {
+      // SVG ou Imagem: Card de Mídia puro com proporção exata da área útil e 0px de sobra
+      String raw = mediaData.rawContent.trim();
+      final svgBlockMatch = RegExp(r'<svg[\s\S]*?<\/svg>', caseSensitive: false).firstMatch(raw);
+      if (svgBlockMatch != null) {
+        raw = svgBlockMatch.group(0)!.trim();
+      } else {
+        if (raw.startsWith('```svg') || raw.startsWith('```xml')) {
+          raw = raw.substring(6);
+        } else if (raw.startsWith('```')) {
+          raw = raw.substring(3);
+        }
+        if (raw.endsWith('```')) {
+          raw = raw.substring(0, raw.length - 3);
+        }
+        raw = raw.trim();
+      }
+
+      double? aspectRatio;
+
+      // 1. Extração do aspect ratio a partir do atributo viewBox="minX minY width height"
+      final vbMatch = RegExp(
+        r'''viewBox\s*=\s*["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["']''',
+        caseSensitive: false,
+      ).firstMatch(raw);
+
+      if (vbMatch != null) {
+        final vbW = double.tryParse(vbMatch.group(3) ?? '');
+        final vbH = double.tryParse(vbMatch.group(4) ?? '');
+        if (vbW != null && vbH != null && vbW > 0 && vbH > 0) {
+          aspectRatio = vbW / vbH;
+        }
+      }
+
+      // 2. Fallback: extração a partir dos atributos width="..." e height="..."
+      if (aspectRatio == null) {
+        final svgTagMatch = RegExp(r'<svg\b([^>]*)>', caseSensitive: false).firstMatch(raw);
+        final attrs = svgTagMatch != null ? svgTagMatch.group(1)! : raw;
+        final wMatch = RegExp(r'''\bwidth\s*=\s*["']\s*([\d.]+)(?:px|pt|mm|cm|in)?\s*["']''', caseSensitive: false).firstMatch(attrs);
+        final hMatch = RegExp(r'''\bheight\s*=\s*["']\s*([\d.]+)(?:px|pt|mm|cm|in)?\s*["']''', caseSensitive: false).firstMatch(attrs);
+        if (wMatch != null && hMatch != null) {
+          final w = double.tryParse(wMatch.group(1) ?? '');
+          final h = double.tryParse(hMatch.group(1) ?? '');
+          if (w != null && h != null && w > 0 && h > 0) {
+            aspectRatio = w / h;
+            if (svgTagMatch != null && !RegExp(r'\bviewBox\s*=', caseSensitive: false).hasMatch(attrs)) {
+              raw = raw.replaceFirstMapped(
+                RegExp(r'<svg\b', caseSensitive: false),
+                (m) => '${m.group(0)} viewBox="0 0 $w $h"',
+              );
+            }
+          }
+        }
+      }
+
+      final double resolvedAspectRatio = (aspectRatio != null && aspectRatio > 0) ? aspectRatio : (4.0 / 3.0);
+
+      // Largura base de 420.0 (ou 340.0 se for vertical extremo) e altura útil compensando o cabeçalho de mídia
+      double cardWidth = 420.0;
+      if (resolvedAspectRatio < 0.7) {
+        cardWidth = 340.0;
+      }
+      final double cardHeight = (cardWidth / resolvedAspectRatio) + CanvasCardModel.mediaHeaderHeight;
+
+      newCard = CanvasCardModel(
+        id: 'card_media_${DateTime.now().millisecondsSinceEpoch}',
+        cardType: CardType.media,
+        title: mediaData.title.isNotEmpty ? mediaData.title : 'Mídia da IA',
+        x: worldX,
+        y: worldY,
+        width: cardWidth,
+        height: math.max(CanvasCardModel.mediaHeaderHeight + 60.0, cardHeight),
+        originalAspectRatio: resolvedAspectRatio,
+        lockAspectRatio: true,
+        mediaFit: BoxFit.fill,
+        mediaData: raw,
+      );
+    }
 
     _undoManager.pushCommand(
       AddCardCommand(newCard),

@@ -1,10 +1,20 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:pasteboard/pasteboard.dart';
+import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../models/canvas_card_model.dart';
+import '../services/canvas_clipboard_service.dart';
+import '../services/media_compression_service.dart';
 import 'mermaid_diagram_painter_view.dart';
 import 'moscaro_rich_text_controller.dart';
 import 'card_slash_command_popover.dart';
@@ -12,6 +22,7 @@ import 'card_format_floating_pill.dart';
 import 'card_latex_editor_popover.dart';
 import 'stem_callout_box_view.dart';
 import 'card_source_provenance_badge.dart';
+import 'media_lightbox_modal.dart';
 import 'svg_icon.dart';
 
 class _NoScrollbarBehavior extends ScrollBehavior {
@@ -28,6 +39,7 @@ enum BlockType {
   codeBlock,
   mermaidBlock,
   calloutBlock,
+  mediaBlock,
   markdownText,
 }
 
@@ -58,6 +70,7 @@ class MarkdownLatexBlockView extends StatefulWidget {
   final VoidCallback? onSelectCard;
   final VoidCallback? onJumpToSource;
   final bool isSelected;
+  final void Function(String mediaData)? onPopOutMedia;
 
   static MarkdownLatexBlockViewState? activeBlockViewState;
 
@@ -72,6 +85,7 @@ class MarkdownLatexBlockView extends StatefulWidget {
     this.onSelectCard,
     this.onJumpToSource,
     this.isSelected = false,
+    this.onPopOutMedia,
   });
 
   @override
@@ -80,18 +94,27 @@ class MarkdownLatexBlockView extends StatefulWidget {
 
 class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
   int? _editingBlockIndex;
+  int? _activeMediaBlockIndex;
   int? _hoveredBlockIndex;
   Offset? _lastEmptyAreaDoubleTapPos;
   late MoscaroRichTextController _blockController;
   late FocusNode _blockFocusNode;
+  late FocusNode _mediaBlockFocusNode;
   TextSelection _lastSelection = const TextSelection.collapsed(offset: -1);
 
-  // Estados de Popovers Dinâmicos
+  // Estados de Popovers Dinâmicos via OverlayPortal + LayerLink
+  final LayerLink _slashMenuLayerLink = LayerLink();
+  final OverlayPortalController _slashOverlayController = OverlayPortalController();
+  final GlobalKey _editingTargetKey = GlobalKey();
+  final GlobalKey _activeMediaFocusKey = GlobalKey();
   bool _showSlashMenu = false;
   String _slashQuery = '';
+  bool _isInteractingWithSlashPopover = false;
+  bool _isPickingMedia = false;
   DateTime? _timeBecameEmpty;
 
   // Cache para Performance O(1) de Build & Layout (Evita recriar Math.tex a cada frame)
+  static final Map<String, Uint8List> _base64DecodedCache = {};
   String? _lastParsedContent;
   bool? _lastIsLight;
   Color? _lastTextPrimary;
@@ -133,12 +156,86 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     
     _cachedParsedBlocks = _parseContentIntoBlocks(widget.card.content);
     for (final block in _cachedParsedBlocks!) {
+      if (block.type == BlockType.mediaBlock) {
+        continue;
+      }
       final key = _blockCacheKey(block);
       _cachedBlockWidgetsByKey.putIfAbsent(
         key,
         () => _buildBlockContent(block, isLight, themeAccent, textPrimary, fontFamily, fontSize),
       );
     }
+  }
+
+  void _setSlashMenuState(bool show, {String? query}) {
+    final effectiveShow = show && _editingBlockIndex != null;
+    final nextQuery = query ?? _slashQuery;
+    if (_showSlashMenu != effectiveShow || _slashQuery != nextQuery) {
+      if (mounted) {
+        setState(() {
+          _showSlashMenu = effectiveShow;
+          _slashQuery = nextQuery;
+        });
+      } else {
+        _showSlashMenu = effectiveShow;
+        _slashQuery = nextQuery;
+      }
+    }
+    _syncSlashOverlayPortal(effectiveShow);
+  }
+
+  void _syncSlashOverlayPortal(bool shouldShow) {
+    void applyState() {
+      if (!mounted) return;
+      if (shouldShow && _editingBlockIndex != null && _showSlashMenu) {
+        if (!_slashOverlayController.isShowing) {
+          _slashOverlayController.show();
+        }
+      } else {
+        if (_slashOverlayController.isShowing) {
+          _slashOverlayController.hide();
+        }
+      }
+    }
+
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => applyState());
+    } else {
+      applyState();
+    }
+  }
+
+  KeyEventResult _handleBlockFocusKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent) {
+      final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+          HardwareKeyboard.instance.isMetaPressed;
+      if (isCtrlOrMeta &&
+          !HardwareKeyboard.instance.isAltPressed &&
+          event.logicalKey == LogicalKeyboardKey.keyV) {
+        _handleCtrlVInEditingBlock();
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.escape && _showSlashMenu) {
+        _setSlashMenuState(false, query: '');
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _handleMediaFocusKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && _activeMediaBlockIndex != null) {
+      final isCtrlOrMeta = HardwareKeyboard.instance.isControlPressed ||
+          HardwareKeyboard.instance.isMetaPressed;
+      if (isCtrlOrMeta &&
+          !HardwareKeyboard.instance.isAltPressed &&
+          event.logicalKey == LogicalKeyboardKey.keyV) {
+        tryPasteMediaFromClipboard();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
@@ -150,10 +247,28 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     );
 
     _blockController.addListener(_handleControllerChange);
-    _blockFocusNode = FocusNode();
-    _blockFocusNode.addListener(() {
-      globalIsEditingText = _blockFocusNode.hasFocus;
-    });
+    _blockFocusNode = FocusNode(onKeyEvent: _handleBlockFocusKeyEvent);
+    _mediaBlockFocusNode = FocusNode(onKeyEvent: _handleMediaFocusKeyEvent);
+    _blockFocusNode.addListener(_syncGlobalEditingFocus);
+    _mediaBlockFocusNode.addListener(_syncGlobalEditingFocus);
+  }
+
+  void _syncGlobalEditingFocus() {
+    globalIsEditingText = _blockFocusNode.hasFocus || _mediaBlockFocusNode.hasFocus;
+  }
+
+  @override
+  void didUpdateWidget(MarkdownLatexBlockView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isSelected && !widget.isSelected) {
+      _isInteractingWithSlashPopover = false;
+      if (_showSlashMenu || _slashOverlayController.isShowing) {
+        _setSlashMenuState(false, query: '');
+      }
+      if (_activeMediaBlockIndex != null) {
+        deselectMediaBlock();
+      }
+    }
   }
 
   void _handleControllerChange() {
@@ -172,6 +287,11 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       _timeBecameEmpty ??= DateTime.now();
     } else {
       _timeBecameEmpty = null;
+    }
+
+    // Se o usuário interagir com texto, desativa mídia ativa
+    if (_activeMediaBlockIndex != null) {
+      _activeMediaBlockIndex = null;
     }
 
     // Notifica estilos ativos para iluminar botões na barra flutuante
@@ -197,22 +317,24 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
         if (isAtStartOrAfterSpace && !hasSpaceInQuery && queryAfterSlash.length <= 20) {
           if (!_showSlashMenu || _slashQuery != queryAfterSlash) {
-            setState(() {
-              _showSlashMenu = true;
-              _slashQuery = queryAfterSlash;
-            });
+            _setSlashMenuState(true, query: queryAfterSlash);
+          } else if (!_slashOverlayController.isShowing) {
+            _syncSlashOverlayPortal(true);
           }
           return;
         }
       }
     }
 
-    if (_showSlashMenu) {
-      setState(() => _showSlashMenu = false);
+    if (_showSlashMenu || _slashOverlayController.isShowing) {
+      _setSlashMenuState(false, query: '');
     }
   }
 
   CardActiveTextStyles getActiveStyles() {
+    if (_activeMediaBlockIndex != null) {
+      return const CardActiveTextStyles(isMediaActive: true);
+    }
     if (_editingBlockIndex == null) return const CardActiveTextStyles();
     final style = _blockController.getActiveStyleAtCurrentSelection();
     final sel = _blockController.selection;
@@ -234,6 +356,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       highlightColor: style.highlightColor,
       fontSize: style.fontSize,
       fontFamily: style.fontFamily,
+      isMediaActive: false,
     );
   }
 
@@ -241,12 +364,21 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
   @override
   void dispose() {
+    if (_slashOverlayController.isShowing) {
+      _slashOverlayController.hide();
+    }
     if (MarkdownLatexBlockView.activeBlockViewState == this) {
       MarkdownLatexBlockView.activeBlockViewState = null;
     }
+    if (_blockFocusNode.hasFocus || _mediaBlockFocusNode.hasFocus) {
+      globalIsEditingText = false;
+    }
     _blockController.removeListener(_handleControllerChange);
+    _blockFocusNode.removeListener(_syncGlobalEditingFocus);
+    _mediaBlockFocusNode.removeListener(_syncGlobalEditingFocus);
     _blockController.dispose();
     _blockFocusNode.dispose();
+    _mediaBlockFocusNode.dispose();
     super.dispose();
   }
 
@@ -262,8 +394,8 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     }
 
     // Divide o conteúdo considerando separadores de bloco explícitos (\n---\n)
-    // ou quebras naturais entre blocos especiais (> [!, ```, $$, etc)
-    final rawChunks = content.split('\n---\n');
+    // ou segmentação inteligente de blocos especiais (> [!, ```, $$, SVGs, etc)
+    final rawChunks = CanvasCardModel.splitContentIntoBlocks(content);
     final List<ParsedContentBlock> resultBlocks = [];
 
     for (int i = 0; i < rawChunks.length; i++) {
@@ -271,7 +403,9 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       final trimmed = chunk.trim();
 
       // Blocos vazios são preservados para suportar linhas e blocos em branco!
-      if (trimmed.startsWith('```mermaid')) {
+      if (_isMediaBlock(trimmed)) {
+        resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mediaBlock, rawText: chunk));
+      } else if (trimmed.startsWith('```mermaid')) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mermaidBlock, rawText: trimmed, language: 'mermaid'));
       } else if (trimmed.startsWith('```')) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.codeBlock, rawText: trimmed));
@@ -304,6 +438,387 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     return StemCalloutType.tip;
   }
 
+  static bool _isMediaBlock(String text) {
+    final trimmed = text.trim();
+    if (trimmed.startsWith('![') && trimmed.contains('](') && trimmed.endsWith(')')) {
+      return true;
+    }
+    if ((trimmed.startsWith('<svg') || trimmed.contains('<svg')) && (trimmed.endsWith('</svg>') || trimmed.contains('</svg>'))) {
+      return true;
+    }
+    if (trimmed.startsWith('```svg') && (trimmed.endsWith('```') || trimmed.contains('</svg>'))) {
+      return true;
+    }
+    return false;
+  }
+
+  static bool _isEmptyOrPlaceholderMediaSource(String source) {
+    final s = source.trim().toLowerCase();
+    return s.isEmpty ||
+        s == 'url' ||
+        s == 'selecionar' ||
+        s == 'https://' ||
+        s == 'http://' ||
+        s == 'placeholder' ||
+        s == 'none';
+  }
+
+  static bool _isPlaceholderMediaBlock(String rawText) {
+    final trimmed = rawText.trim();
+    if (trimmed.isEmpty) return false;
+    final imgMatch = RegExp(r'^!\[(.*?)\]\((.*?)\)$', dotAll: true).firstMatch(trimmed);
+    if (imgMatch != null) {
+      final src = imgMatch.group(2)?.trim() ?? '';
+      return _isEmptyOrPlaceholderMediaSource(src);
+    }
+    if (trimmed.startsWith('```svg')) {
+      var inner = trimmed.substring(6).trim();
+      if (inner.endsWith('```')) {
+        inner = inner.substring(0, inner.length - 3).trim();
+      }
+      return inner.isEmpty || !inner.contains('<svg');
+    }
+    return false;
+  }
+
+  static String _extractCleanSvg(String rawSvg) {
+    var s = rawSvg.trim();
+    if (s.startsWith('```svg')) {
+      s = s.substring(6).trim();
+    } else if (s.startsWith('```')) {
+      s = s.substring(3).trim();
+    }
+    if (s.endsWith('```')) {
+      s = s.substring(0, s.length - 3).trim();
+    }
+    final svgStart = s.indexOf('<svg');
+    final svgEnd = s.lastIndexOf('</svg>');
+    if (svgStart != -1 && svgEnd != -1 && svgEnd > svgStart) {
+      return s.substring(svgStart, svgEnd + 6).trim();
+    }
+    return '';
+  }
+
+  static String _extractFileBaseName(String filePath) {
+    final rawName = filePath.split(RegExp(r'[/\\]')).last.trim();
+    final dotIdx = rawName.lastIndexOf('.');
+    if (dotIdx > 0) {
+      return rawName.substring(0, dotIdx).trim();
+    }
+    return rawName;
+  }
+
+  void _replaceOrAppendMediaBlockAt(int blockIndex, String mediaBlockRaw) {
+    final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+    final updatedBlocks = <String>[];
+
+    if (currentBlocks.isEmpty ||
+        (currentBlocks.length == 1 && currentBlocks.first.rawText.trim().isEmpty && blockIndex <= 0)) {
+      updatedBlocks.add(mediaBlockRaw);
+    } else {
+      for (int i = 0; i < currentBlocks.length; i++) {
+        if (i == blockIndex) {
+          updatedBlocks.add(mediaBlockRaw);
+        } else {
+          updatedBlocks.add(currentBlocks[i].rawText);
+        }
+      }
+      if (blockIndex >= currentBlocks.length) {
+        updatedBlocks.add(mediaBlockRaw);
+      }
+    }
+
+    final targetActiveIndex = blockIndex.clamp(0, updatedBlocks.length - 1);
+    final finalStr = updatedBlocks.join('\n---\n');
+
+    _setSlashMenuState(false, query: '');
+    if (mounted) {
+      setState(() {
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
+        _editingBlockIndex = null;
+        _activeMediaBlockIndex = targetActiveIndex;
+      });
+    }
+    MarkdownLatexBlockView.activeBlockViewState = this;
+    widget.onContentChanged(finalStr);
+    widget.onEditingModeChanged?.call(false);
+    widget.onRequiredEditingHeightChanged?.call(0.0);
+    widget.onActiveStylesChanged?.call(getActiveStyles());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _activeMediaBlockIndex == targetActiveIndex) {
+        _mediaBlockFocusNode.requestFocus();
+      }
+    });
+  }
+
+  /// Abre o seletor nativo de arquivos de mídia e preenche o bloco [blockIndex] no card.
+  Future<void> pickAndInsertMediaForBlock(int blockIndex) => _pickMediaFileForBlock(blockIndex);
+
+  Future<void> _pickMediaFileForBlock(int blockIndex) async {
+    if (_isPickingMedia) return;
+    _isPickingMedia = true;
+    String? chosenPath;
+
+    try {
+      try {
+        final files = await FilePickerPlatform.instance.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'],
+          dialogTitle: 'Selecionar Imagem ou Mídia',
+        );
+        if (files.isNotEmpty && files.first.path != null) {
+          final candidate = files.first.path!;
+          if (File(candidate).existsSync()) {
+            chosenPath = candidate;
+          }
+        }
+      } catch (e) {
+        if (Platform.isWindows) {
+          try {
+            final result = await Process.run('powershell', [
+              '-NoProfile',
+              '-Command',
+              "Add-Type -AssemblyName System.Windows.Forms; \$d = New-Object System.Windows.Forms.OpenFileDialog; \$d.Title = 'Selecionar Imagem ou Mídia'; \$d.Filter = 'Imagens e Vetores (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg|Todos (*.*)|*.*'; \$res = \$d.ShowDialog(); if (\$res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output \$d.FileName }",
+            ]);
+            final fallbackPath = (result.stdout as String).trim();
+            if (fallbackPath.isNotEmpty && File(fallbackPath).existsSync()) {
+              chosenPath = fallbackPath;
+            }
+          } catch (_) {}
+        }
+      }
+
+      if (chosenPath == null || !mounted) {
+        // Usuário cancelou: mantém o placeholder interativo selecionado e pronto para clique/Ctrl+V
+        if (mounted && _activeMediaBlockIndex == blockIndex) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _activeMediaBlockIndex == blockIndex) {
+              _mediaBlockFocusNode.requestFocus();
+            }
+          });
+        }
+        return;
+      }
+
+      final lowerPath = chosenPath.toLowerCase();
+      final baseName = _extractFileBaseName(chosenPath);
+      final altTitle = baseName.isNotEmpty ? baseName : 'Imagem';
+
+      if (lowerPath.endsWith('.svg')) {
+        final rawSvg = await File(chosenPath).readAsString();
+        if (!mounted) return;
+        final cleanSvg = _extractCleanSvg(rawSvg);
+        final svgToSave = cleanSvg.isNotEmpty ? cleanSvg : rawSvg.trim();
+        if (svgToSave.isNotEmpty) {
+          _replaceOrAppendMediaBlockAt(blockIndex, '```svg\n$svgToSave\n```');
+        }
+        return;
+      }
+
+      final bytes = await File(chosenPath).readAsBytes();
+      if (bytes.isEmpty || !mounted) return;
+
+      final compressed = await MediaCompressionService.compressImageBytes(bytes);
+      if (!mounted) return;
+
+      final dataUri = compressed?.dataUri ?? 'data:image/png;base64,${base64Encode(bytes)}';
+      _replaceOrAppendMediaBlockAt(blockIndex, '![$altTitle]($dataUri)');
+    } catch (e) {
+      debugPrint('[MarkdownLatexBlockView] Erro ao selecionar arquivo de mídia: $e');
+    } finally {
+      _isPickingMedia = false;
+    }
+  }
+
+  Future<String?> _extractMediaMarkdownFromClipboard() async {
+    try {
+      // 1. Verifica imagem binária direta no clipboard do sistema operacional
+      final clipboardImage = await Pasteboard.image;
+      if (clipboardImage != null && clipboardImage.isNotEmpty) {
+        final compressed = await MediaCompressionService.compressImageBytes(clipboardImage);
+        final dataUri = compressed?.dataUri ?? 'data:image/png;base64,${base64Encode(clipboardImage)}';
+        return '![Imagem Colada]($dataUri)';
+      }
+
+      // 2. Verifica arquivos de imagem ou SVG copiados no sistema operacional
+      final files = await Pasteboard.files();
+      for (final rawFile in files) {
+        final filePath = rawFile.trim();
+        final lower = filePath.toLowerCase();
+        if (lower.endsWith('.svg') && File(filePath).existsSync()) {
+          final svgRaw = await File(filePath).readAsString();
+          final cleanSvg = _extractCleanSvg(svgRaw);
+          if (cleanSvg.isNotEmpty) {
+            return '```svg\n$cleanSvg\n```';
+          }
+        }
+        if ((lower.endsWith('.png') ||
+                lower.endsWith('.jpg') ||
+                lower.endsWith('.jpeg') ||
+                lower.endsWith('.webp') ||
+                lower.endsWith('.gif') ||
+                lower.endsWith('.bmp')) &&
+            File(filePath).existsSync()) {
+          final bytes = await File(filePath).readAsBytes();
+          if (bytes.isNotEmpty) {
+            final compressed = await MediaCompressionService.compressImageBytes(bytes);
+            final fileName = _extractFileBaseName(filePath);
+            final dataUri = compressed?.dataUri ?? 'data:image/png;base64,${base64Encode(bytes)}';
+            return '![${fileName.isNotEmpty ? fileName : 'Imagem Colada'}]($dataUri)';
+          }
+        }
+      }
+
+      // 3. Verifica texto na clipboard caso seja um SVG puro ou data URI de imagem
+      final clipData = await Clipboard.getData(Clipboard.kTextPlain);
+      final rawText = clipData?.text?.trim() ?? '';
+      if (rawText.isNotEmpty) {
+        if ((rawText.startsWith('<svg') || rawText.startsWith('```svg')) &&
+            rawText.contains('</svg>')) {
+          final cleanSvg = _extractCleanSvg(rawText);
+          if (cleanSvg.isNotEmpty) {
+            return '```svg\n$cleanSvg\n```';
+          }
+        }
+        if (rawText.startsWith('data:image/') && rawText.contains(',')) {
+          return '![Imagem Colada]($rawText)';
+        }
+      }
+    } catch (e) {
+      debugPrint('[MarkdownLatexBlockView] Aviso ao inspecionar mídia no clipboard: $e');
+    }
+    return null;
+  }
+
+  /// Tenta colar mídia da área de transferência no card de texto atual.
+  /// Retorna `true` se uma imagem/SVG foi encontrada e inserida; `false` se o clipboard só tiver texto ou estiver vazio.
+  Future<bool> tryPasteMediaFromClipboard() async {
+    final mediaMarkdown = await _extractMediaMarkdownFromClipboard();
+    if (mediaMarkdown == null || !mounted) {
+      return false;
+    }
+
+    final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+
+    // Caso 1: Há um bloco em edição ativa
+    if (_editingBlockIndex != null) {
+      final editIdx = _editingBlockIndex!;
+      final currentPlainText = _blockController.text.trim();
+      final isCurrentEmptyOrPlaceholder =
+          currentPlainText.isEmpty || _isPlaceholderMediaBlock(currentPlainText);
+
+      if (isCurrentEmptyOrPlaceholder) {
+        _replaceOrAppendMediaBlockAt(editIdx, mediaMarkdown);
+        return true;
+      }
+
+      // Bloco atual já tem texto: salva texto atual e insere mídia logo abaixo (editIdx + 1)
+      final formattedCurrent = _blockController.toFormattedText();
+      final updatedBlocks = <String>[];
+      final maxLen = math.max(currentBlocks.length, editIdx + 1);
+      for (int i = 0; i < maxLen; i++) {
+        if (i == editIdx) {
+          updatedBlocks.add(formattedCurrent);
+          updatedBlocks.add(mediaMarkdown);
+        } else if (i < currentBlocks.length) {
+          updatedBlocks.add(currentBlocks[i].rawText);
+        }
+      }
+      final finalStr = updatedBlocks.join('\n---\n');
+      _setSlashMenuState(false, query: '');
+      setState(() {
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
+      });
+      widget.onContentChanged(finalStr);
+      _notifyRequiredEditingHeight();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _editingBlockIndex != null) {
+          _blockFocusNode.requestFocus();
+        }
+      });
+      return true;
+    }
+
+    // Caso 2: Há um bloco de mídia selecionado (placeholder vazio ou mídia existente)
+    if (_activeMediaBlockIndex != null && _activeMediaBlockIndex! < currentBlocks.length) {
+      final mediaIdx = _activeMediaBlockIndex!;
+      final activeBlock = currentBlocks[mediaIdx];
+      if (_isPlaceholderMediaBlock(activeBlock.rawText) || activeBlock.rawText.trim().isEmpty) {
+        _replaceOrAppendMediaBlockAt(mediaIdx, mediaMarkdown);
+        return true;
+      }
+
+      // Já tem mídia carregada: insere novo bloco de mídia logo abaixo
+      final updatedBlocks = <String>[];
+      for (int i = 0; i < currentBlocks.length; i++) {
+        updatedBlocks.add(currentBlocks[i].rawText);
+        if (i == mediaIdx) {
+          updatedBlocks.add(mediaMarkdown);
+        }
+      }
+      final nextIdx = mediaIdx + 1;
+      final finalStr = updatedBlocks.join('\n---\n');
+      setState(() {
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
+        _activeMediaBlockIndex = nextIdx;
+      });
+      widget.onContentChanged(finalStr);
+      widget.onActiveStylesChanged?.call(getActiveStyles());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _activeMediaBlockIndex == nextIdx) {
+          _mediaBlockFocusNode.requestFocus();
+        }
+      });
+      return true;
+    }
+
+    // Caso 3: Card selecionado sem bloco focado
+    if (currentBlocks.length == 1 &&
+        (currentBlocks.first.rawText.trim().isEmpty || _isPlaceholderMediaBlock(currentBlocks.first.rawText))) {
+      _replaceOrAppendMediaBlockAt(0, mediaMarkdown);
+      return true;
+    }
+
+    final current = widget.card.content;
+    final updated = current.trim().isEmpty ? mediaMarkdown : '$current\n---\n$mediaMarkdown';
+    setState(() {
+      _lastParsedContent = null;
+      _cachedBlockWidgetsByKey.clear();
+    });
+    widget.onContentChanged(updated);
+    return true;
+  }
+
+  Future<void> _handleCtrlVInEditingBlock() async {
+    final pastedMedia = await tryPasteMediaFromClipboard();
+    if (pastedMedia || !mounted || _editingBlockIndex == null) {
+      return;
+    }
+
+    // Não havia imagem/SVG na clipboard: cola texto/LaTeX normalmente no TextField ativo
+    final clipData = await Clipboard.getData(Clipboard.kTextPlain);
+    final textToPaste = clipData?.text;
+    if (textToPaste == null || textToPaste.isEmpty || !mounted || _editingBlockIndex == null) {
+      return;
+    }
+
+    final currentText = _blockController.text;
+    final sel = _blockController.selection;
+    final start = (sel.isValid && sel.start >= 0) ? math.min(sel.start, currentText.length) : currentText.length;
+    final end = (sel.isValid && sel.end >= start) ? math.min(sel.end, currentText.length) : start;
+    final newText = currentText.replaceRange(start, end, textToPaste);
+    final newOffset = start + textToPaste.length;
+
+    _blockController.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: newOffset),
+    );
+    _syncBlockContent();
+  }
+
   String? _lastNotifiedEditingText;
   int? _lastNotifiedEditingBlockIndex;
 
@@ -333,15 +848,30 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     if (!widget.isInteractive) {
       return;
     }
+    if (block.type == BlockType.mediaBlock && _isPlaceholderMediaBlock(block.rawText)) {
+      setState(() {
+        _activeMediaBlockIndex = block.index;
+        _editingBlockIndex = null;
+      });
+      MarkdownLatexBlockView.activeBlockViewState = this;
+      widget.onActiveStylesChanged?.call(getActiveStyles());
+      _pickMediaFileForBlock(block.index);
+      return;
+    }
+    if (_mediaBlockFocusNode.hasFocus) {
+      _mediaBlockFocusNode.unfocus();
+    }
     globalIsEditingText = true;
     MarkdownLatexBlockView.activeBlockViewState = this;
     _lastSelection = const TextSelection.collapsed(offset: -1);
+    _setSlashMenuState(false, query: '');
     setState(() {
+      _activeMediaBlockIndex = null;
       _editingBlockIndex = block.index;
       _blockController.loadFromFormattedText(block.rawText);
-      _showSlashMenu = false;
     });
     widget.onEditingModeChanged?.call(true);
+    widget.onActiveStylesChanged?.call(getActiveStyles());
     _notifyRequiredEditingHeight();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -394,6 +924,125 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     ));
   }
 
+  void deselectMediaBlock() {
+    if (_mediaBlockFocusNode.hasFocus) {
+      _mediaBlockFocusNode.unfocus();
+    }
+    if (_activeMediaBlockIndex != null) {
+      setState(() => _activeMediaBlockIndex = null);
+      widget.onActiveStylesChanged?.call(getActiveStyles());
+    }
+  }
+
+  String? get activeMediaData {
+    if (_activeMediaBlockIndex == null) return null;
+    final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+    if (_activeMediaBlockIndex! < currentBlocks.length) {
+      final block = currentBlocks[_activeMediaBlockIndex!];
+      final text = block.rawText.trim();
+      final imgMatch = RegExp(r'^!\[(.*?)\]\((.*?)\)', dotAll: true).firstMatch(text);
+      if (imgMatch != null) {
+        final src = imgMatch.group(2)?.trim() ?? '';
+        if (_isEmptyOrPlaceholderMediaSource(src)) return null;
+        return src;
+      }
+      return text;
+    }
+    return null;
+  }
+
+  Future<void> copyActiveMedia() async {
+    final media = activeMediaData;
+    if (media != null && !_isEmptyOrPlaceholderMediaSource(media)) {
+      await _copyMediaToClipboard(media);
+    }
+  }
+
+  void openActiveMediaLightbox({String? source, String? title}) {
+    final effectiveSource = source ?? activeMediaData;
+    if (effectiveSource == null || _isEmptyOrPlaceholderMediaSource(effectiveSource)) return;
+    MediaLightboxModal.show(
+      context,
+      mediaData: effectiveSource,
+      title: title ?? (widget.card.title.isNotEmpty ? widget.card.title : 'Visualização de Mídia'),
+      initialStrokes: const [],
+      cardX: widget.card.x,
+      cardY: widget.card.y,
+      cardWidth: widget.card.width,
+      cardHeight: widget.card.height,
+      parentCardId: widget.card.id,
+    );
+  }
+
+  void popOutActiveMedia({String? mediaData}) {
+    final effectiveMedia = mediaData ?? activeMediaData;
+    if (effectiveMedia != null && !_isEmptyOrPlaceholderMediaSource(effectiveMedia)) {
+      widget.onPopOutMedia?.call(effectiveMedia);
+      if (_activeMediaBlockIndex != null) {
+        deleteBlock(_activeMediaBlockIndex!);
+      }
+    }
+  }
+
+  void deleteActiveMedia() {
+    if (_activeMediaBlockIndex != null) {
+      deleteBlock(_activeMediaBlockIndex!);
+    }
+  }
+
+  Future<void> _copyMediaToClipboard(String mediaData) async {
+    final trimmed = mediaData.trim();
+    if (trimmed.startsWith('<svg') || trimmed.contains('<svg') || trimmed.startsWith('```svg')) {
+      await CanvasClipboardService.instance.copySvgAsPng(trimmed);
+      return;
+    }
+
+    final match = RegExp(r'!\[(.*?)\]\((.*?)\)', dotAll: true).firstMatch(trimmed);
+    final actualSource = (match != null) ? match.group(2)!.trim() : trimmed;
+
+    if (actualSource.startsWith('<svg') || actualSource.contains('<svg')) {
+      await CanvasClipboardService.instance.copySvgAsPng(actualSource);
+      return;
+    }
+
+    if (actualSource.startsWith('data:') && actualSource.contains(',')) {
+      try {
+        final b64 = actualSource.split(',').last;
+        final bytes = base64Decode(b64);
+        await CanvasClipboardService.instance.copyImageBytes(bytes);
+        return;
+      } catch (e) {
+        debugPrint('[MarkdownLatexBlockView] Erro ao decodificar base64: $e');
+      }
+    }
+
+    if (File(actualSource).existsSync()) {
+      try {
+        final bytes = await File(actualSource).readAsBytes();
+        await CanvasClipboardService.instance.copyImageBytes(bytes);
+        return;
+      } catch (e) {
+        debugPrint('[MarkdownLatexBlockView] Erro ao ler arquivo de imagem: $e');
+      }
+    }
+
+    if (actualSource.startsWith('http://') || actualSource.startsWith('https://')) {
+      try {
+        final client = HttpClient();
+        final request = await client.getUrl(Uri.parse(actualSource));
+        final response = await request.close();
+        if (response.statusCode == 200) {
+          final bytes = await consolidateHttpClientResponseBytes(response);
+          await CanvasClipboardService.instance.copyImageBytes(bytes);
+        }
+        client.close();
+        return;
+      } catch (e) {
+        debugPrint('[MarkdownLatexBlockView] Erro ao baixar imagem para copiar: $e');
+      }
+    }
+  }
+
   /// Salva as alterações do bloco ativo sem fechar o modo de edição
   void _syncBlockContent() {
     if (_editingBlockIndex == null) return;
@@ -415,23 +1064,27 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
   /// Conclui a edição do bloco e fecha a caixa de edição
   void commitBlockEdit() {
+    if (_isInteractingWithSlashPopover) return;
     if (_editingBlockIndex == null) return;
     _syncBlockContent();
+    _setSlashMenuState(false, query: '');
     if (MarkdownLatexBlockView.activeBlockViewState == this) {
       MarkdownLatexBlockView.activeBlockViewState = null;
     }
     setState(() {
       _editingBlockIndex = null;
-      _showSlashMenu = false;
+      _activeMediaBlockIndex = null;
       _lastParsedContent = null;
     });
     widget.onEditingModeChanged?.call(false);
     widget.onRequiredEditingHeightChanged?.call(0.0);
+    widget.onActiveStylesChanged?.call(getActiveStyles());
     globalIsEditingText = false;
   }
 
   /// Cria um novo bloco abaixo do bloco fornecido (Ctrl + Enter)
   void createNewBlockBelow(int index) {
+    _setSlashMenuState(false, query: '');
     final currentBlocks = _parseContentIntoBlocks(widget.card.content);
     final updatedBlocks = <String>[];
 
@@ -453,10 +1106,10 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     final targetIndex = index + 1;
     globalIsEditingText = true;
     setState(() {
+      _activeMediaBlockIndex = null;
       _editingBlockIndex = targetIndex;
       _blockController.loadFromFormattedText('Novo Bloco');
       _blockController.selection = const TextSelection(baseOffset: 0, extentOffset: 10);
-      _showSlashMenu = false;
     });
     widget.onEditingModeChanged?.call(true);
     widget.onActiveStylesChanged?.call(getActiveStyles());
@@ -469,13 +1122,23 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
   /// Deleta o bloco atual (apenas via botão de lixeira ou atalho explícito quando vazio)
   void deleteBlock(int index) {
+    _setSlashMenuState(false, query: '');
+    if (_mediaBlockFocusNode.hasFocus) {
+      _mediaBlockFocusNode.unfocus();
+    }
+    final wasEditing = _editingBlockIndex != null;
     final currentBlocks = _parseContentIntoBlocks(widget.card.content);
     if (currentBlocks.length <= 1) {
       widget.onContentChanged('');
       setState(() {
         _editingBlockIndex = null;
+        _activeMediaBlockIndex = null;
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
         _blockController.loadFromFormattedText('');
       });
+      widget.onEditingModeChanged?.call(false);
+      widget.onActiveStylesChanged?.call(getActiveStyles());
       return;
     }
 
@@ -490,10 +1153,22 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     final finalStr = updatedBlocks.join('\n---\n');
     widget.onContentChanged(finalStr);
 
+    if (!wasEditing) {
+      setState(() {
+        _activeMediaBlockIndex = null;
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
+      });
+      widget.onActiveStylesChanged?.call(getActiveStyles());
+      return;
+    }
+
     final targetIndex = math.max(0, index - 1);
     final targetBlocks = _parseContentIntoBlocks(finalStr);
     setState(() {
+      _activeMediaBlockIndex = null;
       _editingBlockIndex = targetIndex;
+      _lastParsedContent = null;
       final raw = targetIndex < targetBlocks.length ? targetBlocks[targetIndex].rawText : '';
       _blockController.loadFromFormattedText(raw);
     });
@@ -506,6 +1181,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
   /// Divide o bloco no cursor atual e cria novo bloco abaixo (Notion Dynamic Enter)
   void _handleEnterSplitBlock(int blockIndex) {
+    _setSlashMenuState(false, query: '');
     final currentBlocks = _parseContentIntoBlocks(widget.card.content);
     final text = _blockController.text;
     final selection = _blockController.selection;
@@ -537,7 +1213,6 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     globalIsEditingText = true;
     setState(() {
       _editingBlockIndex = nextIndex;
-      _showSlashMenu = false;
       _lastParsedContent = null;
     });
     widget.onEditingModeChanged?.call(true);
@@ -555,6 +1230,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
   /// Mescla o bloco atual com o bloco anterior ao pressionar Backspace no início (Notion Dynamic Backspace)
   void _handleBackspaceMergeBlock(int blockIndex) {
     if (blockIndex <= 0) return;
+    _setSlashMenuState(false, query: '');
     final currentBlocks = _parseContentIntoBlocks(widget.card.content);
     if (blockIndex >= currentBlocks.length) return;
 
@@ -582,7 +1258,6 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     final targetIndex = blockIndex - 1;
     setState(() {
       _editingBlockIndex = targetIndex;
-      _showSlashMenu = false;
       _lastParsedContent = null;
     });
 
@@ -595,8 +1270,207 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     });
   }
 
+  void _handleSlashCommandSelected(SlashCommandItem cmd, int fallbackBlockIndex) {
+    final activeIdx = _editingBlockIndex ?? fallbackBlockIndex;
+    _setSlashMenuState(false, query: '');
+
+    if (cmd.key.contains('latex')) {
+      final text = _blockController.text;
+      final lastSlash = text.lastIndexOf('/');
+      if (lastSlash >= 0) {
+        _blockController.text = text.substring(0, lastSlash).trimRight();
+        _syncBlockContent();
+      }
+      openLatexEditor(
+        isBlock: true,
+        onCustomApply: (mathSnippet) {
+          insertSnippetAtActive(mathSnippet);
+        },
+      );
+      return;
+    }
+
+    final text = _blockController.text;
+    final lastSlash = text.lastIndexOf('/');
+    final beforeSlash = lastSlash >= 0 ? text.substring(0, lastSlash).trimRight() : text.trimRight();
+
+    final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+    final updatedBlocks = <String>[];
+
+    // Tratamento especializado para Comando de Imagem / Mídia (/imagem, /midia, /img)
+    if (cmd.iconName == 'image' || _isMediaBlock(cmd.snippet)) {
+      final placeholderSnippet = _isPlaceholderMediaBlock(cmd.snippet) ? '![Imagem]()' : cmd.snippet;
+      int targetMediaIdx = activeIdx;
+
+      if (beforeSlash.isEmpty) {
+        final maxLen = math.max(currentBlocks.length, activeIdx + 1);
+        for (int i = 0; i < maxLen; i++) {
+          if (i == activeIdx) {
+            updatedBlocks.add(placeholderSnippet);
+          } else if (i < currentBlocks.length) {
+            updatedBlocks.add(currentBlocks[i].rawText);
+          }
+        }
+        targetMediaIdx = activeIdx;
+      } else {
+        final maxLen = math.max(currentBlocks.length, activeIdx + 1);
+        for (int i = 0; i < maxLen; i++) {
+          if (i == activeIdx) {
+            updatedBlocks.add(beforeSlash);
+            updatedBlocks.add(placeholderSnippet);
+          } else if (i < currentBlocks.length) {
+            updatedBlocks.add(currentBlocks[i].rawText);
+          }
+        }
+        targetMediaIdx = activeIdx + 1;
+      }
+
+      final finalStr = updatedBlocks.join('\n---\n');
+      setState(() {
+        _lastParsedContent = null;
+        _cachedBlockWidgetsByKey.clear();
+        _editingBlockIndex = null;
+        _activeMediaBlockIndex = targetMediaIdx;
+      });
+      MarkdownLatexBlockView.activeBlockViewState = this;
+      widget.onContentChanged(finalStr);
+      widget.onEditingModeChanged?.call(false);
+      widget.onRequiredEditingHeightChanged?.call(0.0);
+      widget.onActiveStylesChanged?.call(getActiveStyles());
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _mediaBlockFocusNode.requestFocus();
+          if (_isPlaceholderMediaBlock(placeholderSnippet)) {
+            _pickMediaFileForBlock(targetMediaIdx);
+          }
+        }
+      });
+      return;
+    }
+
+    // Se o bloco atual só continha o slash (ou estava vazio), ele é substituído pelo comando
+    if (beforeSlash.isEmpty) {
+      final maxLen = math.max(currentBlocks.length, activeIdx + 1);
+      for (int i = 0; i < maxLen; i++) {
+        if (i == activeIdx) {
+          updatedBlocks.add(cmd.snippet);
+        } else if (i < currentBlocks.length) {
+          updatedBlocks.add(currentBlocks[i].rawText);
+        }
+      }
+      final finalStr = updatedBlocks.join('\n---\n');
+      widget.onContentChanged(finalStr);
+      setState(() {
+        _lastParsedContent = null;
+        _blockController.loadFromFormattedText(cmd.snippet);
+        _blockController.selection = TextSelection.collapsed(offset: _blockController.text.length);
+      });
+    } else {
+      // Se já havia conteúdo antes do slash, preserva o bloco anterior e cria um novo bloco abaixo
+      final maxLen = math.max(currentBlocks.length, activeIdx + 1);
+      for (int i = 0; i < maxLen; i++) {
+        if (i == activeIdx) {
+          updatedBlocks.add(beforeSlash);
+          updatedBlocks.add(cmd.snippet);
+        } else if (i < currentBlocks.length) {
+          updatedBlocks.add(currentBlocks[i].rawText);
+        }
+      }
+      final finalStr = updatedBlocks.join('\n---\n');
+      widget.onContentChanged(finalStr);
+      final newIdx = activeIdx + 1;
+      setState(() {
+        _lastParsedContent = null;
+        _editingBlockIndex = newIdx;
+        _blockController.loadFromFormattedText(cmd.snippet);
+        _blockController.selection = TextSelection.collapsed(offset: _blockController.text.length);
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _blockFocusNode.requestFocus();
+      }
+    });
+  }
+
   /// Insere um snippet no bloco ativo ou no final do card
   void insertSnippetAtActive(String snippet) {
+    final trimmedSnippet = snippet.trim();
+
+    // Tratamento unificado para inserção de bloco de Mídia / Imagem (via Pílula ou Hub STEM)
+    if (_isMediaBlock(trimmedSnippet)) {
+      final effectiveMediaSnippet =
+          _isPlaceholderMediaBlock(trimmedSnippet) ? '![Imagem]()' : trimmedSnippet;
+      final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+      int targetMediaIdx = 0;
+
+      if (_editingBlockIndex != null) {
+        final editIdx = _editingBlockIndex!;
+        final currentText = _blockController.text.trim();
+        final updatedBlocks = <String>[];
+        if (currentText.isEmpty) {
+          for (int i = 0; i < currentBlocks.length; i++) {
+            updatedBlocks.add(i == editIdx ? effectiveMediaSnippet : currentBlocks[i].rawText);
+          }
+          if (editIdx >= currentBlocks.length) {
+            updatedBlocks.add(effectiveMediaSnippet);
+          }
+          targetMediaIdx = editIdx;
+        } else {
+          final formatted = _blockController.toFormattedText();
+          for (int i = 0; i < currentBlocks.length; i++) {
+            if (i == editIdx) {
+              updatedBlocks.add(formatted);
+              updatedBlocks.add(effectiveMediaSnippet);
+            } else {
+              updatedBlocks.add(currentBlocks[i].rawText);
+            }
+          }
+          targetMediaIdx = editIdx + 1;
+        }
+        final finalStr = updatedBlocks.join('\n---\n');
+        _setSlashMenuState(false, query: '');
+        setState(() {
+          _lastParsedContent = null;
+          _cachedBlockWidgetsByKey.clear();
+          _editingBlockIndex = null;
+          _activeMediaBlockIndex = targetMediaIdx;
+        });
+        MarkdownLatexBlockView.activeBlockViewState = this;
+        widget.onContentChanged(finalStr);
+        widget.onEditingModeChanged?.call(false);
+        widget.onRequiredEditingHeightChanged?.call(0.0);
+        widget.onActiveStylesChanged?.call(getActiveStyles());
+      } else {
+        final current = widget.card.content;
+        if (current.trim().isEmpty) {
+          targetMediaIdx = 0;
+          widget.onContentChanged(effectiveMediaSnippet);
+        } else {
+          targetMediaIdx = currentBlocks.length;
+          widget.onContentChanged('$current\n---\n$effectiveMediaSnippet');
+        }
+        setState(() {
+          _lastParsedContent = null;
+          _cachedBlockWidgetsByKey.clear();
+          _activeMediaBlockIndex = targetMediaIdx;
+        });
+        MarkdownLatexBlockView.activeBlockViewState = this;
+        widget.onActiveStylesChanged?.call(getActiveStyles());
+      }
+
+      if (_isPlaceholderMediaBlock(effectiveMediaSnippet)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _mediaBlockFocusNode.requestFocus();
+            _pickMediaFileForBlock(targetMediaIdx);
+          }
+        });
+      }
+      return;
+    }
+
     if (_editingBlockIndex != null) {
       if (_lastSelection.isValid && _lastSelection.start >= 0) {
         _blockController.selection = _lastSelection;
@@ -605,14 +1479,12 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       final sel = _blockController.selection;
       
       // Se o snippet for um bloco estrutural (Mermaid, Callout, Bloco LaTeX), criamos blocos separados
-      if (snippet.trim().startsWith('```') || snippet.trim().startsWith('> [!') || snippet.trim().startsWith(r'$$') && snippet.trim().contains('\n')) {
+      if (trimmedSnippet.startsWith('```') ||
+          trimmedSnippet.startsWith('> [!') ||
+          (trimmedSnippet.startsWith(r'$$') && trimmedSnippet.contains('\n'))) {
         final currentBlocks = _parseContentIntoBlocks(widget.card.content);
         final offset = (sel.isValid && sel.start >= 0) ? sel.start : text.length;
         
-        // Pega o texto formatado antes e depois do cursor
-        // Como é difícil mapear, vamos exportar tudo, e dividir no cursor?
-        // Na verdade, toFormattedText exporta tudo. Precisamos cortar.
-        // Uma forma melhor é aplicar uma marca temporária, exportar, e dividir.
         const mark = '\u200B_SPLIT_\u200B';
         final newText = text.replaceRange(offset, (sel.isValid && sel.end >= 0) ? sel.end : offset, mark);
         _blockController.text = newText;
@@ -626,7 +1498,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         for (int i = 0; i < currentBlocks.length; i++) {
           if (i == _editingBlockIndex) {
             if (beforeStr.isNotEmpty) updatedBlocks.add(beforeStr);
-            updatedBlocks.add(snippet.trim());
+            updatedBlocks.add(trimmedSnippet);
             if (afterStr.isNotEmpty) updatedBlocks.add(afterStr);
           } else {
             updatedBlocks.add(currentBlocks[i].rawText);
@@ -637,11 +1509,12 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         widget.onContentChanged(finalStr);
         
         final nextIndex = _editingBlockIndex! + (beforeStr.isNotEmpty ? 1 : 0);
+        _setSlashMenuState(false, query: '');
         setState(() {
           _editingBlockIndex = nextIndex;
-          _showSlashMenu = false;
+          _lastParsedContent = null;
         });
-        _blockController.loadFromFormattedText(snippet.trim());
+        _blockController.loadFromFormattedText(trimmedSnippet);
         _blockController.selection = TextSelection.collapsed(offset: _blockController.text.length);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _blockFocusNode.requestFocus();
@@ -678,7 +1551,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       _blockFocusNode.requestFocus();
     } else {
       final current = widget.card.content;
-      final updated = current.isEmpty ? snippet.trim() : '$current\n---\n${snippet.trim()}';
+      final updated = current.isEmpty ? trimmedSnippet : '$current\n---\n$trimmedSnippet';
       widget.onContentChanged(updated);
     }
   }
@@ -847,11 +1720,72 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     return const Color(0xFF00E1FF);
   }
 
+  Widget _buildSlashMenuOverlay(BuildContext overlayContext) {
+    if (!_showSlashMenu || _editingBlockIndex == null) {
+      return const SizedBox.shrink();
+    }
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final isLight = MoscaroTokens.isLight;
+    final themeAccent = activeTheme.accentPrimary;
+    final textPrimary = widget.card.textColor ?? MoscaroTokens.textPrimary;
+    final activeBlockIdx = _editingBlockIndex!;
+
+    return CompositedTransformFollower(
+      link: _slashMenuLayerLink,
+      showWhenUnlinked: false,
+      targetAnchor: Alignment.bottomLeft,
+      followerAnchor: Alignment.topLeft,
+      offset: const Offset(0, 6),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: TapRegion(
+          groupId: 'card_block_editor_${widget.card.id}',
+          child: TextFieldTapRegion(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) {
+                _isInteractingWithSlashPopover = true;
+              },
+              onPointerUp: (_) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _isInteractingWithSlashPopover = false;
+                });
+              },
+              onPointerCancel: (_) {
+                _isInteractingWithSlashPopover = false;
+              },
+              child: Material(
+                type: MaterialType.transparency,
+                child: CardSlashCommandPopover(
+                  query: _slashQuery,
+                  isLight: isLight,
+                  themeAccent: themeAccent,
+                  textPrimary: textPrimary,
+                  blur: MoscaroTokens.blurSigma,
+                  onClose: () {
+                    _isInteractingWithSlashPopover = false;
+                    _setSlashMenuState(false, query: '');
+                    _blockFocusNode.requestFocus();
+                  },
+                  onSelectCommand: (cmd) {
+                    _isInteractingWithSlashPopover = false;
+                    _handleSlashCommandSelected(cmd, activeBlockIdx);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
     final isLight = MoscaroTokens.isLight;
     final textPrimary = widget.card.textColor ?? MoscaroTokens.textPrimary;
-    final themeAccent = MoscaroTokens.auroraBlue;
+    final themeAccent = activeTheme.accentPrimary;
     final fontFamily = widget.card.fontFamily;
     final fontSize = widget.card.fontSize;
 
@@ -862,8 +1796,9 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     final blocks = _cachedParsedBlocks!;
     final availableBodyHeight = math.max(60.0, widget.card.height - 46.0);
 
+    final Widget bodyContent;
     if (widget.card.content.trim().isEmpty && !widget.card.content.contains('\n---\n') && _editingBlockIndex == null) {
-      return _buildPlaceholderSuggestionView(
+      bodyContent = _buildPlaceholderSuggestionView(
         availableBodyHeight: availableBodyHeight,
         isLight: isLight,
         themeAccent: themeAccent,
@@ -871,84 +1806,93 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         fontFamily: fontFamily,
         fontSize: fontSize,
       );
-    }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => widget.onSelectCard?.call(),
-      onDoubleTapDown: _editingBlockIndex != null
-          ? null
-          : (details) {
-              _lastEmptyAreaDoubleTapPos = details.localPosition;
-            },
-      onDoubleTap: _editingBlockIndex != null
-          ? null
-          : () {
-              widget.onSelectCard?.call();
-              _handleDoubleTapOnEmptyArea(_lastEmptyAreaDoubleTapPos ?? Offset.zero);
-            },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        child: ClipRect(
-          child: ScrollConfiguration(
-            behavior: const _NoScrollbarBehavior(),
-            child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: Container(
-                constraints: BoxConstraints(minHeight: availableBodyHeight),
-                alignment: Alignment.topLeft,
-                child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ...blocks.map((block) {
-                    final isEditing = _editingBlockIndex == block.index;
-                    if (isEditing) {
-                      return _buildEditingField(
-                        block,
-                        isLight,
-                        themeAccent,
-                        textPrimary,
-                        fontFamily,
-                        fontSize,
-                      );
-                    }
-                    return _buildRenderedBlock(
-                      block,
-                      isLight,
-                      themeAccent,
-                      textPrimary,
-                      fontFamily,
-                      fontSize,
-                    );
-                  }),
-                  if (_editingBlockIndex != null && _editingBlockIndex! >= blocks.length)
-                    _buildEditingField(
-                      ParsedContentBlock(
-                        index: _editingBlockIndex!,
-                        type: BlockType.markdownText,
-                        rawText: _blockController.text,
-                      ),
-                      isLight,
-                      themeAccent,
-                      textPrimary,
-                      fontFamily,
-                      fontSize,
-                    ),
-                  if (widget.card.sourcePageNumber != null)
-                    CardSourceProvenanceBadge(
-                      pageNumber: widget.card.sourcePageNumber!,
-                      documentTitle: widget.card.sourceDocumentTitle ?? widget.card.title,
-                      onTap: widget.onJumpToSource,
-                    ),
-                ],
+    } else {
+      bodyContent = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          widget.onSelectCard?.call();
+          deselectMediaBlock();
+        },
+        onDoubleTapDown: _editingBlockIndex != null
+            ? null
+            : (details) {
+                _lastEmptyAreaDoubleTapPos = details.localPosition;
+              },
+        onDoubleTap: _editingBlockIndex != null
+            ? null
+            : () {
+                widget.onSelectCard?.call();
+                _handleDoubleTapOnEmptyArea(_lastEmptyAreaDoubleTapPos ?? Offset.zero);
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: ClipRect(
+            child: ScrollConfiguration(
+              behavior: const _NoScrollbarBehavior(),
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: Container(
+                  constraints: BoxConstraints(minHeight: availableBodyHeight),
+                  alignment: Alignment.topLeft,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ...blocks.map((block) {
+                        final isEditing = _editingBlockIndex == block.index;
+                        if (isEditing) {
+                          return _buildEditingField(
+                            block,
+                            isLight,
+                            themeAccent,
+                            textPrimary,
+                            fontFamily,
+                            fontSize,
+                          );
+                        }
+                        return _buildRenderedBlock(
+                          block,
+                          isLight,
+                          themeAccent,
+                          textPrimary,
+                          fontFamily,
+                          fontSize,
+                        );
+                      }),
+                      if (_editingBlockIndex != null && _editingBlockIndex! >= blocks.length)
+                        _buildEditingField(
+                          ParsedContentBlock(
+                            index: _editingBlockIndex!,
+                            type: BlockType.markdownText,
+                            rawText: _blockController.text,
+                          ),
+                          isLight,
+                          themeAccent,
+                          textPrimary,
+                          fontFamily,
+                          fontSize,
+                        ),
+                      if (widget.card.sourcePageNumber != null)
+                        CardSourceProvenanceBadge(
+                          pageNumber: widget.card.sourcePageNumber!,
+                          documentTitle: widget.card.sourceDocumentTitle ?? widget.card.title,
+                          onTap: widget.onJumpToSource,
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
+    }
+
+    return OverlayPortal(
+      controller: _slashOverlayController,
+      overlayChildBuilder: _buildSlashMenuOverlay,
+      child: bodyContent,
+    );
   }
 
   Widget _buildPlaceholderSuggestionView({
@@ -961,7 +1905,10 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
   }) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => widget.onSelectCard?.call(),
+      onTap: () {
+        widget.onSelectCard?.call();
+        deselectMediaBlock();
+      },
       onDoubleTap: () {
         widget.onSelectCard?.call();
         _startEditingBlock(const ParsedContentBlock(
@@ -1027,7 +1974,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
     return Focus(
       onKeyEvent: (node, event) {
-        if (event is KeyDownEvent || event is KeyRepeatEvent) {
+        if (event is! KeyUpEvent) {
           // 1. Enter: divide bloco ou cria novo bloco abaixo (Notion style)
           if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.enter) {
             final isShift = HardwareKeyboard.instance.isShiftPressed;
@@ -1129,35 +2076,39 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 4),
-            padding: EdgeInsets.symmetric(
-              horizontal: 6,
-              vertical: math.max(6.0, effectiveFontSize * 0.22),
-            ),
-            decoration: BoxDecoration(
-              color: themeAccent.withValues(alpha: isLight ? 0.06 : 0.10),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: themeAccent.withValues(alpha: 0.5), width: 1.0),
-            ),
-            child: TextField(
-              controller: _blockController,
-              focusNode: _blockFocusNode,
-              maxLines: null,
-              minLines: 1,
-              style: TextStyle(
-                color: textPrimary,
-                fontFamily: fontFamily,
-                fontSize: effectiveFontSize,
-                height: 1.35,
+          CompositedTransformTarget(
+            key: _editingTargetKey,
+            link: _slashMenuLayerLink,
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 4),
+              padding: EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: math.max(6.0, effectiveFontSize * 0.22),
               ),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.only(left: 6, top: 2, bottom: 2, right: 88),
+              decoration: BoxDecoration(
+                color: themeAccent.withValues(alpha: isLight ? 0.06 : 0.10),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: themeAccent.withValues(alpha: 0.5), width: 1.0),
               ),
-              onChanged: (val) => _syncBlockContent(),
+              child: TextField(
+                controller: _blockController,
+                focusNode: _blockFocusNode,
+                maxLines: null,
+                minLines: 1,
+                style: TextStyle(
+                  color: textPrimary,
+                  fontFamily: fontFamily,
+                  fontSize: effectiveFontSize,
+                  height: 1.35,
+                ),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.only(left: 6, top: 2, bottom: 2, right: 88),
+                ),
+                onChanged: (val) => _syncBlockContent(),
+              ),
             ),
           ),
 
@@ -1224,83 +2175,6 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
               ),
             ),
           ),
-
-          // 1. Popover de Slash Commands (/)
-          if (_showSlashMenu)
-            Positioned(
-              left: 0,
-              top: 36,
-              child: CardSlashCommandPopover(
-                query: _slashQuery,
-                isLight: isLight,
-                themeAccent: themeAccent,
-                textPrimary: textPrimary,
-                blur: MoscaroTokens.blurSigma,
-                onClose: () => setState(() => _showSlashMenu = false),
-                onSelectCommand: (cmd) {
-                  if (cmd.key.contains('latex')) {
-                    final text = _blockController.text;
-                    final lastSlash = text.lastIndexOf('/');
-                    if (lastSlash >= 0) {
-                      _blockController.text = text.substring(0, lastSlash).trimRight();
-                    }
-                    setState(() => _showSlashMenu = false);
-                    openLatexEditor(
-                      isBlock: true,
-                      onCustomApply: (mathSnippet) {
-                        insertSnippetAtActive(mathSnippet);
-                      },
-                    );
-                    return;
-                  }
-
-                  final text = _blockController.text;
-                  final lastSlash = text.lastIndexOf('/');
-                  final beforeSlash = lastSlash >= 0 ? text.substring(0, lastSlash).trimRight() : '';
-
-                  final currentBlocks = _parseContentIntoBlocks(widget.card.content);
-                  final updatedBlocks = <String>[];
-
-                  // Se o bloco atual só continha o slash (ou estava vazio), ele é substituído pelo comando
-                  if (beforeSlash.isEmpty) {
-                    for (int i = 0; i < currentBlocks.length; i++) {
-                      if (i == _editingBlockIndex) {
-                        updatedBlocks.add(cmd.snippet);
-                      } else {
-                        updatedBlocks.add(currentBlocks[i].rawText);
-                      }
-                    }
-                    final finalStr = updatedBlocks.join('\n---\n');
-                    widget.onContentChanged(finalStr);
-                    setState(() {
-                      _blockController.loadFromFormattedText(cmd.snippet);
-                      _blockController.selection = TextSelection.collapsed(offset: cmd.snippet.length);
-                      _showSlashMenu = false;
-                    });
-                  } else {
-                    // Se já havia conteúdo antes do slash, preserva o bloco anterior e CRIA UM NOVO BLOCO ABAIXO
-                    for (int i = 0; i < currentBlocks.length; i++) {
-                      if (i == _editingBlockIndex) {
-                        updatedBlocks.add(beforeSlash);
-                        updatedBlocks.add(cmd.snippet);
-                      } else {
-                        updatedBlocks.add(currentBlocks[i].rawText);
-                      }
-                    }
-                    final finalStr = updatedBlocks.join('\n---\n');
-                    widget.onContentChanged(finalStr);
-                    final newIdx = (block.index) + 1;
-                    setState(() {
-                      _editingBlockIndex = newIdx;
-                      _blockController.loadFromFormattedText(cmd.snippet);
-                      _blockController.selection = TextSelection.collapsed(offset: cmd.snippet.length);
-                      _showSlashMenu = false;
-                    });
-                  }
-                  _blockFocusNode.requestFocus();
-                },
-              ),
-            ),
         ],
       ),
       ),
@@ -1322,7 +2196,12 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       onExit: (_) => setState(() => _hoveredBlockIndex = null),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onSelectCard?.call(),
+        onTap: () {
+          widget.onSelectCard?.call();
+          if (block.type != BlockType.mediaBlock) {
+            deselectMediaBlock();
+          }
+        },
         onDoubleTap: () {
           widget.onSelectCard?.call();
           _startEditingBlock(block);
@@ -1342,7 +2221,10 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
                   width: 1.0,
                 ),
               ),
-              child: _cachedBlockWidgetsByKey[_blockCacheKey(block)] ?? _buildBlockContent(block, isLight, themeAccent, textPrimary, fontFamily, fontSize),
+              child: block.type == BlockType.mediaBlock
+                  ? _buildMediaBlockView(block, isLight, themeAccent, textPrimary, fontFamily, fontSize)
+                  : (_cachedBlockWidgetsByKey[_blockCacheKey(block)] ??
+                      _buildBlockContent(block, isLight, themeAccent, textPrimary, fontFamily, fontSize)),
             ),
 
             // Controles de Ação de Bloco no Hover no Padrão Moscaro Glass v2 no Canto Superior Direito
@@ -1472,7 +2354,443 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       case BlockType.heading:
       case BlockType.markdownText:
         return _buildMarkdownTextView(block.rawText, isLight, themeAccent, textPrimary, fontFamily, fontSize);
+      case BlockType.mediaBlock:
+        return _buildMediaBlockView(block, isLight, themeAccent, textPrimary, fontFamily, fontSize);
     }
+  }
+
+  bool _isSafeLocalFilePath(String path) {
+    if (path.isEmpty || path.length > 1024) return false;
+    if (path.contains('\n') || path.contains('\r') || path.contains('<') || path.contains('>')) return false;
+    try {
+      return File(path).existsSync();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Widget _buildMediaBlockView(
+    ParsedContentBlock block,
+    bool isLight,
+    Color themeAccent,
+    Color textPrimary,
+    String fontFamily,
+    double fontSize,
+  ) {
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final effectiveAccent = activeTheme.accentPrimary;
+    final isSelectedMedia = _activeMediaBlockIndex == block.index;
+    final isHovered = _hoveredBlockIndex == block.index;
+    final text = block.rawText.trim();
+
+    String alt = '';
+    String source = text;
+
+    final imgMatch = RegExp(r'^!\[(.*?)\]\((.*?)\)', dotAll: true).firstMatch(text);
+    if (imgMatch != null) {
+      alt = imgMatch.group(1)?.trim() ?? '';
+      source = imgMatch.group(2)?.trim() ?? '';
+    } else if (text.startsWith('```svg') || text.contains('<svg')) {
+      var s = text;
+      if (s.startsWith('```svg')) {
+        s = s.substring(6).trim();
+      }
+      if (s.endsWith('```')) {
+        s = s.substring(0, s.length - 3).trim();
+      }
+      final svgStart = s.indexOf('<svg');
+      final svgEnd = s.lastIndexOf('</svg>');
+      if (svgStart != -1 && svgEnd != -1 && svgEnd > svgStart) {
+        s = s.substring(svgStart, svgEnd + 6);
+      }
+      source = s;
+      alt = 'Diagrama Vetorial SVG';
+    }
+
+    final bool isEmptySource = _isEmptyOrPlaceholderMediaSource(source);
+    Widget imageWidget;
+    final isSvg = !isEmptySource &&
+        (source.startsWith('<svg') || source.contains('<svg') || source.toLowerCase().endsWith('.svg'));
+
+    if (isEmptySource) {
+      imageWidget = _buildMediaErrorPlaceholder(
+        textPrimary,
+        blockIndex: block.index,
+        isLight: isLight,
+        themeAccent: effectiveAccent,
+        isHovered: isHovered || isSelectedMedia,
+      );
+    } else if (isSvg) {
+      if (source.startsWith('<svg') || source.contains('<svg')) {
+        imageWidget = SvgPicture.string(
+          source,
+          fit: BoxFit.contain,
+          placeholderBuilder: (_) => Container(
+            height: 120,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      } else if (source.startsWith('http://') || source.startsWith('https://')) {
+        imageWidget = SvgPicture.network(
+          source,
+          fit: BoxFit.contain,
+          placeholderBuilder: (_) => Container(
+            height: 120,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      } else if (_isSafeLocalFilePath(source)) {
+        imageWidget = SvgPicture.file(
+          File(source),
+          fit: BoxFit.contain,
+        );
+      } else {
+        imageWidget = _buildMediaErrorPlaceholder(
+          textPrimary,
+          blockIndex: block.index,
+          isLight: isLight,
+          themeAccent: effectiveAccent,
+        );
+      }
+    } else if (source.startsWith('data:') && source.contains(',')) {
+      try {
+        final commaIdx = source.indexOf(',');
+        final b64 = source.substring(commaIdx + 1).trim();
+        final bytes = _base64DecodedCache.putIfAbsent(source, () => base64Decode(b64));
+        imageWidget = Image.memory(
+          bytes,
+          gaplessPlayback: true,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => _buildMediaErrorPlaceholder(
+            textPrimary,
+            blockIndex: block.index,
+            isLight: isLight,
+            themeAccent: effectiveAccent,
+          ),
+        );
+      } catch (_) {
+        imageWidget = _buildMediaErrorPlaceholder(
+          textPrimary,
+          blockIndex: block.index,
+          isLight: isLight,
+          themeAccent: effectiveAccent,
+        );
+      }
+    } else if (source.startsWith('http://') || source.startsWith('https://')) {
+      imageWidget = Image.network(
+        source,
+        gaplessPlayback: true,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _buildMediaErrorPlaceholder(
+          textPrimary,
+          blockIndex: block.index,
+          isLight: isLight,
+          themeAccent: effectiveAccent,
+        ),
+        loadingBuilder: (_, child, progress) {
+          if (progress == null) return child;
+          return Container(
+            height: 120,
+            alignment: Alignment.center,
+            child: const CircularProgressIndicator(strokeWidth: 2),
+          );
+        },
+      );
+    } else if (_isSafeLocalFilePath(source)) {
+      imageWidget = Image.file(
+        File(source),
+        gaplessPlayback: true,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _buildMediaErrorPlaceholder(
+          textPrimary,
+          blockIndex: block.index,
+          isLight: isLight,
+          themeAccent: effectiveAccent,
+        ),
+      );
+    } else {
+      imageWidget = _buildMediaErrorPlaceholder(
+        textPrimary,
+        blockIndex: block.index,
+        isLight: isLight,
+        themeAccent: effectiveAccent,
+      );
+    }
+
+    final mediaCardWidget = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        widget.onSelectCard?.call();
+        setState(() {
+          _activeMediaBlockIndex = block.index;
+          _editingBlockIndex = null;
+        });
+        MarkdownLatexBlockView.activeBlockViewState = this;
+        widget.onActiveStylesChanged?.call(getActiveStyles());
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _activeMediaBlockIndex == block.index) {
+            _mediaBlockFocusNode.requestFocus();
+          }
+        });
+        if (isEmptySource) {
+          _pickMediaFileForBlock(block.index);
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: isSelectedMedia
+              ? effectiveAccent.withValues(alpha: isLight ? 0.08 : 0.14)
+              : (isLight ? Colors.black.withValues(alpha: 0.02) : Colors.white.withValues(alpha: 0.03)),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isSelectedMedia
+                ? effectiveAccent
+                : (isHovered ? effectiveAccent.withValues(alpha: 0.4) : MoscaroTokens.borderSubtle.withValues(alpha: 0.4)),
+            width: isSelectedMedia ? 1.5 : 0.8,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60, maxHeight: 380),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: imageWidget,
+              ),
+            ),
+            if (!isEmptySource && alt.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                alt,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: MoscaroTokens.textSecondary,
+                  fontSize: math.max(10.0, fontSize * 0.85),
+                  fontFamily: fontFamily,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+            // Controles contextuais só aparecem se o bloco estiver explicitamente selecionado
+            // (nunca em hover transitório, impedindo oscilação ou pulos no auto-fit)
+            if (isSelectedMedia && widget.isInteractive)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _buildMediaActionButton(
+                      iconName: 'folder',
+                      tooltip: 'Trocar mídia',
+                      themeAccent: effectiveAccent,
+                      onTap: () => _pickMediaFileForBlock(block.index),
+                    ),
+                    if (!isEmptySource) ...[
+                      const SizedBox(width: 6),
+                      _buildMediaActionButton(
+                        iconName: 'maximize',
+                        tooltip: 'Visualizar em Tela Cheia (Lightbox)',
+                        themeAccent: effectiveAccent,
+                        onTap: () => openActiveMediaLightbox(source: source, title: alt),
+                      ),
+                      const SizedBox(width: 6),
+                      _buildMediaActionButton(
+                        iconName: 'external',
+                        tooltip: 'Destacar para Card de Mídia no Canvas',
+                        themeAccent: effectiveAccent,
+                        onTap: () => popOutActiveMedia(mediaData: source),
+                      ),
+                      const SizedBox(width: 6),
+                      _buildMediaActionButton(
+                        iconName: 'copy',
+                        tooltip: 'Copiar Imagem Binária (PNG)',
+                        themeAccent: effectiveAccent,
+                        onTap: () => _copyMediaToClipboard(source.isNotEmpty ? source : text),
+                      ),
+                    ],
+                    const SizedBox(width: 6),
+                    _buildMediaActionButton(
+                      iconName: 'trash',
+                      tooltip: 'Excluir Mídia',
+                      themeAccent: Colors.redAccent,
+                      onTap: () => deleteBlock(block.index),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (isSelectedMedia) {
+      return Focus(
+        key: _activeMediaFocusKey,
+        focusNode: _mediaBlockFocusNode,
+        child: mediaCardWidget,
+      );
+    }
+    return mediaCardWidget;
+  }
+
+  Widget _buildMediaErrorPlaceholder(
+    Color textPrimary, {
+    int? blockIndex,
+    bool? isLight,
+    Color? themeAccent,
+    bool isHovered = false,
+  }) {
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final effectiveIsLight = isLight ?? MoscaroTokens.isLight;
+    final effectiveAccent = themeAccent ?? activeTheme.accentPrimary;
+    final blurSigma = (MoscaroTokens.enableCardsBlur && MoscaroTokens.blurSigma > 0)
+        ? MoscaroTokens.blurSigma
+        : 0.0;
+
+    final innerCard = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: effectiveIsLight
+            ? Colors.white.withValues(alpha: isHovered ? 0.90 : 0.76)
+            : MoscaroTokens.glassTint,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isHovered
+              ? effectiveAccent.withValues(alpha: effectiveIsLight ? 0.55 : 0.65)
+              : (effectiveIsLight
+                  ? effectiveAccent.withValues(alpha: 0.25)
+                  : MoscaroTokens.borderGlow),
+          width: 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: effectiveIsLight ? 0.05 : 0.28),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+          if (isHovered && !effectiveIsLight)
+            BoxShadow(
+              color: effectiveAccent.withValues(alpha: 0.14),
+              blurRadius: 10,
+            ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: effectiveAccent.withValues(alpha: effectiveIsLight ? 0.10 : 0.16),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: effectiveAccent.withValues(alpha: effectiveIsLight ? 0.25 : 0.38),
+                width: 1.0,
+              ),
+            ),
+            child: SvgIcon(
+              assetName: 'image',
+              size: 22,
+              color: effectiveAccent,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Clique para selecionar uma imagem',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12.0,
+              fontWeight: FontWeight.w600,
+              color: isHovered ? effectiveAccent : textPrimary.withValues(alpha: 0.90),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'PNG, JPG, WEBP, SVG ou cole com Ctrl+V',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: MoscaroTokens.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final blurredPlaceholder = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: blurSigma > 0
+          ? BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+              child: innerCard,
+            )
+          : innerCard,
+    );
+
+    if (!widget.isInteractive || blockIndex == null) {
+      return blurredPlaceholder;
+    }
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          widget.onSelectCard?.call();
+          setState(() {
+            _activeMediaBlockIndex = blockIndex;
+            _editingBlockIndex = null;
+          });
+          MarkdownLatexBlockView.activeBlockViewState = this;
+          widget.onActiveStylesChanged?.call(getActiveStyles());
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _activeMediaBlockIndex == blockIndex) {
+              _mediaBlockFocusNode.requestFocus();
+            }
+          });
+          _pickMediaFileForBlock(blockIndex);
+        },
+        child: blurredPlaceholder,
+      ),
+    );
+  }
+
+  Widget _buildMediaActionButton({
+    required String iconName,
+    required String tooltip,
+    required Color themeAccent,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: themeAccent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: themeAccent.withValues(alpha: 0.35),
+              width: 0.8,
+            ),
+          ),
+          child: SvgIcon(name: iconName, size: 12, color: themeAccent),
+        ),
+      ),
+    );
   }
 
   Widget _buildCalloutBlockView(

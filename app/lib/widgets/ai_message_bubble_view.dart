@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -9,11 +10,13 @@ import '../theme/moscaro_theme_controller.dart';
 import 'svg_icon.dart';
 import 'moscaro_sleek_scrollbar.dart';
 import 'mermaid_diagram_painter_view.dart';
+import 'media_lightbox_modal.dart';
 
 /// Bolha de Mensagem individual no Chat da IA com Suporte a KaTeX, Ações Dinâmicas e Drag and Drop para o Canvas
 class AiMessageBubbleView extends StatefulWidget {
   final AiMessage message;
   final ValueChanged<AiMessage>? onInsertIntoCanvas;
+  final ValueChanged<AiMediaDragData>? onInsertMediaIntoCanvas;
   final ValueChanged<String>? onFollowUpPrompt;
   final double fontSize;
 
@@ -21,6 +24,7 @@ class AiMessageBubbleView extends StatefulWidget {
     super.key,
     required this.message,
     this.onInsertIntoCanvas,
+    this.onInsertMediaIntoCanvas,
     this.onFollowUpPrompt,
     this.fontSize = 14.5,
   });
@@ -605,7 +609,7 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
 
         // Renderizador especializado para Ilustrações Gráficas Vetoriais SVG
         final trimmedCode = code.trim();
-        if (lang.toLowerCase() == 'svg' || (trimmedCode.startsWith('<svg') && trimmedCode.endsWith('</svg>'))) {
+        if (lang.toLowerCase() == 'svg' || (trimmedCode.startsWith('<svg') && trimmedCode.endsWith('</svg>')) || (trimmedCode.contains('<svg') && trimmedCode.contains('</svg>'))) {
           if (trimmedCode.isNotEmpty) {
             commitBlock(
               _buildSvgVisualCard(code, accent, fontSize: fontSize),
@@ -991,7 +995,32 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
         continue;
       }
 
-      // 7. Parágrafo / Linha comum com formatação inline rica (KaTeX, negrito, itálico, código)
+      // 7. Imagens Markdown ![alt](src)
+      final imageMatch = RegExp(r'^!\[(.*?)\]\((.*?)\)$').firstMatch(trimmed);
+      if (imageMatch != null) {
+        final alt = imageMatch.group(1) ?? 'Imagem';
+        final src = imageMatch.group(2) ?? '';
+        i++;
+        commitBlock(
+          _buildRasterImageCard(src, alt, accent),
+          i,
+          isComplete: true,
+        );
+        continue;
+      }
+
+      // 8. Elementos SVG inline diretos <svg ... </svg>
+      if (trimmed.startsWith('<svg') && trimmed.contains('</svg>')) {
+        i++;
+        commitBlock(
+          _buildSvgVisualCard(trimmed, accent, fontSize: fontSize),
+          i,
+          isComplete: true,
+        );
+        continue;
+      }
+
+      // 9. Parágrafo / Linha comum com formatação inline rica (KaTeX, negrito, itálico, código)
       i++;
       if (trimmed.isNotEmpty) {
         commitBlock(
@@ -1075,18 +1104,61 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     );
   }
 
+  void _openLightbox(BuildContext context, String mediaData, String title) {
+    MediaLightboxModal.show(
+      context,
+      mediaData: mediaData,
+      title: title,
+      initialStrokes: const [],
+      cardX: 0,
+      cardY: 0,
+      cardWidth: 800,
+      cardHeight: 600,
+      parentCardId: 'ai_msg_${widget.message.id}',
+    );
+  }
+
+  double _calculateSvgAspectRatio(String svg) {
+    try {
+      final viewBoxMatch = RegExp(
+        r"""viewBox=["']\s*([\d.-]+)[,\s]+([\d.-]+)[,\s]+([\d.-]+)[,\s]+([\d.-]+)\s*["']""",
+        caseSensitive: false,
+      ).firstMatch(svg);
+      if (viewBoxMatch != null) {
+        final w = double.tryParse(viewBoxMatch.group(3) ?? '');
+        final h = double.tryParse(viewBoxMatch.group(4) ?? '');
+        if (w != null && h != null && w > 0 && h > 0) {
+          return (w / h).clamp(0.4, 3.0);
+        }
+      }
+      final widthMatch = RegExp(r"""<svg[^>]*\bwidth=["']\s*([\d.-]+)(?:px)?\s*["']""", caseSensitive: false).firstMatch(svg);
+      final heightMatch = RegExp(r"""<svg[^>]*\bheight=["']\s*([\d.-]+)(?:px)?\s*["']""", caseSensitive: false).firstMatch(svg);
+      if (widthMatch != null && heightMatch != null) {
+        final w = double.tryParse(widthMatch.group(1) ?? '');
+        final h = double.tryParse(heightMatch.group(1) ?? '');
+        if (w != null && h != null && w > 0 && h > 0) {
+          return (w / h).clamp(0.4, 3.0);
+        }
+      }
+    } catch (_) {}
+    return 16 / 9;
+  }
+
   Widget _buildSvgVisualCard(String svgCode, Color accent, {double fontSize = 14.5}) {
+    final cleanSvg = svgCode.trim();
+    final aspectRatio = _calculateSvgAspectRatio(cleanSvg);
+
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 8),
+      margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         color: MoscaroTokens.glassTint,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: accent.withValues(alpha: 0.4), width: 1.1),
+        border: Border.all(color: accent.withValues(alpha: 0.38), width: 1.1),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
+            color: Colors.black.withValues(alpha: 0.20),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
           ),
         ],
       ),
@@ -1094,7 +1166,7 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
               color: accent.withValues(alpha: 0.12),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
@@ -1116,6 +1188,17 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                     ),
                   ],
                 ),
+                Tooltip(
+                  message: 'Visualizar em Tela Cheia (Duplo clique)',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _openLightbox(context, cleanSvg, 'Ilustração STEM (SVG)'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3.0),
+                      child: SvgIcon(assetName: 'maximize', color: accent, size: 13),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1123,23 +1206,331 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
             height: 1.0,
             color: accent.withValues(alpha: 0.24),
           ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 140, maxHeight: 380),
-              child: Center(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: SvgPicture.string(
-                    svgCode,
-                    placeholderBuilder: (_) => const SizedBox(
-                      height: 100,
-                      child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: () => _openLightbox(context, cleanSvg, 'Ilustração STEM (SVG)'),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: 120,
+                      maxHeight: 300,
+                    ),
+                    child: AspectRatio(
+                      aspectRatio: aspectRatio,
+                      child: SvgPicture.string(
+                        cleanSvg,
+                        fit: BoxFit.contain,
+                        width: double.infinity,
+                        height: double.infinity,
+                        placeholderBuilder: (_) => const SizedBox(
+                          height: 100,
+                          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
+            ),
+          ),
+          Container(
+            height: 1.0,
+            color: accent.withValues(alpha: 0.18),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Draggable<AiMediaDragData>(
+                  data: AiMediaDragData(
+                    mediaType: 'svg',
+                    rawContent: cleanSvg,
+                    title: 'Ilustração STEM (SVG)',
+                  ),
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: 140,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.8),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: accent, width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      child: SvgPicture.string(cleanSvg, fit: BoxFit.contain),
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: accent.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgIcon(assetName: 'drag', size: 11, color: accent),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Arrastar',
+                          style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    widget.onInsertMediaIntoCanvas?.call(
+                      AiMediaDragData(
+                        mediaType: 'svg',
+                        rawContent: cleanSvg,
+                        title: 'Ilustração STEM (SVG)',
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: accent.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgIcon(assetName: 'canvas', size: 11, color: accent),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Inserir no Canvas',
+                          style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRasterImageCard(String src, String alt, Color accent) {
+    Widget imgWidget;
+    if (src.startsWith('data:image/') || (src.length > 500 && !src.startsWith('http'))) {
+      try {
+        final cleanBase64 = src.contains(',') ? src.split(',')[1] : src;
+        final bytes = base64Decode(cleanBase64);
+        imgWidget = Image.memory(
+          bytes,
+          fit: BoxFit.contain,
+          width: double.infinity,
+          gaplessPlayback: true,
+        );
+      } catch (_) {
+        imgWidget = const Center(child: SvgIcon(assetName: 'image', size: 36, color: Colors.white24));
+      }
+    } else if (src.startsWith('http://') || src.startsWith('https://')) {
+      imgWidget = Image.network(
+        src,
+        fit: BoxFit.contain,
+        width: double.infinity,
+        errorBuilder: (_, __, ___) => const Center(child: SvgIcon(assetName: 'image', size: 36, color: Colors.white24)),
+      );
+    } else {
+      imgWidget = const Center(child: SvgIcon(assetName: 'image', size: 36, color: Colors.white24));
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: MoscaroTokens.glassTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: accent.withValues(alpha: 0.38), width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.20),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      SvgIcon(assetName: 'image', color: accent, size: 14),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          alt.isNotEmpty ? alt : 'Imagem',
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Tooltip(
+                  message: 'Visualizar em Tela Cheia (Duplo clique)',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _openLightbox(context, src, alt.isNotEmpty ? alt : 'Imagem'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3.0),
+                      child: SvgIcon(assetName: 'maximize', color: accent, size: 13),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            height: 1.0,
+            color: accent.withValues(alpha: 0.24),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: () => _openLightbox(context, src, alt.isNotEmpty ? alt : 'Imagem'),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: 120,
+                      maxHeight: 300,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: imgWidget,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            height: 1.0,
+            color: accent.withValues(alpha: 0.18),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Draggable<AiMediaDragData>(
+                  data: AiMediaDragData(
+                    mediaType: 'image',
+                    rawContent: src,
+                    title: alt.isNotEmpty ? alt : 'Imagem',
+                  ),
+                  feedback: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      width: 140,
+                      height: 100,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.8),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: accent, width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.3),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      child: imgWidget,
+                    ),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: accent.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgIcon(assetName: 'drag', size: 11, color: accent),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Arrastar',
+                          style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    widget.onInsertMediaIntoCanvas?.call(
+                      AiMediaDragData(
+                        mediaType: 'image',
+                        rawContent: src,
+                        title: alt.isNotEmpty ? alt : 'Imagem',
+                      ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: accent.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SvgIcon(assetName: 'canvas', size: 11, color: accent),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Inserir no Canvas',
+                          style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

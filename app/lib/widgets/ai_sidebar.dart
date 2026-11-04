@@ -28,6 +28,7 @@ class AiSidebar extends StatefulWidget {
   final List<String> availableNoteTitles;
   final VoidCallback onClearChat;
   final ValueChanged<AiMessage> onInsertIntoCanvas;
+  final ValueChanged<AiMediaDragData>? onInsertMediaIntoCanvas;
   final VoidCallback onOpenSettings;
   final VoidCallback? onSelectCanvasArea;
   final ValueChanged<double>? onWidthChanged;
@@ -47,6 +48,7 @@ class AiSidebar extends StatefulWidget {
     this.availableNoteTitles = const [],
     required this.onClearChat,
     required this.onInsertIntoCanvas,
+    this.onInsertMediaIntoCanvas,
     required this.onOpenSettings,
     this.onSelectCanvasArea,
     this.onWidthChanged,
@@ -392,6 +394,7 @@ class AiSidebarState extends State<AiSidebar> {
                                           message: msg,
                                           fontSize: currentFontSize,
                                           onInsertIntoCanvas: widget.onInsertIntoCanvas,
+                                          onInsertMediaIntoCanvas: widget.onInsertMediaIntoCanvas,
                                           onFollowUpPrompt: (prompt) => widget.onSubmitPrompt(prompt, const []),
                                         ),
                                       ),

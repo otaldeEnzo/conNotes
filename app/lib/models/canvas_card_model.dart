@@ -21,14 +21,201 @@ enum PdfDisplayMode {
 
 /// Modelo de Dados para Cards no Canvas Infinito (Texto, Markdown, LaTeX, Mermaid & Mídia).
 class CanvasCardModel {
+  static const double mediaHeaderHeight = 28.0;
+  static const double textHeaderHeight = 36.0;
+
   static final RegExp _latexBeginEnvRegex = RegExp(r'\\begin\{(?:aligned|gathered|matrix|bmatrix|pmatrix|cases)\}');
   static final RegExp _latexEndEnvRegex = RegExp(r'\\end\{(?:aligned|gathered|matrix|bmatrix|pmatrix|cases)\}');
   static final RegExp _latexLineSplitRegex = RegExp(r'\\\\|\n');
-  static final RegExp _latexFracRegex = RegExp(r'\\(?:frac|cfrac)');
+  static final RegExp _latexFracRegex = RegExp(r'\\(?:d?frac|cfrac)');
   static final RegExp _latexSqrtRegex = RegExp(r'\\sqrt');
-  static final RegExp _latexBigOpRegex = RegExp(r'\\(?:iint|iiint|oint|int|sum|prod)');
+  static final RegExp _latexBigOpRegex = RegExp(r'\\(?:iint|iiint|oint|int|sum|prod|bigcup|bigcap)');
+  static final RegExp _inlineMarkdownCleanupRegex = RegExp(r'(\*\*|__|~~|`)');
+  static final RegExp _svgViewBoxRegex = RegExp(
+    r'''viewBox\s*=\s*["']\s*([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)[,\s]+([-\d.]+)\s*["']''',
+    caseSensitive: false,
+  );
 
-  late final double cachedMinHeight = calculateMinHeight();
+  /// Divide o conteúdo de markdown em blocos atômicos, respeitando o separador
+  /// explícito `\n---\n` se presente, ou segmentando blocos estruturais de forma inteligente
+  /// (blocos de código ```, SVGs, fórmulas LaTeX $$, callouts > [! e títulos #).
+  static List<String> splitContentIntoBlocks(String rawContent) {
+    if (rawContent.isEmpty) return [''];
+    if (rawContent.contains('\n---\n')) {
+      return rawContent.split('\n---\n');
+    }
+
+    final lines = rawContent.split('\n');
+    final blocks = <String>[];
+    final currentTextLines = <String>[];
+
+    void flushCurrentText() {
+      if (currentTextLines.isNotEmpty) {
+        final joined = currentTextLines.join('\n').trim();
+        if (joined.isNotEmpty) {
+          blocks.add(joined);
+        }
+        currentTextLines.clear();
+      }
+    }
+
+    int i = 0;
+    while (i < lines.length) {
+      final line = lines[i];
+      final trimmed = line.trim();
+
+      if (trimmed.startsWith('```')) {
+        flushCurrentText();
+        final codeLines = <String>[line];
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.add(lines[i]);
+          i++;
+        }
+        if (i < lines.length) {
+          codeLines.add(lines[i]);
+          i++;
+        }
+        blocks.add(codeLines.join('\n').trim());
+        continue;
+      } else if (trimmed.startsWith('<svg') || trimmed.contains('<svg')) {
+        flushCurrentText();
+        final svgLines = <String>[line];
+        if (!trimmed.contains('</svg>')) {
+          i++;
+          while (i < lines.length && !lines[i].contains('</svg>')) {
+            svgLines.add(lines[i]);
+            i++;
+          }
+          if (i < lines.length) {
+            svgLines.add(lines[i]);
+            i++;
+          }
+        } else {
+          i++;
+        }
+        blocks.add(svgLines.join('\n').trim());
+        continue;
+      } else if (trimmed.startsWith(r'$$') && (trimmed.length == 2 || !trimmed.endsWith(r'$$'))) {
+        flushCurrentText();
+        final mathLines = <String>[line];
+        i++;
+        while (i < lines.length && !lines[i].trim().endsWith(r'$$')) {
+          mathLines.add(lines[i]);
+          i++;
+        }
+        if (i < lines.length) {
+          mathLines.add(lines[i]);
+          i++;
+        }
+        blocks.add(mathLines.join('\n').trim());
+        continue;
+      } else if (trimmed.startsWith(r'$$') && trimmed.endsWith(r'$$') && trimmed.length > 2) {
+        flushCurrentText();
+        blocks.add(trimmed);
+        i++;
+        continue;
+      } else if (trimmed.startsWith('> [!') || trimmed.startsWith('>[!')) {
+        flushCurrentText();
+        final calloutLines = <String>[line];
+        i++;
+        while (i < lines.length && lines[i].trim().startsWith('>')) {
+          calloutLines.add(lines[i]);
+          i++;
+        }
+        blocks.add(calloutLines.join('\n').trim());
+        continue;
+      } else if (trimmed.startsWith('# ') || trimmed.startsWith('## ') || trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
+        flushCurrentText();
+        blocks.add(trimmed);
+        i++;
+        continue;
+      } else if (trimmed.startsWith('![') && trimmed.contains('](') && trimmed.endsWith(')')) {
+        flushCurrentText();
+        blocks.add(trimmed);
+        i++;
+        continue;
+      } else {
+        currentTextLines.add(line);
+        i++;
+      }
+    }
+
+    flushCurrentText();
+
+    return blocks.isEmpty ? [''] : blocks;
+  }
+
+  double? _cachedMinHeightValue;
+  double? _lastCachedWidth;
+  String? _lastCachedContent;
+  double? _lastCachedFontSize;
+  String? _lastCachedFontFamily;
+  bool? _lastCachedIsCollapsed;
+  bool? _lastCachedLockAspectRatio;
+  double? _lastCachedOriginalAspectRatio;
+  PdfDisplayMode? _lastCachedPdfDisplayMode;
+  int? _lastCachedTotalPdfPages;
+  int? _lastCachedExcludedCount;
+
+  /// Altura mínima real medida via RenderBox do conteúdo renderizado (transiente).
+  double? measuredContentMinHeight;
+  double? measuredForWidth;
+  String? measuredForContent;
+
+  /// Indica se a altura do card de texto encolhe/expande automaticamente ao conteúdo medido (ex: cards gerados por IA ou auto-fit ativo).
+  bool isAutoFitHeight;
+
+  /// Indica se o usuário redimensionou manualmente a altura do card para ter folga extra.
+  bool hasManualSizeOverride;
+
+  /// Retorna o piso mínimo absoluto de largura para acomodar o conteúdo sem quebrar
+  double calculateMinWidth() {
+    if (cardType == CardType.pdf) return 200.0;
+    if (cardType == CardType.media) return 160.0;
+    double minW = 280.0;
+    final rawChunks = splitContentIntoBlocks(content);
+    for (final chunk in rawChunks) {
+      final trimmed = chunk.trim();
+      if (trimmed.startsWith(r'$$')) {
+        final texLen = trimmed.replaceAll(RegExp(r'\s+'), ' ').length;
+        if (texLen > 80) {
+          minW = math.max(minW, 340.0);
+        } else if (texLen > 50) {
+          minW = math.max(minW, 300.0);
+        }
+      }
+    }
+    return minW;
+  }
+
+  double get cachedMinHeight {
+    final excludedLen = excludedPageIndices.length;
+    if (_cachedMinHeightValue == null ||
+        _lastCachedWidth != width ||
+        _lastCachedContent != content ||
+        _lastCachedFontSize != fontSize ||
+        _lastCachedFontFamily != fontFamily ||
+        _lastCachedIsCollapsed != isCollapsed ||
+        _lastCachedLockAspectRatio != lockAspectRatio ||
+        _lastCachedOriginalAspectRatio != originalAspectRatio ||
+        _lastCachedPdfDisplayMode != pdfDisplayMode ||
+        _lastCachedTotalPdfPages != totalPdfPages ||
+        _lastCachedExcludedCount != excludedLen) {
+      _lastCachedWidth = width;
+      _lastCachedContent = content;
+      _lastCachedFontSize = fontSize;
+      _lastCachedFontFamily = fontFamily;
+      _lastCachedIsCollapsed = isCollapsed;
+      _lastCachedLockAspectRatio = lockAspectRatio;
+      _lastCachedOriginalAspectRatio = originalAspectRatio;
+      _lastCachedPdfDisplayMode = pdfDisplayMode;
+      _lastCachedTotalPdfPages = totalPdfPages;
+      _lastCachedExcludedCount = excludedLen;
+      _cachedMinHeightValue = calculateMinHeight();
+    }
+    return _cachedMinHeightValue!;
+  }
 
   final String id;
   final CardType cardType;
@@ -122,6 +309,11 @@ class CanvasCardModel {
     this.pdfPageGap = 56.0,
     this.isPdfLocked = false,
     this.isDetached = false,
+    this.isAutoFitHeight = false,
+    this.hasManualSizeOverride = false,
+    this.measuredContentMinHeight,
+    this.measuredForWidth,
+    this.measuredForContent,
     this.sourceMasterCardId,
     this.sourceDocumentTitle,
     this.sourcePageNumber,
@@ -170,16 +362,29 @@ class CanvasCardModel {
   Offset get center => Offset(x + width / 2.0, y + height / 2.0);
 
   /// Retorna a altura mínima requerida para acomodar todo o conteúdo sem barras de rolagem
-  double get minHeight => cachedMinHeight;
+  double get minHeight => effectiveMinHeight;
+
+  /// Retorna a altura mínima efetiva priorizando a medição real do RenderBox quando válida para a largura/conteúdo atuais.
+  double get effectiveMinHeight {
+    if (isCollapsed) return 36.0;
+    if (cardType == CardType.textLatex &&
+        measuredContentMinHeight != null &&
+        measuredForWidth != null &&
+        (measuredForWidth! - width).abs() <= 2.0 &&
+        measuredForContent == content) {
+      return measuredContentMinHeight!;
+    }
+    return cachedMinHeight;
+  }
 
   /// Retorna a altura visual efetiva do card, garantindo que todo o conteúdo caiba
   double get effectiveHeight {
     if (isCollapsed) return 36.0;
-    return math.max(height, cachedMinHeight);
+    return math.max(height, effectiveMinHeight);
   }
 
   /// Retorna a área mínima (largura * altura mínima) requerida pelo conteúdo.
-  double get minArea => width * cachedMinHeight;
+  double get minArea => width * effectiveMinHeight;
 
   /// Calcula a altura mínima necessária para que todo o conteúdo do card caiba
   /// perfeitamente sem gerar barras de rolagem (scroll) ou avisos de overflow.
@@ -221,9 +426,9 @@ class CanvasCardModel {
       return math.max(100.0, totalHeight + headerH);
     }
 
-    const headerHeight = 36.0;
-    const paddingVertical = 24.0; // 8px topo + 8px base + respiro
-    final availableTextWidth = math.max(40.0, width - 46.0); // 14px outer + 4px inner + bordas de cada lado
+    const headerHeight = textHeaderHeight;
+    const paddingVertical = 20.0; // 8px topo + 8px base + 4px bordas
+    final availableTextWidth = math.max(120.0, width - 38.0); // 14px outer + 4px inner + borda de cada lado
 
     if (content.trim().isEmpty) {
       final titleTp = TextPainter(
@@ -252,11 +457,11 @@ class CanvasCardModel {
         textDirection: TextDirection.ltr,
       )..layout(maxWidth: availableTextWidth);
 
-      final placeholderHeight = headerHeight + 24.0 + titleTp.height + 8.0 + descTp.height + 24.0;
-      return math.max(120.0, placeholderHeight);
+      final placeholderHeight = headerHeight + 20.0 + titleTp.height + 6.0 + descTp.height + 16.0;
+      return math.max(110.0, placeholderHeight);
     }
 
-    final rawChunks = content.split('\n---\n');
+    final rawChunks = splitContentIntoBlocks(content);
     double contentHeight = 0.0;
 
     for (final chunk in rawChunks) {
@@ -265,12 +470,31 @@ class CanvasCardModel {
 
       if (trimmed.startsWith('```mermaid')) {
         final lineCount = trimmed.split('\n').length;
-        contentHeight += math.max(160.0, lineCount * 22.0) + 20.0;
+        contentHeight += math.max(150.0, lineCount * 20.0) + 16.0;
+      } else if (trimmed.startsWith('```svg') || trimmed.startsWith('<svg') || trimmed.contains('<svg')) {
+        double svgBlockH = 210.0;
+        final vbMatch = _svgViewBoxRegex.firstMatch(trimmed);
+        if (vbMatch != null) {
+          final vbW = double.tryParse(vbMatch.group(3) ?? '');
+          final vbH = double.tryParse(vbMatch.group(4) ?? '');
+          if (vbW != null && vbH != null && vbW > 0 && vbH > 0) {
+            svgBlockH = (availableTextWidth / (vbW / vbH)).clamp(100.0, 520.0);
+          }
+        }
+        contentHeight += svgBlockH + 12.0;
+      } else if (trimmed.startsWith('![') && trimmed.contains('](') && trimmed.endsWith(')')) {
+        final openParen = trimmed.indexOf('](');
+        final uriPart = openParen != -1 ? trimmed.substring(openParen + 2, trimmed.length - 1).trim() : '';
+        contentHeight += uriPart.isEmpty ? 84.0 : 220.0;
       } else if (trimmed.startsWith('```')) {
-        final lineCount = trimmed.split('\n').length;
-        contentHeight += (lineCount * (fontSize * 1.45)) + 40.0;
+        final innerLines = math.max(1, trimmed.split('\n').length - 2);
+        contentHeight += (innerLines * (fontSize * 1.42)) + 32.0;
       } else if (trimmed.startsWith(r'$$')) {
         // Bloco LaTeX: extrai linhas reais de fórmulas descartando delimitadores e ambientes
+        final hasMatrix = trimmed.contains(r'\begin{matrix') ||
+            trimmed.contains(r'\begin{pmatrix') ||
+            trimmed.contains(r'\begin{bmatrix') ||
+            trimmed.contains(r'\begin{cases');
         var cleanTex = trimmed.replaceAll(r'$$', '').trim();
         cleanTex = cleanTex
             .replaceAll(_latexBeginEnvRegex, '')
@@ -280,77 +504,133 @@ class CanvasCardModel {
             .map((l) => l.trim())
             .where((l) => l.isNotEmpty)
             .toList();
-        
-        double mathBlockH = 20.0; // padding interno do container LaTeX (10px topo + 10px base)
-        for (final line in lines) {
-          final fracCount = _latexFracRegex.allMatches(line).length;
-          final sqrtCount = _latexSqrtRegex.allMatches(line).length;
-          final hasBigOp = _latexBigOpRegex.hasMatch(line);
-          if (fracCount >= 2) {
-            mathBlockH += 56.0;
-          } else if (fracCount == 1) {
-            mathBlockH += 40.0;
-          } else if (hasBigOp) {
-            mathBlockH += 44.0;
-          } else if (sqrtCount > 0) {
-            mathBlockH += 30.0;
-          } else {
-            mathBlockH += 24.0;
+
+        double mathBlockH = 16.0;
+        if (lines.isEmpty) {
+          mathBlockH += 24.0;
+        } else {
+          for (final line in lines) {
+            final fracCount = _latexFracRegex.allMatches(line).length;
+            final sqrtCount = _latexSqrtRegex.allMatches(line).length;
+            final hasBigOp = _latexBigOpRegex.hasMatch(line);
+            if (fracCount >= 2) {
+              mathBlockH += 52.0;
+            } else if (fracCount == 1) {
+              mathBlockH += 38.0;
+            } else if (hasBigOp) {
+              mathBlockH += 42.0;
+            } else if (sqrtCount > 0) {
+              mathBlockH += 28.0;
+            } else {
+              mathBlockH += hasMatrix ? 28.0 : 23.0;
+            }
           }
         }
-        contentHeight += mathBlockH + 6.0;
-      } else if (trimmed.startsWith('> [!')) {
+        contentHeight += mathBlockH + 12.0;
+      } else if (trimmed.startsWith('> [!') || trimmed.startsWith('>[!')) {
         final lines = trimmed.split('\n');
-        double calloutInner = 30.0; // Header do callout (ícone + título + padding interno)
+        double calloutInner = 28.0; // Header do callout (ícone + título + padding interno)
+        final calloutMaxWidth = math.max(80.0, availableTextWidth - 28.0);
         for (final l in lines) {
           final trimmedLine = l.trim();
-          if (trimmedLine.startsWith('> [!')) continue; // Já coberto pelo header do callout
+          if (trimmedLine.startsWith('> [!') || trimmedLine.startsWith('>[!')) continue;
           final cleanLine = trimmedLine.startsWith('>') ? trimmedLine.substring(1).trim() : trimmedLine;
-          if (cleanLine.isEmpty) continue;
+          if (cleanLine.isEmpty) {
+            calloutInner += 6.0;
+            continue;
+          }
+          final cleanPlain = cleanLine.replaceAll(_inlineMarkdownCleanupRegex, '');
+          final hasTallInlineMath = cleanLine.contains(r'\frac') || cleanLine.contains(r'\dfrac') || cleanLine.contains(r'\sum') || cleanLine.contains(r'\int');
           final tp = TextPainter(
             text: TextSpan(
-              text: cleanLine,
-              style: TextStyle(fontFamily: fontFamily, fontSize: fontSize * 0.95, height: 1.45),
+              text: cleanPlain,
+              style: TextStyle(fontFamily: fontFamily, fontSize: fontSize * 0.95, height: 1.42),
             ),
             textDirection: TextDirection.ltr,
-          )..layout(maxWidth: math.max(40.0, availableTextWidth - 32.0));
-          calloutInner += tp.height + 4.0;
+          )..layout(maxWidth: calloutMaxWidth);
+          calloutInner += tp.height + (hasTallInlineMath ? 12.0 : 3.0);
         }
-        contentHeight += calloutInner + 10.0;
+        contentHeight += calloutInner + 12.0;
+      } else if (trimmed.startsWith('# ') || trimmed.startsWith('## ') || trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
+        double headingFontSize = fontSize * 1.1;
+        String headingText = trimmed;
+        if (trimmed.startsWith('# ')) {
+          headingFontSize = fontSize * 1.45;
+          headingText = trimmed.substring(2).trim();
+        } else if (trimmed.startsWith('## ')) {
+          headingFontSize = fontSize * 1.28;
+          headingText = trimmed.substring(3).trim();
+        } else if (trimmed.startsWith('### ')) {
+          headingFontSize = fontSize * 1.15;
+          headingText = trimmed.substring(4).trim();
+        } else if (trimmed.startsWith('#### ')) {
+          headingFontSize = fontSize * 1.05;
+          headingText = trimmed.substring(5).trim();
+        }
+        headingText = headingText.replaceAll(_inlineMarkdownCleanupRegex, '');
+        final tp = TextPainter(
+          text: TextSpan(
+            text: headingText.isEmpty ? ' ' : headingText,
+            style: TextStyle(
+              fontFamily: fontFamily,
+              fontSize: headingFontSize,
+              fontWeight: FontWeight.bold,
+              height: 1.35,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: availableTextWidth);
+        contentHeight += tp.height + 12.0;
       } else {
         final lines = chunk.split('\n');
+        double paragraphH = 0.0;
         for (final line in lines) {
           final trimmedLine = line.trim();
+          if (trimmedLine.isEmpty) {
+            paragraphH += fontSize * 0.55;
+            continue;
+          }
           double lineFontSize = fontSize;
+          FontWeight lineWeight = FontWeight.normal;
+          String measurableLine = line;
           if (trimmedLine.startsWith('# ')) {
-            lineFontSize = fontSize * 1.5;
+            lineFontSize = fontSize * 1.45;
+            lineWeight = FontWeight.bold;
+            measurableLine = trimmedLine.substring(2);
           } else if (trimmedLine.startsWith('## ')) {
-            lineFontSize = fontSize * 1.3;
+            lineFontSize = fontSize * 1.28;
+            lineWeight = FontWeight.bold;
+            measurableLine = trimmedLine.substring(3);
           } else if (trimmedLine.startsWith('### ')) {
             lineFontSize = fontSize * 1.15;
+            lineWeight = FontWeight.bold;
+            measurableLine = trimmedLine.substring(4);
           }
+          measurableLine = measurableLine.replaceAll(_inlineMarkdownCleanupRegex, '');
+          final hasTallInlineMath = trimmedLine.contains(r'\frac') || trimmedLine.contains(r'\dfrac');
 
           final tp = TextPainter(
             text: TextSpan(
-              text: line.isEmpty ? ' ' : line,
+              text: measurableLine.isEmpty ? ' ' : measurableLine,
               style: TextStyle(
                 fontFamily: fontFamily,
                 fontSize: lineFontSize,
+                fontWeight: lineWeight,
                 height: 1.45,
               ),
             ),
             textDirection: TextDirection.ltr,
           )..layout(maxWidth: availableTextWidth);
 
-          contentHeight += tp.height;
+          paragraphH += tp.height + (hasTallInlineMath ? 10.0 : 0.0);
         }
-        contentHeight += 12.0;
+        contentHeight += paragraphH + 12.0;
       }
     }
 
-    final provenanceHeight = sourcePageNumber != null ? 44.0 : 0.0;
+    final provenanceHeight = sourcePageNumber != null ? 38.0 : 0.0;
     final totalMin = headerHeight + paddingVertical + contentHeight + provenanceHeight;
-    return math.max(90.0, totalMin);
+    return math.max(88.0, totalMin);
   }
 
   /// Calcula a altura necessária durante a edição ativa de um bloco específico
@@ -365,7 +645,7 @@ class CanvasCardModel {
     const paddingVertical = 24.0;
     final availableTextWidth = math.max(40.0, width - 46.0);
 
-    final rawChunks = content.split('\n---\n');
+    final rawChunks = splitContentIntoBlocks(content);
     double contentHeight = 0.0;
     final totalChunks = math.max(rawChunks.length, editingBlockIndex + 1);
 
@@ -397,6 +677,10 @@ class CanvasCardModel {
       if (trimmed.startsWith('```mermaid')) {
         final lineCount = trimmed.split('\n').length;
         contentHeight += math.max(160.0, lineCount * 22.0) + 20.0;
+      } else if (trimmed.startsWith('```svg') || (trimmed.startsWith('<svg') && trimmed.endsWith('</svg>'))) {
+        contentHeight += 220.0;
+      } else if (trimmed.startsWith('![') && trimmed.contains('](') && trimmed.endsWith(')')) {
+        contentHeight += 240.0;
       } else if (trimmed.startsWith('```')) {
         final lineCount = trimmed.split('\n').length;
         contentHeight += (lineCount * (fontSize * 1.45)) + 40.0;
@@ -491,11 +775,19 @@ class CanvasCardModel {
     }
 
     if (delta % 2 != 0) {
-      // Troca largura e altura
+      // Troca largura e altura (compensando o cabeçalho de mídia quando aplicável)
       final oldW = width;
       final oldH = height;
-      final newW = oldH;
-      final newH = oldW;
+      final double newW;
+      final double newH;
+      if (cardType == CardType.media) {
+        final oldBodyH = math.max(60.0, oldH - mediaHeaderHeight);
+        newW = oldBodyH;
+        newH = oldW + mediaHeaderHeight;
+      } else {
+        newW = oldH;
+        newH = oldW;
+      }
 
       // Deslocamento para manter o centro invariante
       x += (oldW - newW) / 2.0;
@@ -560,6 +852,8 @@ class CanvasCardModel {
     double? pdfPageGap,
     bool? isPdfLocked,
     bool? isDetached,
+    bool? isAutoFitHeight,
+    bool? hasManualSizeOverride,
     String? sourceMasterCardId,
     String? sourceDocumentTitle,
     int? sourcePageNumber,
@@ -576,18 +870,27 @@ class CanvasCardModel {
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
+    final nextWidth = width ?? this.width;
+    final nextContent = content ?? this.content;
+    final nextFontFamily = fontFamily ?? this.fontFamily;
+    final nextFontSize = fontSize ?? this.fontSize;
+    final keepMeasured = (nextWidth - this.width).abs() <= 1.5 &&
+        nextContent == this.content &&
+        nextFontFamily == this.fontFamily &&
+        nextFontSize == this.fontSize;
+
     return CanvasCardModel(
       id: id ?? this.id,
       cardType: cardType ?? this.cardType,
       title: title ?? this.title,
       x: x ?? this.x,
       y: y ?? this.y,
-      width: width ?? this.width,
+      width: nextWidth,
       height: height ?? this.height,
       minHeight: minHeight ?? _manualMinHeight,
-      content: content ?? this.content,
-      fontFamily: fontFamily ?? this.fontFamily,
-      fontSize: fontSize ?? this.fontSize,
+      content: nextContent,
+      fontFamily: nextFontFamily,
+      fontSize: nextFontSize,
       textAlign: textAlign ?? this.textAlign,
       textColor: textColor ?? this.textColor,
       highlightColor: highlightColor ?? this.highlightColor,
@@ -614,6 +917,11 @@ class CanvasCardModel {
       pdfPageGap: pdfPageGap ?? this.pdfPageGap,
       isPdfLocked: isPdfLocked ?? this.isPdfLocked,
       isDetached: isDetached ?? this.isDetached,
+      isAutoFitHeight: isAutoFitHeight ?? this.isAutoFitHeight,
+      hasManualSizeOverride: hasManualSizeOverride ?? this.hasManualSizeOverride,
+      measuredContentMinHeight: keepMeasured ? measuredContentMinHeight : null,
+      measuredForWidth: keepMeasured ? measuredForWidth : null,
+      measuredForContent: keepMeasured ? measuredForContent : null,
       sourceMasterCardId: sourceMasterCardId ?? this.sourceMasterCardId,
       sourceDocumentTitle: sourceDocumentTitle ?? this.sourceDocumentTitle,
       sourcePageNumber: sourcePageNumber ?? this.sourcePageNumber,
@@ -676,6 +984,7 @@ class CanvasCardModel {
       'pdfPageGap': pdfPageGap,
       'isPdfLocked': isPdfLocked,
       'isDetached': isDetached,
+      'isAutoFitHeight': isAutoFitHeight,
       'sourceMasterCardId': sourceMasterCardId,
       'sourceDocumentTitle': sourceDocumentTitle,
       'sourcePageNumber': sourcePageNumber,
@@ -851,6 +1160,7 @@ class CanvasCardModel {
       pdfPageGap: (map['pdfPageGap'] as num?)?.toDouble() ?? 56.0,
       isPdfLocked: map['isPdfLocked'] == true,
       isDetached: map['isDetached'] == true,
+      isAutoFitHeight: map['isAutoFitHeight'] as bool? ?? true,
       sourceMasterCardId: map['sourceMasterCardId']?.toString(),
       sourceDocumentTitle: map['sourceDocumentTitle']?.toString(),
       sourcePageNumber: (map['sourcePageNumber'] as num?)?.toInt(),
