@@ -92,9 +92,19 @@ set(RUST_CORE_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../connotes_core/target/release/c
 set(ONNX_RUNTIME_DLL "${CMAKE_CURRENT_SOURCE_DIR}/../connotes_core/target/release/onnxruntime.dll")
 if(EXISTS "${RUST_CORE_DLL}")
   install(FILES "${RUST_CORE_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${RUST_CORE_DLL}"
+    "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+  )
 endif()
 if(EXISTS "${ONNX_RUNTIME_DLL}")
   install(FILES "${ONNX_RUNTIME_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}" COMPONENT Runtime)
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${ONNX_RUNTIME_DLL}"
+    "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+  )
 endif()
 
 # Copy the native assets provided by the build.dart from all packages.

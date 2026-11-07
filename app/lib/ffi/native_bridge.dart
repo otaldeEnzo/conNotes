@@ -185,20 +185,41 @@ class ConnotesNativeBridge {
         }
 
         final candidates = <String>[
+          // Prioridade 1: Buscar diretamente a DLL compilada pelo cargo target/release
+          '$exeDir\\..\\..\\..\\..\\..\\..\\connotes_core\\target\\release\\connotes_core.dll',
+          '../connotes_core/target/release/connotes_core.dll',
+          'connotes_core/target/release/connotes_core.dll',
+          // Prioridade 2: Cargo debug
+          '$exeDir\\..\\..\\..\\..\\..\\..\\connotes_core\\target\\debug\\connotes_core.dll',
+          '../connotes_core/target/debug/connotes_core.dll',
+          'connotes_core/target/debug/connotes_core.dll',
+          // Prioridade 3: Pasta do próprio executável (onde o CMake copia)
           '$exeDir\\connotes_core.dll',
-          if (kDebugMode) ...[
-            '../connotes_core/target/release/connotes_core.dll',
-            '../connotes_core/target/debug/connotes_core.dll',
-            'connotes_core/target/release/connotes_core.dll',
-            'connotes_core/target/debug/connotes_core.dll',
-          ],
         ];
         ffi.DynamicLibrary? loadedLib;
         for (final cand in candidates) {
-          if (File(cand).existsSync()) {
+          final file = File(cand);
+          if (file.existsSync()) {
             try {
-              loadedLib = ffi.DynamicLibrary.open(File(cand).absolute.path);
-              break;
+              final lib = ffi.DynamicLibrary.open(file.absolute.path);
+              // Verifica se a DLL possui os símbolos de sincronização
+              try {
+                lib.lookup<ffi.NativeFunction<ConnotesSyncInitDeviceNative>>('connotes_sync_init_device');
+                loadedLib = lib;
+                debugPrint('[ConnotesNativeBridge] DLL com sync carregada com sucesso de: ${file.absolute.path}');
+                // Se a dll de exeDir estiver desatualizada, copia por cima para persistir
+                final exeDll = File('$exeDir\\connotes_core.dll');
+                if (exeDll.existsSync() && file.absolute.path.toLowerCase() != exeDll.absolute.path.toLowerCase()) {
+                  try {
+                    file.copySync(exeDll.path);
+                    debugPrint('[ConnotesNativeBridge] DLL do executável atualizada automaticamente.');
+                  } catch (_) {}
+                }
+                break;
+              } catch (_) {
+                // Guarda como fallback caso nenhuma DLL com sync seja encontrada
+                loadedLib ??= lib;
+              }
             } catch (_) {}
           }
         }
