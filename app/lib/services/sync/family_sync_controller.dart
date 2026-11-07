@@ -158,7 +158,7 @@ class FamilySyncController extends ChangeNotifier {
         type: 'strokesRemoved',
         noteId: note.id,
         payload: {
-          'stroke_ids': command.removedStrokes.map((s) => s.id).toList(),
+          'stroke_ids': command.strokes.map((s) => s.id).toList(),
         },
         hlc: hlc,
       );

@@ -526,6 +526,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         );
         break;
       case SettingsCategory.shortcuts:
+      case SettingsCategory.sync:
         break;
       case SettingsCategory.ai:
         updated = _settings.copyWith(

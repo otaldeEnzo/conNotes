@@ -42,13 +42,13 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: MoscaroTokens.accentBlue.withValues(alpha: 0.15),
+                  color: MoscaroTokens.auroraBlue.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const SvgIcon(
                   name: 'handoff',
                   size: 18,
-                  color: MoscaroTokens.accentBlue,
+                  color: MoscaroTokens.auroraBlue,
                 ),
               ),
               const SizedBox(width: 14),
@@ -94,7 +94,7 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
                   );
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: MoscaroTokens.accentBlue,
+                  backgroundColor: MoscaroTokens.auroraBlue,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -118,7 +118,7 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
         ).moscaroV2(
           borderRadius: 14,
           backgroundColor: const Color(0xFF131722).withValues(alpha: 0.9),
-          borderColor: MoscaroTokens.accentBlue.withValues(alpha: 0.3),
+          borderColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.3),
         );
       },
     );

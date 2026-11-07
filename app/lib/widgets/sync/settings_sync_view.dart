@@ -36,7 +36,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               // Cabeçalho da Seção
               Row(
                 children: [
-                  const SvgIcon(name: 'network', size: 24, color: MoscaroTokens.accentBlue),
+                  const SvgIcon(name: 'network', size: 24, color: MoscaroTokens.auroraBlue),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,7 +205,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               icon: const SvgIcon(name: 'network', size: 16, color: Colors.white),
               label: const Text('Iniciar Nova Família de Dispositivos'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: MoscaroTokens.accentBlue,
+                backgroundColor: MoscaroTokens.auroraBlue,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
@@ -287,12 +287,12 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: MoscaroTokens.accentBlue.withValues(alpha: 0.2),
+                          color: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: const Text(
                           'Este dispositivo',
-                          style: TextStyle(fontSize: 10, color: MoscaroTokens.accentBlue),
+                          style: TextStyle(fontSize: 10, color: MoscaroTokens.auroraBlue),
                         ),
                       ),
                     ],
@@ -368,7 +368,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
           ),
           Switch.adaptive(
             value: value,
-            activeColor: MoscaroTokens.accentBlue,
+            activeColor: MoscaroTokens.auroraBlue,
             onChanged: onChanged,
           ),
         ],

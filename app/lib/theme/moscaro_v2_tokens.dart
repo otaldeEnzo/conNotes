@@ -21,6 +21,7 @@ class MoscaroTokens {
 
   // Cores Aurora / STEM Oficiais (Atualizadas dinamicamente pelo tema ativo)
   static Color auroraBlue = const Color(0xFF00E1FF); // Acento Primário
+  static Color get accentBlue => auroraBlue; // Alias para compatibilidade
   static Color auroraPurple = const Color(0xFFA855F7); // Acento Secundário
   static const Color auroraPink = Color(0xFFFF007A); // Rosa Choque
   static const Color auroraGreen = Color(0xFF10B981); // Verde Menta

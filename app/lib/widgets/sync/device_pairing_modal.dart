@@ -121,7 +121,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             // Cabeçalho
             Row(
               children: [
-                const SvgIcon(name: 'network', size: 22, color: MoscaroTokens.accentBlue),
+                const SvgIcon(name: 'network', size: 22, color: MoscaroTokens.auroraBlue),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
@@ -311,7 +311,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: MoscaroTokens.accentBlue, width: 1.5),
+                    borderSide: const BorderSide(color: MoscaroTokens.auroraBlue, width: 1.5),
                   ),
                 ),
                 onChanged: (val) {
@@ -339,7 +339,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
         ElevatedButton(
           onPressed: _isConnecting ? null : _handleConnectPin,
           style: ElevatedButton.styleFrom(
-            backgroundColor: MoscaroTokens.accentBlue,
+            backgroundColor: MoscaroTokens.auroraBlue,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

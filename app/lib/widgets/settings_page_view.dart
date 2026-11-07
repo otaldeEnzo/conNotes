@@ -83,6 +83,8 @@ class _SettingsPageViewState extends State<SettingsPageView> {
         return 'Consulte os atalhos de teclado e modificadores rápidos de produtividade.';
       case SettingsCategory.ai:
         return 'Conecte sua chave de API para resolução de equações LaTeX e gráficos no canvas.';
+      case SettingsCategory.sync:
+        return 'Sincronização descentralizada ponto a ponto e gerenciamento de dispositivos da família.';
     }
   }
 

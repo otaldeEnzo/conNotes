@@ -72,7 +72,7 @@ class SyncStatusPill extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 7),
-                const SvgIcon(name: 'sync', size: 12, color: MoscaroTokens.accentBlue),
+                const SvgIcon(name: 'sync', size: 12, color: MoscaroTokens.auroraBlue),
                 const SizedBox(width: 5),
                 Text(
                   membersCount <= 1 ? 'Família Ativa' : '$membersCount membros',

@@ -536,10 +536,6 @@ class SvgIcon extends StatelessWidget {
     'laptop': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55A1 1 0 0 1 20.38 20H3.62a1 1 0 0 1-.9-1.45L4 16"/>
 </svg>''',
-    'tablet': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <rect x="4" y="2" width="16" height="20" rx="2" ry="2"/>
-  <line x1="12" y1="18" x2="12.01" y2="18"/>
-</svg>''',
     'smartphone': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
   <line x1="12" y1="18" x2="12.01" y2="18"/>
