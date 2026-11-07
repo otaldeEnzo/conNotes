@@ -2,6 +2,11 @@
 
 Este projeto possui um grafo de conhecimento em `graphify-out/` com estrutura de comunidades, nós centrais (*god nodes*) e relações entre arquivos.
 
+> **Inicialização / Setup de Ambiente**:
+> - Na primeira mensagem de uma sessão remota ou caso o binário `graphify` não esteja disponível, execute imediatamente:
+>   `bash .agents/setup.sh`
+> - Isso instalará/atualizará o Graphify (`graphifyy`) no ambiente Python da máquina/VM.
+
 Regras Estritas de Execução:
 - **Primeiro Passo Obrigatório**: Para QUALQUER tarefa de depuração (bugs), adição de funcionalidade, refatoração ou entendimento da base de código, execute SEMPRE `graphify query "<pergunta ou símbolo>"` como a PRIMEIRA ação.
 - **Fluxo Operacional Estrito (1-2-3-4)**:
