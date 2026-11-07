@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "app/lib/ffi/native_bridge.dart": {
-    "mtime": 1794037276.988638,
-    "seen": 1794037332.5733757,
-    "ast_hash": "aa4f18aa86eecfebd4bd4795dda49103",
+    "mtime": 1794039155.1027787,
+    "seen": 1794039241.9131095,
+    "ast_hash": "4d349a6a4cfb9b8384c3c1fedf075671",
     "semantic_hash": ""
   },
   "app/lib/handlers/ink_input_handler.dart": {
@@ -558,9 +558,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/settings_service.dart": {
-    "mtime": 1794030304.4667127,
-    "seen": 1794032101.1453247,
-    "ast_hash": "7dce59ac4bc872b924dfd5fd297eb27c",
+    "mtime": 1794038911.7338505,
+    "seen": 1794039241.9131587,
+    "ast_hash": "8e172de9dd09b59b4d77d00c66db97d1",
     "semantic_hash": ""
   },
   "app/lib/services/stylus_native_channel.dart": {
@@ -588,9 +588,9 @@
     "semantic_hash": "19916719fdfe5345cdfdfa070f6a58e7"
   },
   "app/lib/services/workspace_storage_service.dart": {
-    "mtime": 1794034098.8146727,
-    "seen": 1794034121.6459165,
-    "ast_hash": "aa3a03fbfb5f7b99cf637ee492c0138f",
+    "mtime": 1794038833.2198737,
+    "seen": 1794039241.9131732,
+    "ast_hash": "d89bb4d51a6985e43eb91e4c1d8a48ed",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_theme_controller.dart": {
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/app_session_service.dart": {
-    "mtime": 1794030304.4647129,
-    "seen": 1794032101.1452956,
-    "ast_hash": "6bc03a50c1408c32cb8ea11e22f8abd1",
+    "mtime": 1794039023.2308176,
+    "seen": 1794039241.9131355,
+    "ast_hash": "ff3368c03b938ae6d432f3d963eddc6a",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_processing_view.dart": {
