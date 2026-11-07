@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-07)
 
 ## Corpus Check
-- 419 files · ~545,263 words
+- 419 files · ~545,395 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 112 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `665e2ccd`
+- Built from commit: `1b18abd2`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1612,17 +1612,17 @@ Nodes (4): Iconography Rule, Planning & Review Workflow Rule, Project Behavioral
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `BM25`, `design_system.py`, `.generate`, `test_design_system_mode.py`?**
-  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `.generate`, `test_text_layout_resilience.py`, `BM25`, `scripts/core.py`, `detect_domain`?**
+  _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **What connects `ConnotesCreateDocumentNative`, `ConnotesCreateDocumentDart`, `ConnotesDestroyDocumentNative` to the rest of the system?**
   _4836 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.009302325581395349 - nodes in this community are weakly interconnected._
-- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `.generate`, `test_text_layout_resilience.py`, `BM25`, `scripts/core.py`, `detect_domain`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+- **Why does `Document` connect `Document` to `ffi.rs`, `UndoManager`, `TileManager`, `SpatialHashGrid`, `lib.rs`?**
+  _High betweenness centrality (0.012) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.023529411764705882 - nodes in this community are weakly interconnected._
-- **Why does `ShadcnInstaller` connect `ShadcnInstaller` to `.test_add_components_no_components`, `.test_init_dry_run`, `.test_get_installed_components_empty`, `.test_get_installed_components_with_files`, `.test_init_default_project_root`, `patch`, `.__init__`, `.check_shadcn_config`, `.test_add_components_no_config`, `.test_check_shadcn_config_exists`, `TestShadcnInstaller`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `BM25`, `design_system.py`, `.generate`, `test_design_system_mode.py`?**
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.024390243902439025 - nodes in this community are weakly interconnected._

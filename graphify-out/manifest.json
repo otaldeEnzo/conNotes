@@ -450,9 +450,9 @@
     "semantic_hash": ""
   },
   "app/lib/ffi/native_bridge.dart": {
-    "mtime": 1794036738.126644,
-    "seen": 1794036837.1828125,
-    "ast_hash": "527bf745c1d93031f1a54928784ec9a5",
+    "mtime": 1794037276.988638,
+    "seen": 1794037332.5733757,
+    "ast_hash": "aa4f18aa86eecfebd4bd4795dda49103",
     "semantic_hash": ""
   },
   "app/lib/handlers/ink_input_handler.dart": {
@@ -2778,9 +2778,9 @@
     "semantic_hash": ""
   },
   "app/windows/CMakeLists.txt": {
-    "mtime": 1794030304.4917128,
-    "seen": 1794032101.145623,
-    "ast_hash": "609f96ae586f5037b464e2a3c39d8eb3",
+    "mtime": 1794037304.2656376,
+    "seen": 1794037332.5737164,
+    "ast_hash": "f15f3bd2002a68684c87fd8cc2d14ab6",
     "semantic_hash": ""
   },
   "app/windows/flutter/CMakeLists.txt": {
