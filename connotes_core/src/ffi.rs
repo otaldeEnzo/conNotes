@@ -5,6 +5,10 @@ use uuid::Uuid;
 
 use crate::document::{Document, InkStroke, StrokePoint};
 use crate::undo::UndoManager;
+use crate::sync::{
+    compress_bytes, decompress_bytes, derive_daily_channel, derive_hourly_beacon, derive_pin_key,
+    open_payload, seal_payload, slice_into_chunks, DeviceIdentity, FamilyPassport,
+};
 
 /// Sessão completa de documento contendo estado e histórico de undo
 pub struct DocumentSession {
@@ -218,6 +222,356 @@ pub extern "C" fn connotes_free_string(ptr: *mut c_char) {
         let _ = std::panic::catch_unwind(|| unsafe {
             let _ = CString::from_raw(ptr);
         });
+    }
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push_str(&format!("{:02x}", b));
+    }
+    s
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
+}
+
+// ----------------------------------------------------------------------------
+// connotes_sync: C-ABI Exports para sincronização multi-device P2P
+// ----------------------------------------------------------------------------
+
+/// Inicializa ou gera a identidade de um dispositivo para o enxame de sync
+#[no_mangle]
+pub extern "C" fn connotes_sync_init_device(device_name_ptr: *const c_char) -> *mut c_char {
+    if device_name_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let name_str = match unsafe { CStr::from_ptr(device_name_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let identity = DeviceIdentity::generate(name_str.to_string());
+        let ed_hex = hex_encode(&identity.verifying_key().to_bytes());
+        let x_hex = hex_encode(identity.x25519_public().as_bytes());
+
+        let json = serde_json::json!({
+            "device_id": identity.device_id.to_string(),
+            "device_name": identity.device_name,
+            "signing_key_hex": hex_encode(&identity.signing_key_bytes),
+            "x25519_secret_hex": hex_encode(&identity.x25519_secret_bytes),
+            "ed25519_public_hex": ed_hex,
+            "x25519_public_hex": x_hex,
+        });
+
+        into_raw_cstring(json.to_string())
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Cria um novo FamilyPassport tendo este dispositivo como membro inicial
+#[no_mangle]
+pub extern "C" fn connotes_sync_create_family(device_name_ptr: *const c_char) -> *mut c_char {
+    if device_name_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let name_str = match unsafe { CStr::from_ptr(device_name_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let identity = DeviceIdentity::generate(name_str.to_string());
+        let passport = FamilyPassport::create_new(&identity);
+
+        let json = serde_json::json!({
+            "family_id": passport.family_id.to_string(),
+            "family_epoch": passport.family_epoch,
+            "family_secret_key_hex": hex_encode(&passport.family_secret_key),
+            "members": passport.members.iter().map(|m| {
+                serde_json::json!({
+                    "device_id": m.device_id.to_string(),
+                    "device_name": m.device_name,
+                    "ed25519_public_hex": hex_encode(&m.ed25519_public),
+                    "added_at_epoch": m.added_at_epoch,
+                })
+            }).collect::<Vec<_>>(),
+        });
+
+        into_raw_cstring(json.to_string())
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Deriva uma chave de 256 bits a partir do PIN de 6 dígitos via Argon2id
+#[no_mangle]
+pub extern "C" fn connotes_sync_derive_pin_key(pin_ptr: *const c_char, salt_ptr: *const c_char) -> *mut c_char {
+    if pin_ptr.is_null() || salt_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let pin = match unsafe { CStr::from_ptr(pin_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let salt = match unsafe { CStr::from_ptr(salt_ptr) }.to_str() {
+            Ok(s) => s.as_bytes(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        match derive_pin_key(pin, salt) {
+            Ok(key) => into_raw_cstring(hex_encode(&key)),
+            Err(_) => std::ptr::null_mut(),
+        }
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Comprime com LZ4 e sela com ChaCha20-Poly1305. Retorna hex string.
+#[no_mangle]
+pub extern "C" fn connotes_sync_seal_packet(
+    family_key_hex_ptr: *const c_char,
+    plaintext_ptr: *const c_char,
+) -> *mut c_char {
+    if family_key_hex_ptr.is_null() || plaintext_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let key_hex = match unsafe { CStr::from_ptr(family_key_hex_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let plaintext = match unsafe { CStr::from_ptr(plaintext_ptr) }.to_str() {
+            Ok(s) => s.as_bytes(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let key_bytes = match hex_decode(key_hex) {
+            Some(b) if b.len() == 32 => {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&b);
+                k
+            }
+            _ => return std::ptr::null_mut(),
+        };
+
+        let compressed = compress_bytes(plaintext);
+        match seal_payload(&key_bytes, &compressed) {
+            Ok(sealed) => into_raw_cstring(hex_encode(&sealed)),
+            Err(_) => std::ptr::null_mut(),
+        }
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Abre com ChaCha20-Poly1305 e descomprime com LZ4. Retorna UTF-8 string.
+#[no_mangle]
+pub extern "C" fn connotes_sync_open_packet(
+    family_key_hex_ptr: *const c_char,
+    sealed_hex_ptr: *const c_char,
+) -> *mut c_char {
+    if family_key_hex_ptr.is_null() || sealed_hex_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let key_hex = match unsafe { CStr::from_ptr(family_key_hex_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let sealed_hex = match unsafe { CStr::from_ptr(sealed_hex_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let key_bytes = match hex_decode(key_hex) {
+            Some(b) if b.len() == 32 => {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&b);
+                k
+            }
+            _ => return std::ptr::null_mut(),
+        };
+
+        let sealed_bytes = match hex_decode(sealed_hex) {
+            Some(b) => b,
+            None => return std::ptr::null_mut(),
+        };
+
+        let decrypted = match open_payload(&key_bytes, &sealed_bytes) {
+            Ok(d) => d,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let decompressed = match decompress_bytes(&decrypted) {
+            Ok(d) => d,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        match String::from_utf8(decompressed) {
+            Ok(s) => into_raw_cstring(s),
+            Err(_) => std::ptr::null_mut(),
+        }
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Deriva o canal diário Nostr (HMAC-SHA256) em hex
+#[no_mangle]
+pub extern "C" fn connotes_sync_derive_channel(
+    family_key_hex_ptr: *const c_char,
+    date_utc_ptr: *const c_char,
+) -> *mut c_char {
+    if family_key_hex_ptr.is_null() || date_utc_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let key_hex = match unsafe { CStr::from_ptr(family_key_hex_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let date_utc = match unsafe { CStr::from_ptr(date_utc_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let key_bytes = match hex_decode(key_hex) {
+            Some(b) if b.len() == 32 => {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&b);
+                k
+            }
+            _ => return std::ptr::null_mut(),
+        };
+
+        let chan = derive_daily_channel(&key_bytes, date_utc);
+        into_raw_cstring(hex_encode(&chan))
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Deriva o beacon horário LAN UDP (HMAC-SHA256) em hex
+#[no_mangle]
+pub extern "C" fn connotes_sync_derive_beacon(
+    family_key_hex_ptr: *const c_char,
+    hour_timestamp: u64,
+) -> *mut c_char {
+    if family_key_hex_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let key_hex = match unsafe { CStr::from_ptr(family_key_hex_ptr) }.to_str() {
+            Ok(s) => s,
+            Err(_) => return std::ptr::null_mut(),
+        };
+
+        let key_bytes = match hex_decode(key_hex) {
+            Some(b) if b.len() == 32 => {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&b);
+                k
+            }
+            _ => return std::ptr::null_mut(),
+        };
+
+        let beacon = derive_hourly_beacon(&key_bytes, hour_timestamp);
+        into_raw_cstring(hex_encode(&beacon))
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Fatia um arquivo binário em chunks CAS de 64 KB e retorna os metadados em JSON
+#[no_mangle]
+pub extern "C" fn connotes_sync_slice_blob(file_bytes_ptr: *const u8, len: usize) -> *mut c_char {
+    if file_bytes_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let slice = unsafe { std::slice::from_raw_parts(file_bytes_ptr, len) };
+        let (metadata, chunks) = slice_into_chunks(slice);
+
+        let json = serde_json::json!({
+            "blob_hash": metadata.hash_hex(),
+            "size_bytes": metadata.size_bytes,
+            "chunk_count": metadata.chunk_count,
+            "chunk_hashes": metadata.chunk_hashes.iter().map(|h| hex_encode(h)).collect::<Vec<_>>(),
+            "chunks": chunks.iter().map(|c| {
+                serde_json::json!({
+                    "chunk_index": c.chunk_index,
+                    "chunk_hash": hex_encode(&c.chunk_hash),
+                    "size": c.data.len(),
+                })
+            }).collect::<Vec<_>>(),
+        });
+
+        into_raw_cstring(json.to_string())
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ffi_sync_init_device_and_family() {
+        let dev_name = CString::new("Tablet do Enzo").unwrap();
+        let dev_ptr = connotes_sync_init_device(dev_name.as_ptr());
+        assert!(!dev_ptr.is_null());
+
+        let dev_str = unsafe { CStr::from_ptr(dev_ptr) }.to_str().unwrap();
+        let dev_json: serde_json::Value = serde_json::from_str(dev_str).unwrap();
+        assert_eq!(dev_json["device_name"], "Tablet do Enzo");
+        assert!(dev_json["device_id"].is_string());
+        connotes_free_string(dev_ptr);
+
+        let fam_ptr = connotes_sync_create_family(dev_name.as_ptr());
+        assert!(!fam_ptr.is_null());
+        let fam_str = unsafe { CStr::from_ptr(fam_ptr) }.to_str().unwrap();
+        let fam_json: serde_json::Value = serde_json::from_str(fam_str).unwrap();
+        assert_eq!(fam_json["family_epoch"], 1);
+        assert_eq!(fam_json["members"].as_array().unwrap().len(), 1);
+        connotes_free_string(fam_ptr);
+    }
+
+    #[test]
+    fn test_ffi_sync_seal_and_open_roundtrip() {
+        let key_hex = CString::new("0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20").unwrap();
+        let payload = CString::new("{\"action\": \"add_stroke\", \"points\": 42}").unwrap();
+
+        let sealed_ptr = connotes_sync_seal_packet(key_hex.as_ptr(), payload.as_ptr());
+        assert!(!sealed_ptr.is_null());
+        let sealed_str = unsafe { CStr::from_ptr(sealed_ptr) }.to_str().unwrap();
+        let sealed_cstr = CString::new(sealed_str).unwrap();
+
+        let opened_ptr = connotes_sync_open_packet(key_hex.as_ptr(), sealed_cstr.as_ptr());
+        assert!(!opened_ptr.is_null());
+        let opened_str = unsafe { CStr::from_ptr(opened_ptr) }.to_str().unwrap();
+        assert_eq!(opened_str, "{\"action\": \"add_stroke\", \"points\": 42}");
+
+        connotes_free_string(sealed_ptr);
+        connotes_free_string(opened_ptr);
+    }
+
+    #[test]
+    fn test_ffi_sync_slice_blob() {
+        let fake_pdf = vec![0xEEu8; 128 * 1024]; // 128 KB
+        let meta_ptr = connotes_sync_slice_blob(fake_pdf.as_ptr(), fake_pdf.len());
+        assert!(!meta_ptr.is_null());
+
+        let meta_str = unsafe { CStr::from_ptr(meta_ptr) }.to_str().unwrap();
+        let meta_json: serde_json::Value = serde_json::from_str(meta_str).unwrap();
+        assert_eq!(meta_json["chunk_count"], 2);
+        assert_eq!(meta_json["size_bytes"], 128 * 1024);
+
+        connotes_free_string(meta_ptr);
     }
 }
 

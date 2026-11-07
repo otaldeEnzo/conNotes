@@ -7,6 +7,7 @@ pub mod undo;
 pub mod persistence;
 pub mod ffi;
 pub mod prediction;
+pub mod sync;
 
 pub use document::*;
 pub use geometry::*;
@@ -17,4 +18,5 @@ pub use undo::*;
 pub use persistence::*;
 pub use ffi::*;
 pub use prediction::*;
+pub use sync::*;
 

@@ -7,6 +7,7 @@ import '../services/window_controls_service.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'svg_icon.dart';
+import 'sync/sync_status_pill.dart';
 
 /// Barra de título customizada do conNotes com suporte a arrasto de janela,
 /// botões nativos de controle (Minimizar, Maximizar, Fechar) e suíte de desenvolvimento
@@ -124,7 +125,11 @@ class MoscaroWindowTitleBar extends StatelessWidget {
                   ),
                 ),
 
-                // 3. Suíte de Desenvolvimento (Exclusiva do modo Debug - Eliminada em Release)
+                // 3. Pílula de Sincronização P2P da Família
+                const SyncStatusPill(),
+                const SizedBox(width: 8.0),
+
+                // 4. Suíte de Desenvolvimento (Exclusiva do modo Debug - Eliminada em Release)
                 if (kDebugMode) ...[
                   _buildDevSuiteBar(context, isLight, accent),
                   const SizedBox(width: 8.0),

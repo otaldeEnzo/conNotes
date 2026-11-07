@@ -6,6 +6,8 @@ import '../../theme/moscaro_theme_controller.dart';
 import 'home_storage_card.dart';
 import 'home_devices_card.dart';
 import 'home_notes_grid.dart';
+import '../sync/session_handoff_banner.dart';
+import '../../services/workspace_storage_service.dart';
 
 /// Visao de Dashboard Bento Grid do Home Hub conNotes (Notas & Dispositivos).
 /// Hierarquia Otimizada (Área Nobre):
@@ -51,6 +53,20 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 0. Banner de Continuidade Cross-Device ("Continuar de onde parei")
+                  SessionHandoffBanner(
+                    onOpenNote: (noteId, panX, panY, zoom) {
+                      final note = WorkspaceStorageService.instance.allNotes.firstWhere(
+                        (n) => n.id == noteId,
+                        orElse: () => NoteDocument(id: '', title: ''),
+                      );
+                      if (note.id.isNotEmpty) {
+                        widget.onOpenNote(note);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+
                   // 1. ÁREA NOBRE PRINCIPAL: Biblioteca de Notas e Cadernos
                   RepaintBoundary(
                     child: HomeNotesGrid(

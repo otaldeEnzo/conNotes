@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 
@@ -69,6 +70,31 @@ typedef ConnotesRedoDart = bool Function(ffi.Pointer<Utf8> docId);
 typedef ConnotesFreeStringNative = ffi.Void Function(ffi.Pointer<Utf8> ptr);
 typedef ConnotesFreeStringDart = void Function(ffi.Pointer<Utf8> ptr);
 
+// connotes_sync: Typedefs C-ABI
+typedef ConnotesSyncInitDeviceNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> deviceName);
+typedef ConnotesSyncInitDeviceDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> deviceName);
+
+typedef ConnotesSyncCreateFamilyNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> deviceName);
+typedef ConnotesSyncCreateFamilyDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> deviceName);
+
+typedef ConnotesSyncDerivePinKeyNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> pin, ffi.Pointer<Utf8> salt);
+typedef ConnotesSyncDerivePinKeyDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> pin, ffi.Pointer<Utf8> salt);
+
+typedef ConnotesSyncSealPacketNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> plaintext);
+typedef ConnotesSyncSealPacketDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> plaintext);
+
+typedef ConnotesSyncOpenPacketNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> sealedHex);
+typedef ConnotesSyncOpenPacketDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> sealedHex);
+
+typedef ConnotesSyncDeriveChannelNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> dateUtc);
+typedef ConnotesSyncDeriveChannelDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Pointer<Utf8> dateUtc);
+
+typedef ConnotesSyncDeriveBeaconNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Uint64 hourTimestamp);
+typedef ConnotesSyncDeriveBeaconDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, int hourTimestamp);
+
+typedef ConnotesSyncSliceBlobNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, ffi.Size len);
+typedef ConnotesSyncSliceBlobDart = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, int len);
+
 final class StylusNativeStateFfi extends ffi.Struct {
   @ffi.Bool()
   external bool is_contact;
@@ -121,6 +147,15 @@ class ConnotesNativeBridge {
 
   ConnotesGetStylusStateDart? _getStylusState;
   ConnotesQueryStylusCapsDart? _queryStylusCaps;
+
+  ConnotesSyncInitDeviceDart? _syncInitDevice;
+  ConnotesSyncCreateFamilyDart? _syncCreateFamily;
+  ConnotesSyncDerivePinKeyDart? _syncDerivePinKey;
+  ConnotesSyncSealPacketDart? _syncSealPacket;
+  ConnotesSyncOpenPacketDart? _syncOpenPacket;
+  ConnotesSyncDeriveChannelDart? _syncDeriveChannel;
+  ConnotesSyncDeriveBeaconDart? _syncDeriveBeacon;
+  ConnotesSyncSliceBlobDart? _syncSliceBlob;
 
   ConnotesNativeBridge._() {
     _init();
@@ -218,6 +253,35 @@ class ConnotesNativeBridge {
         }
       } catch (e) {
         // Ignora caso não esteja rodando nativo no Windows ou se símbolos não exportados.
+      }
+
+      try {
+        _syncInitDevice = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncInitDeviceNative>>('connotes_sync_init_device')
+            .asFunction();
+        _syncCreateFamily = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncCreateFamilyNative>>('connotes_sync_create_family')
+            .asFunction();
+        _syncDerivePinKey = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncDerivePinKeyNative>>('connotes_sync_derive_pin_key')
+            .asFunction();
+        _syncSealPacket = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncSealPacketNative>>('connotes_sync_seal_packet')
+            .asFunction();
+        _syncOpenPacket = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncOpenPacketNative>>('connotes_sync_open_packet')
+            .asFunction();
+        _syncDeriveChannel = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncDeriveChannelNative>>('connotes_sync_derive_channel')
+            .asFunction();
+        _syncDeriveBeacon = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncDeriveBeaconNative>>('connotes_sync_derive_beacon')
+            .asFunction();
+        _syncSliceBlob = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncSliceBlobNative>>('connotes_sync_slice_blob')
+            .asFunction();
+      } catch (e) {
+        debugPrint('[ConnotesNativeBridge] Sync C-ABI symbols lookup: $e');
       }
 
       _isAvailable = true;
@@ -333,5 +397,156 @@ class ConnotesNativeBridge {
       return _queryStylusCaps!();
     }
     return 2; // Padrão
+  }
+
+  // ==========================================================================
+  // connotes_sync: Métodos de Sincronização Descentralizada
+  // ==========================================================================
+
+  Map<String, dynamic>? syncInitDevice(String deviceName) {
+    if (_syncInitDevice == null) return null;
+    final namePtr = deviceName.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncInitDevice!(namePtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[syncInitDevice] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(namePtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  Map<String, dynamic>? syncCreateFamily(String deviceName) {
+    if (_syncCreateFamily == null) return null;
+    final namePtr = deviceName.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncCreateFamily!(namePtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[syncCreateFamily] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(namePtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  String? syncDerivePinKey(String pin, String salt) {
+    if (_syncDerivePinKey == null) return null;
+    final pinPtr = pin.toNativeUtf8();
+    final saltPtr = salt.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncDerivePinKey!(pinPtr, saltPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncDerivePinKey] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(pinPtr);
+      calloc.free(saltPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  String? syncSealPacket(String familyKeyHex, String plaintextJson) {
+    if (_syncSealPacket == null) return null;
+    final keyPtr = familyKeyHex.toNativeUtf8();
+    final textPtr = plaintextJson.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncSealPacket!(keyPtr, textPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncSealPacket] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(keyPtr);
+      calloc.free(textPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  String? syncOpenPacket(String familyKeyHex, String sealedHex) {
+    if (_syncOpenPacket == null) return null;
+    final keyPtr = familyKeyHex.toNativeUtf8();
+    final sealedPtr = sealedHex.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncOpenPacket!(keyPtr, sealedPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncOpenPacket] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(keyPtr);
+      calloc.free(sealedPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  String? syncDeriveChannel(String familyKeyHex, String dateUtc) {
+    if (_syncDeriveChannel == null) return null;
+    final keyPtr = familyKeyHex.toNativeUtf8();
+    final datePtr = dateUtc.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncDeriveChannel!(keyPtr, datePtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncDeriveChannel] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(keyPtr);
+      calloc.free(datePtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  String? syncDeriveBeacon(String familyKeyHex, int hourTimestamp) {
+    if (_syncDeriveBeacon == null) return null;
+    final keyPtr = familyKeyHex.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncDeriveBeacon!(keyPtr, hourTimestamp);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncDeriveBeacon] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(keyPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  Map<String, dynamic>? syncSliceBlob(Uint8List bytes) {
+    if (_syncSliceBlob == null || bytes.isEmpty) return null;
+    final ffi.Pointer<ffi.Uint8> buffer = calloc<ffi.Uint8>(bytes.length);
+    final byteList = buffer.asTypedList(bytes.length);
+    byteList.setAll(0, bytes);
+
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncSliceBlob!(buffer, bytes.length);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[syncSliceBlob] Erro: $e');
+      return null;
+    } finally {
+      calloc.free(buffer);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
   }
 }

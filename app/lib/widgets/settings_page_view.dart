@@ -14,6 +14,7 @@ import '../services/workspace_storage_service.dart';
 import '../services/windows_file_dialog_service.dart';
 import '../services/custom_font_manager.dart';
 import 'svg_icon.dart';
+import 'sync/settings_sync_view.dart';
 
 /// Visualizador Principal da Página de Configurações no Canvas (Moscaro v2 Pro Max).
 /// Transforma o canvas inteiro em uma superfície limpa de Vidro Líquido Moscaro (sem pautas ou grade).
@@ -239,6 +240,8 @@ class _SettingsPageViewState extends State<SettingsPageView> {
         return const SettingsShortcutsView();
       case SettingsCategory.ai:
         return _buildAiSettings();
+      case SettingsCategory.sync:
+        return const SettingsSyncView();
     }
   }
 

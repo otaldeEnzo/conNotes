@@ -34,7 +34,8 @@ enum SettingsCategory {
   pen,
   measurement,
   shortcuts,
-  ai;
+  ai,
+  sync;
 
   String get label {
     switch (this) {
@@ -52,6 +53,8 @@ enum SettingsCategory {
         return 'Atalhos';
       case SettingsCategory.ai:
         return 'Inteligência Artificial';
+      case SettingsCategory.sync:
+        return 'Família & Sincronização';
     }
   }
 
@@ -71,6 +74,8 @@ enum SettingsCategory {
         return 'keyboard';
       case SettingsCategory.ai:
         return 'ai';
+      case SettingsCategory.sync:
+        return 'network';
     }
   }
 }

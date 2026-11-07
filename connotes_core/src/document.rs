@@ -15,7 +15,7 @@ pub struct StrokePoint {
     pub timestamp: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct InkStroke {
     pub id: Uuid,
     pub points: Vec<StrokePoint>,

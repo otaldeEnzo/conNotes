@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../widgets/note_models.dart';
 import 'cncanvas_file_service.dart';
-
+import 'sync/family_sync_controller.dart';
 /// Gerenciador Central de Armazenamento Local-First, Workspace e Autosave do conNotes
 class WorkspaceStorageService extends ChangeNotifier {
   static final WorkspaceStorageService instance = WorkspaceStorageService._internal();
@@ -106,6 +106,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     await _ensureDirectoryStructure();
     await scanWorkspace();
     _startFileSystemWatcher();
+    await FamilySyncController.instance.init(_workspacePath);
     _isInitialized = true;
     notifyListeners();
     notesListNotifier.notifyListeners();

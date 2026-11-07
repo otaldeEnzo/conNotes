@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../widgets/undo_commands.dart';
 import '../widgets/note_models.dart';
+import '../services/sync/family_sync_controller.dart';
 
 class CanvasHistoryController extends ChangeNotifier {
   static final CanvasHistoryController instance = CanvasHistoryController._internal();
@@ -19,6 +20,7 @@ class CanvasHistoryController extends ChangeNotifier {
 
   void pushCommand(UndoCommand command, NoteDocument note, {bool execute = true}) {
     _undoManager.pushCommand(command, execute: execute, note: note);
+    FamilySyncController.instance.onCommandExecuted(command, note);
     notifyListeners();
   }
 
