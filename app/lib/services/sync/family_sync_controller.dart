@@ -87,12 +87,19 @@ class FamilySyncController extends ChangeNotifier {
 
   /// Cria uma nova família de dispositivos tendo este nó como fundador
   Future<bool> createNewFamily({required String deviceName}) async {
+    debugPrint('[FamilySyncController] createNewFamily iniciado para: $deviceName');
     final identity = bridge.syncInitDevice(deviceName);
-    if (identity == null) return false;
+    if (identity == null) {
+      debugPrint('[FamilySyncController] Erro: bridge.syncInitDevice retornou null. Símbolos nativos disponíveis: ${bridge.isSyncSymbolsAvailable}');
+      return false;
+    }
     _identityData = identity;
 
     final passport = bridge.syncCreateFamily(deviceName);
-    if (passport == null) return false;
+    if (passport == null) {
+      debugPrint('[FamilySyncController] Erro: bridge.syncCreateFamily retornou null.');
+      return false;
+    }
     _passportData = passport;
 
     await _saveSyncState();
@@ -101,6 +108,7 @@ class FamilySyncController extends ChangeNotifier {
     await _startTransport();
     _isSyncEnabled = true;
     notifyListeners();
+    debugPrint('[FamilySyncController] Família criada com sucesso! FamilyId: $familyId');
     return true;
   }
 
@@ -370,8 +378,8 @@ class FamilySyncController extends ChangeNotifier {
   }
 
   Future<void> _saveSyncState() async {
-    if (_workspacePath == null) return;
-    final syncDir = Directory(p.join(_workspacePath!, '.sync'));
+    final wsPath = _workspacePath ?? WorkspaceStorageService.instance.workspacePath;
+    final syncDir = Directory(p.join(wsPath, '.sync'));
     if (!syncDir.existsSync()) {
       await syncDir.create(recursive: true);
     }

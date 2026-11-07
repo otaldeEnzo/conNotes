@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../ffi/native_bridge.dart';
 import '../../models/sync/sync_device_model.dart';
 import '../../services/sync/family_sync_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
@@ -18,6 +19,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
   bool _syncPenSlots = true;
   bool _syncAiHistory = true;
   bool _downloadLargeBlobsMobile = false;
+  bool _isCreatingFamily = false;
 
   @override
   Widget build(BuildContext context) {
@@ -28,8 +30,8 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
         final members = syncCtrl.familyMembers;
         final isEnabled = syncCtrl.isSyncEnabled;
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -199,11 +201,59 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
           if (!isEnabled) ...[
             const SizedBox(height: 16),
             ElevatedButton.icon(
-              onPressed: () async {
-                await syncCtrl.createNewFamily(deviceName: 'Meu Dispositivo Principal');
-              },
-              icon: const SvgIcon(name: 'network', size: 16, color: Colors.white),
-              label: const Text('Iniciar Nova Família de Dispositivos'),
+              onPressed: _isCreatingFamily
+                  ? null
+                  : () async {
+                      setState(() => _isCreatingFamily = true);
+                      try {
+                        final success = await syncCtrl.createNewFamily(
+                          deviceName: 'Meu Dispositivo Principal',
+                        );
+                        if (!mounted) return;
+                        if (!success) {
+                          final isSymbolsLoaded = ConnotesNativeBridge.instance.isSyncSymbolsAvailable;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                isSymbolsLoaded
+                                    ? 'Erro ao gerar as chaves criptográficas da Família.'
+                                    : 'A biblioteca connotes_core precisa ser compilada: execute "cd connotes_core && cargo build --release"',
+                              ),
+                              backgroundColor: const Color(0xFFEF4444),
+                              duration: const Duration(seconds: 5),
+                            ),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Família criada com sucesso!'),
+                              backgroundColor: Color(0xFF10B981),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Erro inesperado: $e'),
+                              backgroundColor: const Color(0xFFEF4444),
+                            ),
+                          );
+                        }
+                      } finally {
+                        if (mounted) {
+                          setState(() => _isCreatingFamily = false);
+                        }
+                      }
+                    },
+              icon: _isCreatingFamily
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const SvgIcon(name: 'network', size: 16, color: Colors.white),
+              label: Text(_isCreatingFamily ? 'Criando Família...' : 'Iniciar Nova Família de Dispositivos'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: MoscaroTokens.auroraBlue,
                 foregroundColor: Colors.white,

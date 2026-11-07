@@ -136,6 +136,7 @@ class ConnotesNativeBridge {
   late final ffi.DynamicLibrary _processLib;
   bool _isAvailable = false;
   bool get isAvailable => _isAvailable;
+  bool get isSyncSymbolsAvailable => _syncInitDevice != null;
 
   late final ConnotesCreateDocumentDart _createDocument;
   late final ConnotesDestroyDocumentDart _destroyDocument;
@@ -404,7 +405,10 @@ class ConnotesNativeBridge {
   // ==========================================================================
 
   Map<String, dynamic>? syncInitDevice(String deviceName) {
-    if (_syncInitDevice == null) return null;
+    if (_syncInitDevice == null) {
+      debugPrint('[syncInitDevice] Símbolo connotes_sync_init_device não carregado na DLL.');
+      return null;
+    }
     final namePtr = deviceName.toNativeUtf8();
     ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
     try {
@@ -421,7 +425,10 @@ class ConnotesNativeBridge {
   }
 
   Map<String, dynamic>? syncCreateFamily(String deviceName) {
-    if (_syncCreateFamily == null) return null;
+    if (_syncCreateFamily == null) {
+      debugPrint('[syncCreateFamily] Símbolo connotes_sync_create_family não carregado na DLL.');
+      return null;
+    }
     final namePtr = deviceName.toNativeUtf8();
     ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
     try {
