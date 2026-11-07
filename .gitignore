@@ -92,8 +92,17 @@ Thumbs.db
 desktop.ini
 
 # 8. Internal Analysis Tools, Brain & Knowledge Graphs
-/graphify-out/
-graphify-out/
+# Graphify: Track core graph files for remote agents, ignore historical snapshots & cache
+graphify-out/*
+!graphify-out/graph.json
+!graphify-out/GRAPH_REPORT.md
+!graphify-out/graph.html
+!graphify-out/manifest.json
+!graphify-out/.graphify_analysis.json
+!graphify-out/.graphify_labels.json
+!graphify-out/.graphify_labels.json.sig
+!graphify-out/.graphify_root
+!graphify-out/wiki/
 .gemini/
 brain/
 *.tmp
@@ -115,6 +124,11 @@ skill.txt
 !app/**/icons/*.png
 !app/**/resources/*.ico
 !app/web/**/*.png
-# Ignorar todos os arquivos markdown (.md)
+# Ignorar todos os arquivos markdown (.md), exceto regras de agentes e relatorio graphify
 *.md
 **/*.md
+!.agents/**/*.md
+!GEMINI.md
+!AGENTS.md
+!graphify-out/GRAPH_REPORT.md
+!graphify-out/wiki/**/*.md
