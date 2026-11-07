@@ -36,7 +36,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               // Cabeçalho da Seção
               Row(
                 children: [
-                  const SvgIcon(name: 'network', size: 24, color: MoscaroTokens.auroraBlue),
+                  SvgIcon(name: 'network', size: 24, color: MoscaroTokens.auroraBlue),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -290,7 +290,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                           color: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: const Text(
+                        child: Text(
                           'Este dispositivo',
                           style: TextStyle(fontSize: 10, color: MoscaroTokens.auroraBlue),
                         ),

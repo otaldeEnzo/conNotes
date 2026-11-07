@@ -121,7 +121,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             // Cabeçalho
             Row(
               children: [
-                const SvgIcon(name: 'network', size: 22, color: MoscaroTokens.auroraBlue),
+                SvgIcon(name: 'network', size: 22, color: MoscaroTokens.auroraBlue),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text(
@@ -311,7 +311,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: const BorderSide(color: MoscaroTokens.auroraBlue, width: 1.5),
+                    borderSide: BorderSide(color: MoscaroTokens.auroraBlue, width: 1.5),
                   ),
                 ),
                 onChanged: (val) {

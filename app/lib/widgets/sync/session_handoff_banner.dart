@@ -45,7 +45,7 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
                   color: MoscaroTokens.auroraBlue.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const SvgIcon(
+                child: SvgIcon(
                   name: 'handoff',
                   size: 18,
                   color: MoscaroTokens.auroraBlue,
