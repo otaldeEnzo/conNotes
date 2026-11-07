@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'workspace_storage_service.dart';
 
 /// Modelo de Dados para a Sessão Persistente do conNotes
@@ -61,11 +62,11 @@ class AppSessionService extends ChangeNotifier {
   AppSessionData? _currentSession;
   AppSessionData? get currentSession => _currentSession;
 
-  File _getSessionFile() {
+  Future<File> _getSessionFile() async {
     try {
       final base = WorkspaceStorageService.instance.workspacePath.isNotEmpty
           ? WorkspaceStorageService.instance.workspacePath
-          : WorkspaceStorageService.getDefaultWorkspacePath();
+          : await WorkspaceStorageService.getDefaultWorkspacePath();
       final dir = Directory(base);
       if (!dir.existsSync()) {
         dir.createSync(recursive: true);
@@ -73,14 +74,19 @@ class AppSessionService extends ChangeNotifier {
       final sep = Platform.isWindows ? '\\' : '/';
       return File('$base$sep$_sessionFileName');
     } catch (_) {
-      return File(_sessionFileName);
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        return File('${dir.path}/$_sessionFileName');
+      } catch (_) {
+        return File(_sessionFileName);
+      }
     }
   }
 
   /// Carrega os dados da última sessão do disco
   Future<AppSessionData?> loadSession() async {
     try {
-      final file = _getSessionFile();
+      final file = await _getSessionFile();
       if (await file.exists()) {
         final content = await file.readAsString();
         if (content.trim().isNotEmpty) {
@@ -121,7 +127,7 @@ class AppSessionService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final file = _getSessionFile();
+      final file = await _getSessionFile();
       final content = const JsonEncoder.withIndent('  ').convert(updated.toJson());
       await file.writeAsString(content, flush: true);
     } catch (e) {

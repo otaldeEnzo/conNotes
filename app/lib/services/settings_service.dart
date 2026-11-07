@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import '../widgets/settings_models.dart';
 
 /// Serviço Singleton responsável pela persistência Local-First das configurações do conNotes.
@@ -15,46 +16,62 @@ class SettingsService extends ChangeNotifier {
   AppSettingsState get currentSettings => _settings;
   ChangeNotifier get settingsNotifier => this;
 
-  File _getSettingsFile() {
+  File? _cachedSettingsFile;
+  File? _cachedSecretsFile;
+
+  Future<File> _getSettingsFile() async {
+    if (_cachedSettingsFile != null) return _cachedSettingsFile!;
     try {
-      final userProfile = Platform.environment['USERPROFILE'] ?? Platform.environment['HOME'];
-      if (userProfile != null && userProfile.isNotEmpty) {
-        final sep = Platform.isWindows ? '\\' : '/';
-        final dirPath = '$userProfile${sep}Documents${sep}conNotes';
-        final dir = Directory(dirPath);
-        if (!dir.existsSync()) {
-          dir.createSync(recursive: true);
+      if (Platform.isWindows) {
+        final userProfile = Platform.environment['USERPROFILE'];
+        if (userProfile != null && userProfile.isNotEmpty) {
+          final dirPath = '$userProfile\\Documents\\conNotes';
+          final dir = Directory(dirPath);
+          if (!dir.existsSync()) {
+            dir.createSync(recursive: true);
+          }
+          return _cachedSettingsFile = File('$dirPath\\$_settingsFileName');
         }
-        return File('$dirPath$sep$_settingsFileName');
       }
+      final dir = await getApplicationDocumentsDirectory();
+      final targetDir = Directory('${dir.path}/conNotes');
+      if (!targetDir.existsSync()) {
+        targetDir.createSync(recursive: true);
+      }
+      return _cachedSettingsFile = File('${targetDir.path}/$_settingsFileName');
     } catch (_) {}
-    return File(_settingsFileName);
+    return _cachedSettingsFile = File(_settingsFileName);
   }
 
-  File _getSecretsFile() {
+  Future<File> _getSecretsFile() async {
+    if (_cachedSecretsFile != null) return _cachedSecretsFile!;
     try {
-      final appData = Platform.environment['LOCALAPPDATA'] ??
-          Platform.environment['APPDATA'] ??
-          Platform.environment['HOME'];
-      if (appData != null && appData.isNotEmpty) {
-        final sep = Platform.isWindows ? '\\' : '/';
-        final dirPath = Platform.isWindows
-            ? '$appData${sep}conNotes'
-            : '$appData$sep.config${sep}conNotes';
-        final dir = Directory(dirPath);
-        if (!dir.existsSync()) {
-          dir.createSync(recursive: true);
+      if (Platform.isWindows) {
+        final appData = Platform.environment['LOCALAPPDATA'] ??
+            Platform.environment['APPDATA'];
+        if (appData != null && appData.isNotEmpty) {
+          final dirPath = '$appData\\conNotes';
+          final dir = Directory(dirPath);
+          if (!dir.existsSync()) {
+            dir.createSync(recursive: true);
+          }
+          return _cachedSecretsFile = File('$dirPath\\secrets.json');
         }
-        return File('$dirPath${sep}secrets.json');
       }
+      final dir = await getApplicationSupportDirectory();
+      final targetDir = Directory('${dir.path}/conNotes');
+      if (!targetDir.existsSync()) {
+        targetDir.createSync(recursive: true);
+      }
+      return _cachedSecretsFile = File('${targetDir.path}/secrets.json');
     } catch (_) {}
-    return File('.connotes_secrets.json');
+    return _cachedSecretsFile = File('.connotes_secrets.json');
   }
 
   /// Carrega as configurações do disco ou retorna os valores padrão
   Future<AppSettingsState> loadSettings() async {
     try {
-      final file = _getSettingsFile();
+      final file = await _getSettingsFile();
       Map<String, dynamic> json = {};
       if (await file.exists()) {
         final content = await file.readAsString();
@@ -137,7 +154,7 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> _performSave(AppSettingsState settings) async {
     try {
-      final file = _getSettingsFile();
+      final file = await _getSettingsFile();
       final publicJson = Map<String, dynamic>.from(settings.toJson())
         ..remove('geminiApiKey')
         ..remove('openAiApiKey')
@@ -145,7 +162,7 @@ class SettingsService extends ChangeNotifier {
       final content = const JsonEncoder.withIndent('  ').convert(publicJson);
       await _writeAtomically(file, content);
 
-      final secretsFile = _getSecretsFile();
+      final secretsFile = await _getSecretsFile();
       final secretsContent = const JsonEncoder.withIndent('  ').convert({
         'geminiApiKey': settings.geminiApiKey,
         'openAiApiKey': settings.openAiApiKey,

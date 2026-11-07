@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import '../widgets/note_models.dart';
 import 'cncanvas_file_service.dart';
 import 'sync/family_sync_controller.dart';
@@ -88,21 +89,50 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
   }
 
-  /// Retorna o caminho padrão de Documentos do usuário no Windows / SO
-  static String getDefaultWorkspacePath() {
+  /// Retorna o caminho padrão de Documentos do usuário de forma assíncrona (compatível com Android e Desktop)
+  static Future<String> getDefaultWorkspacePath() async {
     if (Platform.isWindows) {
       final userProfile = Platform.environment['USERPROFILE'];
       if (userProfile != null && userProfile.isNotEmpty) {
         return '$userProfile\\Documents\\conNotes';
       }
     }
-    final home = Platform.environment['HOME'] ?? '.';
-    return '$home/Documents/conNotes';
+    if (Platform.isAndroid || Platform.isIOS) {
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        return '${dir.path}/conNotes';
+      } catch (_) {}
+    }
+    final home = Platform.environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      return '$home/Documents/conNotes';
+    }
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      return '${dir.path}/conNotes';
+    } catch (_) {
+      return Directory.systemTemp.path;
+    }
+  }
+
+  /// Retorna o caminho padrão de forma síncrona
+  static String getDefaultWorkspacePathSync() {
+    if (Platform.isWindows) {
+      final userProfile = Platform.environment['USERPROFILE'];
+      if (userProfile != null && userProfile.isNotEmpty) {
+        return '$userProfile\\Documents\\conNotes';
+      }
+    }
+    final home = Platform.environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      return '$home/Documents/conNotes';
+    }
+    return Directory.systemTemp.path;
   }
 
   /// Inicializa o Workspace no diretório configurado ou no padrão
   Future<void> initialize({String? customPath}) async {
-    _workspacePath = customPath ?? getDefaultWorkspacePath();
+    _workspacePath = customPath ?? await getDefaultWorkspacePath();
     await _ensureDirectoryStructure();
     await scanWorkspace();
     _startFileSystemWatcher();
