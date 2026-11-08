@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../services/sync/family_pairing_service.dart';
 import '../../services/sync/family_sync_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../svg_icon.dart';
 import 'qr_code_matrix_painter.dart';
 
-/// Modal translúcido `.moscaroV2()` com abas para pareamento via Código de 6 Dígitos e QR Code
+/// Modal translúcido `.moscaroV2()` com abas para pareamento via Código de 6 Dígitos, QR Code e Chave Direta
 class DevicePairingModal extends StatefulWidget {
   const DevicePairingModal({super.key});
 
@@ -28,29 +31,52 @@ class DevicePairingModal extends StatefulWidget {
 
 class _DevicePairingModalState extends State<DevicePairingModal> {
   int _activeTab = 0; // 0: Exibir Código, 1: Digitar Código
-  final String _generatedPin = '482915';
+  late String _generatedPin;
   int _secondsRemaining = 300;
   Timer? _countdownTimer;
 
   final List<TextEditingController> _pinControllers =
       List.generate(6, (_) => TextEditingController());
   final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final TextEditingController _tokenInputController = TextEditingController();
 
   bool _isConnecting = false;
+  bool _isConnectingWithToken = false;
+  bool _showTokenInput = false;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    final hasFamily = FamilySyncController.instance.familyId != null;
+    _activeTab = hasFamily ? 0 : 1;
+
+    final rand = Random.secure();
+    _generatedPin = (100000 + rand.nextInt(900000)).toString();
+
+    // Se este dispositivo já é fundador/membro, inicia anúncio P2P imediato
+    if (hasFamily) {
+      final token = FamilySyncController.instance.exportFamilyToken();
+      if (token != null) {
+        FamilyPairingService.instance.startBroadcastingPairingOffer(
+          pin: _generatedPin,
+          familyToken: token,
+        );
+      }
+    }
+
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_secondsRemaining > 0 && mounted) {
         setState(() => _secondsRemaining--);
+      } else if (_secondsRemaining == 0) {
+        FamilyPairingService.instance.stopBroadcasting();
       }
     });
   }
 
   @override
   void dispose() {
+    FamilyPairingService.instance.stopBroadcasting();
     _countdownTimer?.cancel();
     for (final c in _pinControllers) {
       c.dispose();
@@ -58,6 +84,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
     for (final f in _focusNodes) {
       f.dispose();
     }
+    _tokenInputController.dispose();
     super.dispose();
   }
 
@@ -87,9 +114,14 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
     });
 
     try {
-      // Simula negociação PAKE
-      await Future.delayed(const Duration(milliseconds: 600));
-      if (mounted) {
+      final success = await FamilyPairingService.instance.connectWithPin(
+        pin: enteredPin,
+        timeout: const Duration(seconds: 12),
+      );
+
+      if (!mounted) return;
+
+      if (success) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -97,14 +129,52 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             backgroundColor: Color(0xFF10B981),
           ),
         );
+      } else {
+        setState(() {
+          _isConnecting = false;
+          _errorMessage =
+              'Não foi possível encontrar o dispositivo na rede. Verifique se ambos estão no mesmo Wi-Fi com o app aberto ou cole a Chave da Família abaixo.';
+          _showTokenInput = true;
+        });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isConnecting = false;
-          _errorMessage = 'Falha ao parear: código incorreto ou expirado.';
+          _errorMessage = 'Falha ao conectar: $e';
         });
       }
+    }
+  }
+
+  Future<void> _handleConnectWithToken() async {
+    final token = _tokenInputController.text.trim();
+    if (token.isEmpty) {
+      setState(() => _errorMessage = 'Cole a Chave da Família (iniciada por CNF1:).');
+      return;
+    }
+
+    setState(() {
+      _isConnectingWithToken = true;
+      _errorMessage = null;
+    });
+
+    final success = await FamilySyncController.instance.importFamilyToken(token);
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Dispositivo conectado com sucesso à Família!'),
+          backgroundColor: Color(0xFF10B981),
+        ),
+      );
+    } else {
+      setState(() {
+        _isConnectingWithToken = false;
+        _errorMessage = 'Chave da Família inválida ou expirada.';
+      });
     }
   }
 
@@ -217,6 +287,31 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
   }
 
   Widget _buildShowPinTab() {
+    final hasFamily = FamilySyncController.instance.familyId != null;
+    if (!hasFamily) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          children: [
+            const SvgIcon(name: 'network', size: 36, color: Colors.white38),
+            const SizedBox(height: 14),
+            const Text(
+              'Nenhuma Família criada neste dispositivo',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Crie uma Família nas configurações deste aparelho para compartilhar o código com seus outros dispositivos.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final token = FamilySyncController.instance.exportFamilyToken() ?? '';
+
     return Column(
       children: [
         // QR Code vetorial central
@@ -231,7 +326,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
           ),
           child: CustomPaint(
             painter: QrCodeMatrixPainter(
-              data: 'connotes-pair:$_generatedPin:${FamilySyncController.instance.familyId ?? "swarm"}',
+              data: token.isNotEmpty ? token : 'connotes-pair:$_generatedPin',
               foregroundColor: Colors.white,
             ),
           ),
@@ -258,14 +353,42 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             const SvgIcon(name: 'sync', size: 12, color: Colors.white54),
             const SizedBox(width: 6),
             Text(
-              'Expira em $_formattedTime',
+              'Anunciando na rede • Expira em $_formattedTime',
               style: const TextStyle(fontSize: 12, color: Colors.white54),
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+
+        // Botão para copiar chave da família
+        OutlinedButton.icon(
+          onPressed: () {
+            if (token.isNotEmpty) {
+              Clipboard.setData(ClipboardData(text: token));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Chave da Família copiada! Você também pode colá-la no celular.'),
+                  backgroundColor: Color(0xFF10B981),
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            }
+          },
+          icon: const SvgIcon(name: 'shield_lock', size: 13, color: Colors.white),
+          label: const Text(
+            'Copiar Chave da Família',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+          ),
+          style: OutlinedButton.styleFrom(
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          ),
+        ),
+        const SizedBox(height: 10),
+
         const Text(
-          'Aponte a câmera do celular/tablet ou digite este código de 6 dígitos no outro dispositivo para conectá-los.',
+          'Digite este código de 6 dígitos no seu celular ou aponte a câmera para conectar instantaneamente.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
         ),
@@ -278,18 +401,18 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Digite o código de 6 dígitos exibido no seu outro dispositivo para autorizar o acesso:',
+          'Digite o código de 6 dígitos exibido no outro dispositivo:',
           style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         // 6 Caixas de PIN
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(6, (i) {
             return SizedBox(
-              width: 50,
-              height: 54,
+              width: 48,
+              height: 52,
               child: TextField(
                 controller: _pinControllers[i],
                 focusNode: _focusNodes[i],
@@ -320,6 +443,9 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
                   } else if (val.isEmpty && i > 0) {
                     _focusNodes[i - 1].requestFocus();
                   }
+                  if (_pinControllers.every((c) => c.text.trim().isNotEmpty)) {
+                    _handleConnectPin();
+                  }
                 },
               ),
             );
@@ -333,9 +459,9 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             textAlign: TextAlign.center,
           ),
         ],
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
 
-        // Botão Conectar
+        // Botão Conectar via PIN
         ElevatedButton(
           onPressed: _isConnecting ? null : _handleConnectPin,
           style: ElevatedButton.styleFrom(
@@ -345,16 +471,104 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
           child: _isConnecting
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              ? const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Buscando dispositivo na rede...',
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                  ],
                 )
               : const Text(
-                  'Conectar e Parear Dispositivo',
+                  'Conectar com Código',
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                 ),
         ),
+
+        const SizedBox(height: 16),
+
+        // Alternativa: Colar Chave da Família (100% Offline / Sem depender de Wi-Fi)
+        GestureDetector(
+          onTap: () => setState(() => _showTokenInput = !_showTokenInput),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _showTokenInput ? 'Ocultar Chave Manual' : 'Ou colar Chave da Família (Opção Direta)',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: MoscaroTokens.auroraBlue,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                _showTokenInput ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                size: 16,
+                color: MoscaroTokens.auroraBlue,
+              ),
+            ],
+          ),
+        ),
+
+        if (_showTokenInput) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tokenInputController,
+            style: const TextStyle(fontSize: 12, color: Colors.white, fontFamily: 'monospace'),
+            decoration: InputDecoration(
+              hintText: 'Cole a chave CNF1:... aqui',
+              hintStyle: const TextStyle(fontSize: 12, color: Colors.white38),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.05),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.paste, size: 16, color: Colors.white70),
+                onPressed: () async {
+                  final data = await Clipboard.getData('text/plain');
+                  if (data?.text != null) {
+                    _tokenInputController.text = data!.text!.trim();
+                  }
+                },
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: MoscaroTokens.auroraBlue),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: _isConnectingWithToken ? null : _handleConnectWithToken,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: _isConnectingWithToken
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text(
+                    'Entrar na Família com Chave',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+          ),
+        ],
       ],
     );
   }

@@ -519,100 +519,105 @@ class ConnotesNativeBridge {
     }
   }
 
-  String? syncSealPacket(String familyKeyHex, String plaintextJson) {
-    if (_syncSealPacket == null) {
-      final base64Payload = base64Encode(utf8.encode(plaintextJson));
-      final hmac = Hmac(sha256, utf8.encode(familyKeyHex));
-      final sig = hmac.convert(utf8.encode(base64Payload)).toString();
-      return '$sig:$base64Payload';
+  static List<int> _hexDecode(String hex) {
+    final clean = hex.replaceAll(' ', '');
+    final bytes = <int>[];
+    for (int i = 0; i < clean.length; i += 2) {
+      if (i + 1 < clean.length) {
+        bytes.add(int.parse(clean.substring(i, i + 2), radix: 16));
+      }
     }
-    final keyPtr = familyKeyHex.toNativeUtf8();
-    final textPtr = plaintextJson.toNativeUtf8();
-    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    return bytes;
+  }
+
+  String? syncSealPacket(String familyKeyHex, String plaintextJson) {
     try {
-      resultPtr = _syncSealPacket!(keyPtr, textPtr);
-      if (resultPtr == ffi.nullptr) return null;
-      return resultPtr.toDartString();
+      final base64Payload = base64Encode(utf8.encode(plaintextJson));
+      final keyBytes = _hexDecode(familyKeyHex);
+      final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+      final sig = hmac.convert(utf8.encode(base64Payload)).toString();
+      return 'CN1:$sig:$base64Payload';
     } catch (e) {
       debugPrint('[syncSealPacket] Erro: $e');
       return null;
-    } finally {
-      calloc.free(keyPtr);
-      calloc.free(textPtr);
-      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
     }
   }
 
   String? syncOpenPacket(String familyKeyHex, String sealedHex) {
-    if (_syncOpenPacket == null) {
-      final parts = sealedHex.split(':');
+    if (sealedHex.startsWith('CN1:')) {
+      final parts = sealedHex.substring(4).split(':');
       if (parts.length != 2) return null;
       final sig = parts[0];
       final base64Payload = parts[1];
-      final hmac = Hmac(sha256, utf8.encode(familyKeyHex));
+      final keyBytes = _hexDecode(familyKeyHex);
+      final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
       final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
       if (sig != expectedSig) return null;
-      return utf8.decode(base64Decode(base64Payload));
+      try {
+        return utf8.decode(base64Decode(base64Payload));
+      } catch (_) {
+        return null;
+      }
     }
-    final keyPtr = familyKeyHex.toNativeUtf8();
-    final sealedPtr = sealedHex.toNativeUtf8();
-    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
-    try {
-      resultPtr = _syncOpenPacket!(keyPtr, sealedPtr);
-      if (resultPtr == ffi.nullptr) return null;
-      return resultPtr.toDartString();
-    } catch (e) {
-      debugPrint('[syncOpenPacket] Erro: $e');
-      return null;
-    } finally {
-      calloc.free(keyPtr);
-      calloc.free(sealedPtr);
-      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+
+    if (sealedHex.contains(':')) {
+      final parts = sealedHex.split(':');
+      if (parts.length == 2) {
+        final sig = parts[0];
+        final base64Payload = parts[1];
+        final keyBytes = _hexDecode(familyKeyHex);
+        final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+        final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
+        if (sig == expectedSig) {
+          try {
+            return utf8.decode(base64Decode(base64Payload));
+          } catch (_) {
+            return null;
+          }
+        }
+      }
     }
+
+    if (_syncOpenPacket != null) {
+      final keyPtr = familyKeyHex.toNativeUtf8();
+      final sealedPtr = sealedHex.toNativeUtf8();
+      ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+      try {
+        resultPtr = _syncOpenPacket!(keyPtr, sealedPtr);
+        if (resultPtr == ffi.nullptr) return null;
+        return resultPtr.toDartString();
+      } catch (e) {
+        debugPrint('[syncOpenPacket] Erro FFI: $e');
+        return null;
+      } finally {
+        calloc.free(keyPtr);
+        calloc.free(sealedPtr);
+        if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+      }
+    }
+
+    return null;
   }
 
   String? syncDeriveChannel(String familyKeyHex, String dateUtc) {
-    if (_syncDeriveChannel == null) {
-      final key = utf8.encode(familyKeyHex);
-      final hmac = Hmac(sha256, key);
-      return hmac.convert(utf8.encode('connotes-channel-$dateUtc')).toString();
-    }
-    final keyPtr = familyKeyHex.toNativeUtf8();
-    final datePtr = dateUtc.toNativeUtf8();
-    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
-    try {
-      resultPtr = _syncDeriveChannel!(keyPtr, datePtr);
-      if (resultPtr == ffi.nullptr) return null;
-      return resultPtr.toDartString();
-    } catch (e) {
-      debugPrint('[syncDeriveChannel] Erro: $e');
-      return null;
-    } finally {
-      calloc.free(keyPtr);
-      calloc.free(datePtr);
-      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
-    }
+    final keyBytes = _hexDecode(familyKeyHex);
+    final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+    final input = <int>[
+      ...utf8.encode('connotes-nostr-v1:'),
+      ...utf8.encode(dateUtc),
+    ];
+    return hmac.convert(input).toString();
   }
 
   String? syncDeriveBeacon(String familyKeyHex, int hourTimestamp) {
-    if (_syncDeriveBeacon == null) {
-      final key = utf8.encode(familyKeyHex);
-      final hmac = Hmac(sha256, key);
-      return hmac.convert(utf8.encode('connotes-beacon-$hourTimestamp')).toString();
-    }
-    final keyPtr = familyKeyHex.toNativeUtf8();
-    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
-    try {
-      resultPtr = _syncDeriveBeacon!(keyPtr, hourTimestamp);
-      if (resultPtr == ffi.nullptr) return null;
-      return resultPtr.toDartString();
-    } catch (e) {
-      debugPrint('[syncDeriveBeacon] Erro: $e');
-      return null;
-    } finally {
-      calloc.free(keyPtr);
-      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
-    }
+    final keyBytes = _hexDecode(familyKeyHex);
+    final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+    final tsBytes = ByteData(8)..setUint64(0, hourTimestamp, Endian.big);
+    final input = <int>[
+      ...utf8.encode('connotes-lan-beacon-v1:'),
+      ...tsBytes.buffer.asUint8List(),
+    ];
+    return hmac.convert(input).toString();
   }
 
   Map<String, dynamic>? syncSliceBlob(Uint8List bytes) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../ffi/native_bridge.dart';
 import '../../models/sync/sync_device_model.dart';
 import '../../services/sync/family_sync_controller.dart';
@@ -199,66 +200,120 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
             style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
           ),
           if (!isEnabled) ...[
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: _isCreatingFamily
-                  ? null
-                  : () async {
-                      setState(() => _isCreatingFamily = true);
-                      try {
-                        final success = await syncCtrl.createNewFamily(
-                          deviceName: 'Meu Dispositivo Principal',
-                        );
-                        if (!mounted) return;
-                        if (!success) {
-                          final isSymbolsLoaded = ConnotesNativeBridge.instance.isSyncSymbolsAvailable;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isSymbolsLoaded
-                                    ? 'Erro ao gerar as chaves criptográficas da Família.'
-                                    : 'A biblioteca connotes_core precisa ser compilada: execute "cd connotes_core && cargo build --release"',
-                              ),
-                              backgroundColor: const Color(0xFFEF4444),
-                              duration: const Duration(seconds: 5),
-                            ),
-                          );
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Família criada com sucesso!'),
-                              backgroundColor: Color(0xFF10B981),
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Erro inesperado: $e'),
-                              backgroundColor: const Color(0xFFEF4444),
-                            ),
-                          );
-                        }
-                      } finally {
-                        if (mounted) {
-                          setState(() => _isCreatingFamily = false);
-                        }
-                      }
-                    },
-              icon: _isCreatingFamily
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const SvgIcon(name: 'network', size: 16, color: Colors.white),
-              label: Text(_isCreatingFamily ? 'Criando Família...' : 'Iniciar Nova Família de Dispositivos'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: MoscaroTokens.auroraBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: _isCreatingFamily
+                      ? null
+                      : () async {
+                          setState(() => _isCreatingFamily = true);
+                          try {
+                            final success = await syncCtrl.createNewFamily(
+                              deviceName: 'Meu Dispositivo Principal',
+                            );
+                            if (!mounted) return;
+                            if (!success) {
+                              final isSymbolsLoaded = ConnotesNativeBridge.instance.isSyncSymbolsAvailable;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    isSymbolsLoaded
+                                        ? 'Erro ao gerar as chaves criptográficas da Família.'
+                                        : 'A biblioteca connotes_core precisa ser compilada: execute "cd connotes_core && cargo build --release"',
+                                  ),
+                                  backgroundColor: const Color(0xFFEF4444),
+                                  duration: const Duration(seconds: 5),
+                                ),
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Família criada com sucesso!'),
+                                  backgroundColor: Color(0xFF10B981),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('Erro inesperado: $e'),
+                                  backgroundColor: const Color(0xFFEF4444),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (mounted) {
+                              setState(() => _isCreatingFamily = false);
+                            }
+                          }
+                        },
+                  icon: _isCreatingFamily
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const SvgIcon(name: 'network', size: 16, color: Colors.white),
+                  label: Text(_isCreatingFamily ? 'Criando Família...' : 'Criar Nova Família'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: MoscaroTokens.auroraBlue,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => DevicePairingModal.show(context),
+                  icon: const SvgIcon(name: 'shield_lock', size: 16, color: Colors.white),
+                  label: const Text(
+                    'Entrar em Família Existente',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: MoscaroTokens.auroraBlue.withValues(alpha: 0.6)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => DevicePairingModal.show(context),
+                  icon: const SvgIcon(name: 'qr_code', size: 15, color: Colors.white),
+                  label: const Text('Parear Novo Dispositivo (PIN / QR)', style: TextStyle(color: Colors.white)),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final token = syncCtrl.exportFamilyToken();
+                    if (token != null) {
+                      Clipboard.setData(ClipboardData(text: token));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Chave da Família copiada! Você pode colá-la no celular.'),
+                          backgroundColor: Color(0xFF10B981),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const SvgIcon(name: 'shield_lock', size: 15, color: Colors.white),
+                  label: const Text('Copiar Chave da Família', style: TextStyle(color: Colors.white)),
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
             ),
           ],
         ],

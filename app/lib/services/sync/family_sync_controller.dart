@@ -35,9 +35,40 @@ class FamilySyncController extends ChangeNotifier {
 
   String? get deviceId => _identityData?['device_id'] as String?;
   String? get deviceName => _identityData?['device_name'] as String?;
+  Map<String, dynamic>? get passportData => _passportData;
   String? get familyId => _passportData?['family_id'] as String?;
   int get familyEpoch => (_passportData?['family_epoch'] as num?)?.toInt() ?? 1;
   String? get familySecretKeyHex => _passportData?['family_secret_key_hex'] as String?;
+
+  /// Exporta o token compacto da família (ex: para pareamento direto ou cópia/cola)
+  String? exportFamilyToken() {
+    if (_passportData == null) return null;
+    final payload = jsonEncode(_passportData);
+    return 'CNF1:${base64UrlEncode(utf8.encode(payload))}';
+  }
+
+  /// Importa um token da família e junta o dispositivo instantaneamente à família
+  Future<bool> importFamilyToken(String token, {String? deviceName}) async {
+    try {
+      String raw = token.trim();
+      if (raw.startsWith('CNF1:')) {
+        raw = raw.substring(5);
+      }
+      final jsonStr = utf8.decode(base64Url.decode(raw));
+      final passport = jsonDecode(jsonStr) as Map<String, dynamic>;
+      final name = deviceName ??
+          (Platform.isAndroid
+              ? 'Smartphone'
+              : (Platform.isWindows ? 'Desktop' : 'Dispositivo'));
+      return await joinFamilyWithPassport(
+        deviceName: name,
+        passportJson: passport,
+      );
+    } catch (e) {
+      debugPrint('[importFamilyToken] Erro ao importar token da família: $e');
+      return false;
+    }
+  }
 
   List<SyncDeviceModel> _familyMembers = [];
   List<SyncDeviceModel> get familyMembers => _familyMembers;
