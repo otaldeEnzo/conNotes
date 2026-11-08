@@ -80,7 +80,7 @@ class SettingsService extends ChangeNotifier {
         }
       }
       // Carrega chaves de API do armazenamento privado local (fora da pasta compartilhável Documents/conNotes)
-      final secretsFile = _getSecretsFile();
+      final secretsFile = await _getSecretsFile();
       if (await secretsFile.exists()) {
         try {
           final secretsContent = await secretsFile.readAsString();
