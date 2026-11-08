@@ -3,6 +3,8 @@ import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../services/diagnostics_override_controller.dart';
+import '../../services/sync/family_sync_controller.dart';
+import '../../models/sync/sync_device_model.dart';
 import '../svg_icon.dart';
 
 /// Bento Card de Status de Dispositivos e Rede Mesh P2P
@@ -55,12 +57,17 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: MoscaroThemeController.instance,
+      listenable: Listenable.merge([
+        MoscaroThemeController.instance,
+        FamilySyncController.instance,
+      ]),
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
+        final sync = FamilySyncController.instance;
         final accent = theme.accentPrimary;
         final accentConcept = theme.calloutConceptColor;
         final isLight = MoscaroTokens.isLight;
+        final members = sync.familyMembers;
 
         final cardContent = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,7 +170,9 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              'Online / Local-First',
+                              sync.isFamilyActive
+                                  ? '${members.where((m) => m.isCurrentDevice || m.transportType != 'offline').length} Online'
+                                  : 'Local-First',
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -182,35 +191,38 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
             const SizedBox(height: 18),
 
             // 2. Lista de Dispositivos Conectados
-            _buildDeviceItem(
-              iconName: 'server',
-              name: 'Workstation STEM (Este Dispositivo)',
-              detail: '100.64.0.1 (Local) • Sincronizado agora',
-              isLocal: true,
-              isOnline: true,
-              theme: theme,
-              isLight: isLight,
-            ),
-            const SizedBox(height: 8),
-            _buildDeviceItem(
-              iconName: 'card',
-              name: 'iPad Pro M2 (Caneta Stylus)',
-              detail: '100.64.0.2 • Ha 2 min',
-              isLocal: false,
-              isOnline: true,
-              theme: theme,
-              isLight: isLight,
-            ),
-            const SizedBox(height: 8),
-            _buildDeviceItem(
-              iconName: 'rotate',
-              name: 'Galaxy Ultra (Mobile Companion)',
-              detail: '100.64.0.3 • Ha 45 min',
-              isLocal: false,
-              isOnline: false,
-              theme: theme,
-              isLight: isLight,
-            ),
+            if (members.isNotEmpty) ...[
+              for (int i = 0; i < members.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _buildDeviceItem(
+                  iconName: members[i].formFactor == 'smartphone'
+                      ? 'rotate'
+                      : (members[i].formFactor == 'tablet' ? 'card' : 'server'),
+                  name: '${members[i].name}${members[i].isCurrentDevice ? ' (Este Dispositivo)' : ''}',
+                  detail: members[i].isCurrentDevice
+                      ? 'Dispositivo Local • Sincronizado'
+                      : (members[i].transportType != 'offline'
+                          ? 'Mesh ${members[i].transportType.toUpperCase()} • ${members[i].latencyMs}ms'
+                          : 'Offline • Último contato registrado'),
+                  isLocal: members[i].isCurrentDevice,
+                  isOnline: members[i].isCurrentDevice || members[i].transportType != 'offline',
+                  theme: theme,
+                  isLight: isLight,
+                ),
+              ],
+            ] else ...[
+              _buildDeviceItem(
+                iconName: 'server',
+                name: sync.deviceName ?? 'Este Dispositivo',
+                detail: sync.isFamilyActive
+                    ? 'Família ativa • Aguardando outros dispositivos'
+                    : 'Família não configurada • Acesse Opções > Sincronização',
+                isLocal: true,
+                isOnline: true,
+                theme: theme,
+                isLight: isLight,
+              ),
+            ],
 
             const SizedBox(height: 14),
 
@@ -225,7 +237,9 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Tailscale Mesh VPN / P2P Local ativo com criptografia ponta a ponta.',
+                    sync.isFamilyActive
+                        ? 'Rede Mesh Local P2P com criptografia Ed25519 e sincronização contínua.'
+                        : 'Local-First P2P ativo. Pareie outros dispositivos em Opções > Sincronização.',
                     style: TextStyle(
                       fontSize: 10.5,
                       color: isLight ? const Color(0xFF64748B) : const Color(0xFF94A3B8),

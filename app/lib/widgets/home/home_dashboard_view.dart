@@ -8,6 +8,7 @@ import 'home_devices_card.dart';
 import 'home_notes_grid.dart';
 import '../sync/session_handoff_banner.dart';
 import '../../services/workspace_storage_service.dart';
+import '../../services/sync/family_sync_controller.dart';
 
 /// Visao de Dashboard Bento Grid do Home Hub conNotes (Notas & Dispositivos).
 /// Hierarquia Otimizada (Área Nobre):
@@ -147,12 +148,22 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                                     color: isLight ? const Color(0xFF0F172A) : Colors.white,
                                   ),
                                 ),
-                                Text(
-                                  '3 dispositivos ativos',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: isLight ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-                                  ),
+                                ListenableBuilder(
+                                  listenable: FamilySyncController.instance,
+                                  builder: (context, _) {
+                                    final sync = FamilySyncController.instance;
+                                    final count = sync.isFamilyActive ? sync.familyMembers.length : 0;
+                                    final label = sync.isFamilyActive
+                                        ? '$count ${count == 1 ? "dispositivo ativo" : "dispositivos ativos"}'
+                                        : 'Modo Local-First';
+                                    return Text(
+                                      label,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: isLight ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
+                                      ),
+                                    );
+                                  },
                                 ),
                                 const Spacer(),
                                 Container(
