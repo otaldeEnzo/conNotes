@@ -260,8 +260,8 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                             // TabBar de Configuracoes Flutuante e Centralizada
                             Positioned(
                               top: 14,
-                              left: 0,
-                              right: 0,
+                              left: 8,
+                              right: 8,
                               child: Center(
                                 child: SettingsTabBar(
                                   key: const ValueKey('home_settings_tab_bar'),

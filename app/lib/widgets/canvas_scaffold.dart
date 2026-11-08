@@ -2512,8 +2512,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               // 4. TabBar Superior (Alternância fluida entre Abas de Notas e Abas de Configurações)
               Positioned(
                 top: 48,
-                left: _isSidebarOpen ? 348 : 0,
-                right: 140,
+                left: _isSettingsOpen ? 8 : (_isSidebarOpen ? 348 : 0),
+                right: _isSettingsOpen ? 8 : (MediaQuery.sizeOf(context).width < 600 ? 16 : 140),
                 child: Center(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
