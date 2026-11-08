@@ -528,6 +528,41 @@ class WorkspaceStorageService extends ChangeNotifier {
     await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
     _recordInternalWrite(filePath, doc);
     await scanWorkspace();
+    FamilySyncController.instance.broadcastNoteUpserted(doc);
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+    return doc;
+  }
+
+  /// Garante que uma nota recebida via sincronização exista no Workspace local com o mesmo ID
+  Future<NoteDocument> ensureSyncedNoteExists({
+    required String id,
+    required String title,
+  }) async {
+    for (final note in allNotes) {
+      if (note.id == id) return note;
+    }
+
+    final folderPath = '$_workspacePath/Cadernos';
+    final dir = Directory(folderPath);
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+
+    final filePath = _resolveUniqueFilePath(folderPath, title);
+    final resolvedTitle = File(filePath).uri.pathSegments.last.replaceAll('.cncanvas', '');
+
+    final doc = NoteDocument(
+      id: id,
+      title: resolvedTitle,
+      filePath: filePath,
+    );
+
+    _liveNoteMetadata[doc.id] = (title: resolvedTitle, filePath: filePath);
+    _recordInternalWrite(filePath, doc);
+    await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
+    _recordInternalWrite(filePath, doc);
+    _rootNotes.insert(0, doc);
     notifyListeners();
     notesListNotifier.notifyListeners();
     return doc;

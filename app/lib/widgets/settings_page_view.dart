@@ -132,49 +132,52 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 16),
-                        MouseRegion(
-                          onEnter: (_) => setState(() => _isResetHovered = true),
-                          onExit: (_) => setState(() => _isResetHovered = false),
-                          child: GestureDetector(
-                            onTap: widget.onResetCategory,
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: _isResetHovered
-                                    ? (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
-                                    : (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05)),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
+                        if (widget.activeCategory != SettingsCategory.sync &&
+                            widget.activeCategory != SettingsCategory.shortcuts) ...[
+                          const SizedBox(width: 16),
+                          MouseRegion(
+                            onEnter: (_) => setState(() => _isResetHovered = true),
+                            onExit: (_) => setState(() => _isResetHovered = false),
+                            child: GestureDetector(
+                              onTap: widget.onResetCategory,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
                                   color: _isResetHovered
-                                      ? MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
-                                      : (MoscaroTokens.isLight ? Colors.black12 : Colors.white12),
-                                  width: 1.0,
+                                      ? (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
+                                      : (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05)),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: _isResetHovered
+                                        ? MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
+                                        : (MoscaroTokens.isLight ? Colors.black12 : Colors.white12),
+                                    width: 1.0,
+                                  ),
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.refresh_rounded,
-                                    size: 13,
-                                    color: _isResetHovered ? MoscaroTokens.auroraBlue : MoscaroTokens.textSecondary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Restaurar Padrões',
-                                    style: TextStyle(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.refresh_rounded,
+                                      size: 13,
                                       color: _isResetHovered ? MoscaroTokens.auroraBlue : MoscaroTokens.textSecondary,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Restaurar Padrões',
+                                      style: TextStyle(
+                                        color: _isResetHovered ? MoscaroTokens.auroraBlue : MoscaroTokens.textSecondary,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 14),

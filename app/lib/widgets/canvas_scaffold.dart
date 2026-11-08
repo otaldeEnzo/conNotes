@@ -70,6 +70,8 @@ import '../services/vm_service_client.dart';
 import '../services/canvas_clipboard_service.dart';
 import '../services/canvas_media_ocr_service.dart';
 import '../controllers/pen_slots_controller.dart';
+import '../controllers/canvas_history_controller.dart';
+import '../services/sync/family_sync_controller.dart';
 import 'settings_overlay_view.dart';
 
 class CanvasHomeScreen extends StatefulWidget {
@@ -613,6 +615,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
     // Observador Dinâmico de Temas para atualização em 0ms de traços e UI
     MoscaroThemeController.instance.addListener(_handleThemeChanged);
+    CanvasHistoryController.instance.addListener(_handleRemoteSyncUpdate);
+  }
+
+  void _handleRemoteSyncUpdate() {
+    if (!mounted) return;
+    setState(() {
+      _strokesVersion++;
+      _committedStrokesNotifier.value++;
+    });
   }
 
   void _switchToNote(NoteDocument targetNote) {
@@ -645,6 +656,14 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _committedStrokesNotifier.value++;
     _selectionUpdateNotifier.value++;
     _undoManager.clear();
+
+    FamilySyncController.instance.broadcastHandoffState(
+      noteId: targetNote.id,
+      noteTitle: targetNote.title,
+      panX: targetNote.panX,
+      panY: targetNote.panY,
+      zoom: targetNote.zoomScale,
+    );
   }
 
   @override
@@ -837,6 +856,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   void dispose() {
     _aiStreamSubscription?.cancel();
     MoscaroThemeController.instance.removeListener(_handleThemeChanged);
+    CanvasHistoryController.instance.removeListener(_handleRemoteSyncUpdate);
     SettingsService.instance.settingsNotifier.removeListener(_handleThemeChanged);
     _laserEngine.dispose();
     _bounceController.dispose();

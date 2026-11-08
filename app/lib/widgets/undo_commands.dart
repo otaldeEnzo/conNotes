@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'ink_models.dart';
 import 'note_models.dart';
 import '../models/canvas_card_model.dart';
+import '../services/sync/family_sync_controller.dart';
 
 /// Interface para todos os comandos de Undo/Redo no formato Command Pattern
 abstract class UndoCommand {
@@ -350,6 +351,8 @@ class AppUndoManager {
     if (_undoStacks[note.id]!.length > _maxHistory) {
       _undoStacks[note.id]!.removeAt(0);
     }
+
+    FamilySyncController.instance.onCommandExecuted(command, note);
   }
 
   void undo(NoteDocument note) {
@@ -358,6 +361,7 @@ class AppUndoManager {
     final command = _undoStacks[note.id]!.removeLast();
     command.undo(note);
     _redoStacks.putIfAbsent(note.id, () => []).add(command);
+    FamilySyncController.instance.onCommandUndone(command, note);
   }
 
   void redo(NoteDocument note) {
@@ -366,6 +370,7 @@ class AppUndoManager {
     final command = _redoStacks[note.id]!.removeLast();
     command.execute(note);
     _undoStacks.putIfAbsent(note.id, () => []).add(command);
+    FamilySyncController.instance.onCommandExecuted(command, note);
   }
 
   void clear() {

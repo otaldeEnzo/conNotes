@@ -115,13 +115,18 @@ class LanTransportService {
     _peerListeners.add(listener);
   }
 
-  /// Envia pulso UDP broadcast de presença
-  void _broadcastPresence() {
+  /// Envia pulso UDP broadcast de presença em todas as sub-redes IPv4 locais
+  Future<void> _broadcastPresence() async {
     if (_udpSocket == null || _currentHourBeacon == null || _tcpServer == null) return;
+
+    final formFactor = Platform.isAndroid
+        ? 'smartphone'
+        : (Platform.isWindows ? 'desktop' : 'laptop');
 
     final payload = jsonEncode({
       'id': _deviceId,
       'name': _deviceName,
+      'form_factor': formFactor,
       'tcp_port': _tcpServer!.port,
       'timestamp': DateTime.now().millisecondsSinceEpoch,
     });
@@ -129,61 +134,87 @@ class LanTransportService {
     final message = '$beaconPrefix$_currentHourBeacon:$payload';
     final bytes = utf8.encode(message);
 
-    try {
-      _udpSocket!.send(bytes, InternetAddress('255.255.255.255'), defaultPort);
-    } catch (_) {
-      // Ignora erro em interfaces sem suporte a broadcast
+    final targets = await getSubnetBroadcastAddresses();
+    for (final addr in targets) {
+      try {
+        _udpSocket?.send(bytes, addr, defaultPort);
+      } catch (_) {}
     }
+  }
+
+  /// Calcula todos os endereços de broadcast IPv4 (255.255.255.255 + x.y.z.255 de cada interface ativa)
+  static Future<List<InternetAddress>> getSubnetBroadcastAddresses() async {
+    final addresses = <String>{'255.255.255.255'};
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final parts = addr.address.split('.');
+          if (parts.length == 4) {
+            addresses.add('${parts[0]}.${parts[1]}.${parts[2]}.255');
+          }
+        }
+      }
+    } catch (_) {}
+    return addresses.map((a) => InternetAddress(a)).toList();
   }
 
   /// Processa eventos recebidos no socket UDP
   void _handleUdpEvent(RawSocketEvent event) {
     if (event != RawSocketEvent.read || _udpSocket == null) return;
 
-    final datagram = _udpSocket!.receive();
-    if (datagram == null) return;
+    Datagram? datagram;
+    while ((datagram = _udpSocket!.receive()) != null) {
+      try {
+        final raw = utf8.decode(datagram!.data);
+        if (!raw.startsWith(beaconPrefix)) continue;
 
-    try {
-      final raw = utf8.decode(datagram.data);
-      if (!raw.startsWith(beaconPrefix)) return;
+        final content = raw.substring(beaconPrefix.length);
+        final colonIndex = content.indexOf(':');
+        if (colonIndex == -1) continue;
 
-      final content = raw.substring(beaconPrefix.length);
-      final colonIndex = content.indexOf(':');
-      if (colonIndex == -1) return;
+        final beaconHash = content.substring(0, colonIndex);
+        final jsonStr = content.substring(colonIndex + 1);
 
-      final beaconHash = content.substring(0, colonIndex);
-      final jsonStr = content.substring(colonIndex + 1);
+        // Valida se o hash confere com o beacon horário da família
+        if (beaconHash != _currentHourBeacon) continue;
 
-      // Valida se o hash confere com o beacon horário da família
-      if (beaconHash != _currentHourBeacon) return;
+        final data = jsonDecode(jsonStr) as Map<String, dynamic>;
+        final peerId = data['id'] as String?;
+        final peerName = data['name'] as String?;
+        final formFactor = data['form_factor'] as String? ??
+            (peerName?.toLowerCase().contains('phone') == true ||
+                    peerName?.toLowerCase().contains('celular') == true
+                ? 'smartphone'
+                : 'desktop');
+        final peerTcpPort = (data['tcp_port'] as num?)?.toInt() ?? defaultPort;
 
-      final data = jsonDecode(jsonStr) as Map<String, dynamic>;
-      final peerId = data['id'] as String?;
-      final peerName = data['name'] as String?;
-      final peerTcpPort = (data['tcp_port'] as num?)?.toInt() ?? defaultPort;
+        // Ignora os próprios pacotes refletidos
+        if (peerId == null || peerId == _deviceId) continue;
 
-      // Ignora os próprios pacotes refletidos
-      if (peerId == null || peerId == _deviceId) return;
+        final peerAddress = datagram.address.address;
+        final peerModel = SyncDeviceModel(
+          id: peerId,
+          name: peerName ?? 'Dispositivo LAN',
+          formFactor: formFactor,
+          transportType: '$peerAddress:$peerTcpPort',
+          latencyMs: 1,
+          lastSeen: DateTime.now(),
+          ed25519PublicHex: '',
+        );
 
-      final peerAddress = datagram.address.address;
-      final peerModel = SyncDeviceModel(
-        id: peerId,
-        name: peerName ?? 'Dispositivo LAN',
-        formFactor: 'laptop',
-        transportType: '$peerAddress:$peerTcpPort',
-        latencyMs: 1,
-        lastSeen: DateTime.now(),
-        ed25519PublicHex: '',
-      );
-
-      _discoveredPeers[peerId] = peerModel;
-      _notifyPeerListeners();
-    } catch (_) {
-      // Ignora pacotes malformados
+        _discoveredPeers[peerId] = peerModel;
+        _notifyPeerListeners();
+      } catch (_) {
+        // Ignora pacotes malformados
+      }
     }
   }
 
-  /// Trata conexão de entrada TCP com novo pacote de diff
+  /// Trata conexão de entrada TCP com framing seguro para múltiplos pacotes
   void _handleTcpConnection(Socket socket) {
     final buffer = <int>[];
     int? expectedLength;
@@ -191,15 +222,27 @@ class LanTransportService {
     socket.listen(
       (data) {
         buffer.addAll(data);
-        if (expectedLength == null && buffer.length >= 4) {
-          final byteData = ByteData.sublistView(Uint8List.fromList(buffer.sublist(0, 4)));
-          expectedLength = byteData.getUint32(0, Endian.big);
-        }
+        while (true) {
+          if (expectedLength == null) {
+            if (buffer.length >= 4) {
+              final header = Uint8List.fromList(buffer.sublist(0, 4));
+              expectedLength = ByteData.sublistView(header).getUint32(0, Endian.big);
+            } else {
+              break;
+            }
+          }
 
-        if (expectedLength != null && buffer.length >= 4 + expectedLength!) {
-          final payload = Uint8List.fromList(buffer.sublist(4, 4 + expectedLength!));
-          for (final listener in _packetListeners) {
-            listener(payload, socket.remoteAddress.address);
+          if (expectedLength != null && buffer.length >= 4 + expectedLength!) {
+            final len = expectedLength!;
+            final payload = Uint8List.fromList(buffer.sublist(4, 4 + len));
+            buffer.removeRange(0, 4 + len);
+            expectedLength = null;
+
+            for (final listener in _packetListeners) {
+              listener(payload, socket.remoteAddress.address);
+            }
+          } else {
+            break;
           }
         }
       },

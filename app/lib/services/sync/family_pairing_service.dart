@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'family_sync_controller.dart';
+import 'lan_transport_service.dart';
 import 'nostr_relay_transport_service.dart';
 
 /// Serviço de coordenação de pareamento multi-dispositivo (P2P LAN UDP + Nostr Relay Fallback)
@@ -49,7 +50,7 @@ class FamilyPairingService {
       _broadcasterSocket!.broadcastEnabled = true;
       _broadcasterSocket!.listen(_handleBroadcasterUdpEvent);
 
-      _broadcastTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      _broadcastTimer = Timer.periodic(const Duration(milliseconds: 1000), (_) {
         _sendOfferPacket();
       });
       _sendOfferPacket();
@@ -82,8 +83,8 @@ class FamilyPairingService {
     _pairingRelaySockets.clear();
   }
 
-  /// Envia pacote UDP de oferta com o token da família
-  void _sendOfferPacket() {
+  /// Envia pacote UDP de oferta com o token da família para todas as sub-redes ativas
+  Future<void> _sendOfferPacket() async {
     if (_broadcasterSocket == null || _activeBroadcastingPin == null || _activeBroadcastingToken == null) {
       return;
     }
@@ -91,31 +92,34 @@ class FamilyPairingService {
     final message = 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
     final bytes = utf8.encode(message);
 
-    try {
-      _broadcasterSocket!.send(bytes, InternetAddress('255.255.255.255'), pairingPort);
-      _broadcasterSocket!.send(bytes, InternetAddress('255.255.255.255'), lanPort);
-    } catch (e) {
-      debugPrint('[FamilyPairingService] Falha ao enviar UDP offer: $e');
+    final targets = await LanTransportService.getSubnetBroadcastAddresses();
+    for (final addr in targets) {
+      try {
+        _broadcasterSocket?.send(bytes, addr, pairingPort);
+        _broadcasterSocket?.send(bytes, addr, lanPort);
+      } catch (_) {}
     }
   }
 
   void _handleBroadcasterUdpEvent(RawSocketEvent event) {
     if (event != RawSocketEvent.read || _broadcasterSocket == null) return;
 
-    final datagram = _broadcasterSocket!.receive();
-    if (datagram == null) return;
-
-    try {
-      final msg = utf8.decode(datagram.data);
-      if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
-        final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
-        if (reqPin == _activeBroadcastingPin) {
-          // Envia resposta direta unicast para quem requisitou
-          final reply = 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
-          _broadcasterSocket!.send(utf8.encode(reply), datagram.address, datagram.port);
+    Datagram? datagram;
+    while ((datagram = _broadcasterSocket!.receive()) != null) {
+      try {
+        final msg = utf8.decode(datagram!.data);
+        if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
+          final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
+          if (reqPin == _activeBroadcastingPin) {
+            // Envia resposta direta unicast para quem requisitou
+            final reply = 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
+            final replyBytes = utf8.encode(reply);
+            _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
+            _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
   }
 
   /// Conecta a uma família existente usando o PIN de 6 dígitos digitado pelo usuário
@@ -131,40 +135,53 @@ class FamilyPairingService {
 
     final cleanPin = pin.trim();
 
-    // 1. Escuta UDP local
+    // 1. Escuta UDP local (tenta bind na porta de pareamento para receber broadcasts do PC e respostas diretas)
     try {
-      clientSocket = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4,
-        0, // Porta aleatória para o cliente
-        reuseAddress: true,
-        reusePort: true,
-      );
+      try {
+        clientSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          pairingPort,
+          reuseAddress: true,
+          reusePort: true,
+        );
+      } catch (_) {
+        clientSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          0,
+          reuseAddress: true,
+        );
+      }
       clientSocket.broadcastEnabled = true;
 
       clientSocket.listen((event) {
         if (event != RawSocketEvent.read) return;
-        final d = clientSocket?.receive();
-        if (d == null) return;
-
-        try {
-          final msg = utf8.decode(d.data);
-          if (msg.startsWith('CNPAIR_OFFER:$cleanPin:')) {
-            final token = msg.substring('CNPAIR_OFFER:$cleanPin:'.length);
-            if (!completer.isCompleted) completer.complete(token);
-          }
-        } catch (_) {}
+        Datagram? d;
+        while ((d = clientSocket?.receive()) != null) {
+          try {
+            final msg = utf8.decode(d!.data);
+            if (msg.startsWith('CNPAIR_OFFER:$cleanPin:')) {
+              final token = msg.substring('CNPAIR_OFFER:$cleanPin:'.length);
+              if (!completer.isCompleted) completer.complete(token);
+            }
+          } catch (_) {}
+        }
       });
 
-      // Dispara sonda contínua procurando o host do PIN
       final probeBytes = utf8.encode('CNPAIR_REQ:$cleanPin');
+      Future<void> sendProbes() async {
+        final targets = await LanTransportService.getSubnetBroadcastAddresses();
+        for (final addr in targets) {
+          try {
+            clientSocket?.send(probeBytes, addr, pairingPort);
+            clientSocket?.send(probeBytes, addr, lanPort);
+          } catch (_) {}
+        }
+      }
+
       probeTimer = Timer.periodic(const Duration(milliseconds: 600), (_) {
-        try {
-          clientSocket?.send(probeBytes, InternetAddress('255.255.255.255'), pairingPort);
-          clientSocket?.send(probeBytes, InternetAddress('255.255.255.255'), lanPort);
-        } catch (_) {}
+        sendProbes();
       });
-      clientSocket.send(probeBytes, InternetAddress('255.255.255.255'), pairingPort);
-      clientSocket.send(probeBytes, InternetAddress('255.255.255.255'), lanPort);
+      sendProbes();
     } catch (e) {
       debugPrint('[FamilyPairingService] Erro ao abrir socket cliente UDP: $e');
     }

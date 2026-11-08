@@ -152,15 +152,74 @@ class FamilySyncController extends ChangeNotifier {
     if (identity == null) return false;
     _identityData = identity;
 
-    _passportData = passportJson;
+    final formFactor = Platform.isAndroid
+        ? 'smartphone'
+        : (Platform.isWindows ? 'desktop' : 'laptop');
+
+    final newMemberMap = {
+      'device_id': identity['device_id'],
+      'device_name': deviceName,
+      'form_factor': formFactor,
+      'transport_type': 'lan',
+      'added_at_epoch': (passportJson['family_epoch'] as num?)?.toInt() ?? 1,
+      'ed25519_public_hex': identity['ed25519_public_hex'] ?? '',
+    };
+
+    final members = List<Map<String, dynamic>>.from(
+      (passportJson['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    final existingIdx = members.indexWhere((m) => m['device_id'] == identity['device_id']);
+    if (existingIdx >= 0) {
+      members[existingIdx] = newMemberMap;
+    } else {
+      members.add(newMemberMap);
+    }
+
+    _passportData = {
+      ...passportJson,
+      'members': members,
+    };
 
     await _saveSyncState();
     _parseFamilyMembers();
 
     await _startTransport();
     _isSyncEnabled = true;
+
+    // Anuncia a entrada deste novo dispositivo para todos os outros membros da família
+    final hlc = _generateLocalHlc();
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'memberJoined',
+      noteId: '__family__',
+      payload: newMemberMap,
+      hlc: hlc,
+    ));
+
     notifyListeners();
     return true;
+  }
+
+  /// Revoga o acesso de um dispositivo da família e incrementa a época criptográfica
+  Future<void> revokeMember(String targetDeviceId) async {
+    if (_passportData == null || targetDeviceId == deviceId) return;
+
+    final members = List<Map<String, dynamic>>.from(
+      (_passportData!['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    members.removeWhere((m) => m['device_id'] == targetDeviceId);
+
+    final nextEpoch = familyEpoch + 1;
+    _passportData = {
+      ..._passportData!,
+      'family_epoch': nextEpoch,
+      'members': members,
+    };
+
+    await _saveSyncState();
+    _parseFamilyMembers();
+    notifyListeners();
   }
 
   /// Gera um carimbo HLC para uma nova operação local
@@ -180,59 +239,198 @@ class FamilySyncController extends ChangeNotifier {
   void onCommandExecuted(UndoCommand command, NoteDocument note) {
     if (!_isSyncEnabled) return;
 
+    if (command is BatchCommand) {
+      for (final sub in command.commands) {
+        onCommandExecuted(sub, note);
+      }
+      return;
+    }
+
     final hlc = _generateLocalHlc();
-    SyncOperationModel? op;
+    final List<SyncOperationModel> ops = [];
 
     if (command is AddStrokeCommand) {
-      op = SyncOperationModel(
+      ops.add(SyncOperationModel(
         type: 'strokeAdded',
         noteId: note.id,
         payload: {
+          'note_title': note.title,
           'stroke': command.stroke.toJson(),
         },
         hlc: hlc,
-      );
+      ));
     } else if (command is RemoveStrokesCommand) {
-      op = SyncOperationModel(
+      ops.add(SyncOperationModel(
         type: 'strokesRemoved',
         noteId: note.id,
         payload: {
+          'note_title': note.title,
           'stroke_ids': command.strokes.map((s) => s.id).toList(),
         },
         hlc: hlc,
-      );
+      ));
+    } else if (command is DuplicateStrokesCommand) {
+      for (final s in command.duplicatedStrokes) {
+        ops.add(SyncOperationModel(
+          type: 'strokeAdded',
+          noteId: note.id,
+          payload: {
+            'note_title': note.title,
+            'stroke': s.toJson(),
+          },
+          hlc: _generateLocalHlc(),
+        ));
+      }
+    } else if (command is MoveStrokesCommand) {
+      ops.add(SyncOperationModel(
+        type: 'strokesUpdated',
+        noteId: note.id,
+        payload: {
+          'note_title': note.title,
+          'strokes': command.updatedStrokes.map((s) => s.toJson()).toList(),
+        },
+        hlc: hlc,
+      ));
+    } else if (command is ChangeColorCommand) {
+      final updatedList = <Map<String, dynamic>>[];
+      for (final id in command.newColors.keys) {
+        final s = note.getStroke(id);
+        if (s != null) updatedList.add(s.toJson());
+      }
+      if (updatedList.isNotEmpty) {
+        ops.add(SyncOperationModel(
+          type: 'strokesUpdated',
+          noteId: note.id,
+          payload: {
+            'note_title': note.title,
+            'strokes': updatedList,
+          },
+          hlc: hlc,
+        ));
+      }
+    } else if (command is SyncCardStrokesCommand) {
+      ops.add(SyncOperationModel(
+        type: 'strokesRemoved',
+        noteId: note.id,
+        payload: {
+          'note_title': note.title,
+          'stroke_ids': command.oldStrokes.map((s) => s.id).toList(),
+        },
+        hlc: hlc,
+      ));
+      for (final s in command.newStrokes) {
+        ops.add(SyncOperationModel(
+          type: 'strokeAdded',
+          noteId: note.id,
+          payload: {
+            'note_title': note.title,
+            'stroke': s.toJson(),
+          },
+          hlc: _generateLocalHlc(),
+        ));
+      }
     } else if (command is AddCardCommand) {
-      op = SyncOperationModel(
+      ops.add(SyncOperationModel(
         type: 'cardUpserted',
         noteId: note.id,
         payload: {
+          'note_title': note.title,
           'card': command.card.toJson(),
         },
         hlc: hlc,
-      );
+      ));
     } else if (command is UpdateCardCommand) {
-      op = SyncOperationModel(
+      ops.add(SyncOperationModel(
         type: 'cardUpserted',
         noteId: note.id,
         payload: {
+          'note_title': note.title,
           'card': command.newCard.toJson(),
         },
         hlc: hlc,
-      );
+      ));
     } else if (command is RemoveCardCommand) {
-      op = SyncOperationModel(
+      ops.add(SyncOperationModel(
         type: 'cardRemoved',
         noteId: note.id,
         payload: {
+          'note_title': note.title,
           'card_id': command.card.id,
         },
         hlc: hlc,
-      );
+      ));
     }
 
-    if (op != null) {
+    for (final op in ops) {
       transport.broadcastOperation(op);
     }
+  }
+
+  /// Intercepta um comando de Undo e transmite a operação inversa para os outros aparelhos
+  void onCommandUndone(UndoCommand command, NoteDocument note) {
+    if (!_isSyncEnabled) return;
+
+    if (command is BatchCommand) {
+      for (final sub in command.commands.reversed) {
+        onCommandUndone(sub, note);
+      }
+      return;
+    }
+
+    if (command is AddStrokeCommand) {
+      onCommandExecuted(RemoveStrokesCommand([command.stroke]), note);
+    } else if (command is RemoveStrokesCommand) {
+      for (final s in command.strokes) {
+        onCommandExecuted(AddStrokeCommand(s), note);
+      }
+    } else if (command is DuplicateStrokesCommand) {
+      onCommandExecuted(RemoveStrokesCommand(command.duplicatedStrokes), note);
+    } else if (command is MoveStrokesCommand) {
+      onCommandExecuted(
+        MoveStrokesCommand(
+          originalStrokes: command.updatedStrokes,
+          updatedStrokes: command.originalStrokes,
+        ),
+        note,
+      );
+    } else if (command is ChangeColorCommand) {
+      onCommandExecuted(
+        ChangeColorCommand(
+          previousColors: command.newColors,
+          newColors: command.previousColors,
+        ),
+        note,
+      );
+    } else if (command is AddCardCommand) {
+      onCommandExecuted(RemoveCardCommand(command.card), note);
+    } else if (command is RemoveCardCommand) {
+      onCommandExecuted(AddCardCommand(command.card), note);
+    } else if (command is UpdateCardCommand) {
+      onCommandExecuted(
+        UpdateCardCommand(
+          cardId: command.cardId,
+          previousCard: command.newCard,
+          newCard: command.previousCard,
+        ),
+        note,
+      );
+    }
+  }
+
+  /// Transmite a criação ou atualização de metadados de uma nota
+  void broadcastNoteUpserted(NoteDocument note) {
+    if (!_isSyncEnabled) return;
+    final hlc = _generateLocalHlc();
+    final op = SyncOperationModel(
+      type: 'noteUpserted',
+      noteId: note.id,
+      payload: {
+        'id': note.id,
+        'title': note.title,
+      },
+      hlc: hlc,
+    );
+    transport.broadcastOperation(op);
   }
 
   /// Transmite a coordenada atual da tela para continuidade ("Continuar de onde parei")
@@ -270,11 +468,23 @@ class FamilySyncController extends ChangeNotifier {
   /// Trata operações recebidas de outros dispositivos da família
   void _handleIncomingOperation(SyncOperationModel op) {
     switch (op.type) {
+      case 'memberJoined':
+        _applyRemoteMemberJoined(op);
+        break;
+      case 'noteUpserted':
+        _ensureNoteExists(
+          op.noteId,
+          title: op.payload['title'] as String? ?? 'Nota Sincronizada',
+        );
+        break;
       case 'strokeAdded':
         _applyRemoteStroke(op);
         break;
       case 'strokesRemoved':
         _applyRemoteStrokeRemoval(op);
+        break;
+      case 'strokesUpdated':
+        _applyRemoteStrokesUpdated(op);
         break;
       case 'cardUpserted':
         _applyRemoteCardUpsert(op);
@@ -288,22 +498,64 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  void _applyRemoteStroke(SyncOperationModel op) {
-    final note = _findNoteById(op.noteId);
-    if (note == null) return;
+  void _applyRemoteMemberJoined(SyncOperationModel op) {
+    if (_passportData == null) return;
+    final newMemberId = op.payload['device_id'] as String?;
+    if (newMemberId == null || newMemberId.isEmpty) return;
+
+    final members = List<Map<String, dynamic>>.from(
+      (_passportData!['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    final idx = members.indexWhere((m) => m['device_id'] == newMemberId);
+    if (idx >= 0) {
+      members[idx] = {...members[idx], ...op.payload};
+    } else {
+      members.add(Map<String, dynamic>.from(op.payload));
+    }
+
+    _passportData = {
+      ..._passportData!,
+      'members': members,
+    };
+    _saveSyncState();
+    _parseFamilyMembers();
+    notifyListeners();
+  }
+
+  Future<NoteDocument> _ensureNoteExists(String noteId, {String? title}) async {
+    final existing = _findNoteById(noteId);
+    if (existing != null) {
+      if (title != null && title.isNotEmpty && existing.title != title) {
+        existing.title = title;
+      }
+      return existing;
+    }
+
+    final resolvedTitle = (title != null && title.isNotEmpty) ? title : 'Nota Sincronizada';
+    return await WorkspaceStorageService.instance.ensureSyncedNoteExists(
+      id: noteId,
+      title: resolvedTitle,
+    );
+  }
+
+  Future<void> _applyRemoteStroke(SyncOperationModel op) async {
+    final note = await _ensureNoteExists(
+      op.noteId,
+      title: op.payload['note_title'] as String?,
+    );
 
     try {
       final strokeJson = op.payload['stroke'] as Map<String, dynamic>;
       final stroke = InkStroke.fromJson(strokeJson);
 
-      // Adiciona o traço sem passar pelo pushCommand (não polui o Undo local!)
       note.addStroke(stroke);
       CanvasHistoryController.instance.incrementStrokesVersion();
-      WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note);
     } catch (_) {}
   }
 
-  void _applyRemoteStrokeRemoval(SyncOperationModel op) {
+  Future<void> _applyRemoteStrokeRemoval(SyncOperationModel op) async {
     final note = _findNoteById(op.noteId);
     if (note == null) return;
 
@@ -313,13 +565,32 @@ class FamilySyncController extends ChangeNotifier {
         note.removeStroke(id);
       }
       CanvasHistoryController.instance.incrementStrokesVersion();
-      WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note);
     } catch (_) {}
   }
 
-  void _applyRemoteCardUpsert(SyncOperationModel op) {
-    final note = _findNoteById(op.noteId);
-    if (note == null) return;
+  Future<void> _applyRemoteStrokesUpdated(SyncOperationModel op) async {
+    final note = await _ensureNoteExists(
+      op.noteId,
+      title: op.payload['note_title'] as String?,
+    );
+
+    try {
+      final strokesList = op.payload['strokes'] as List<dynamic>? ?? [];
+      final parsedStrokes = strokesList
+          .map((s) => InkStroke.fromJson(s as Map<String, dynamic>))
+          .toList();
+      note.updateAllStrokes(parsedStrokes);
+      CanvasHistoryController.instance.incrementStrokesVersion();
+      await WorkspaceStorageService.instance.saveNoteNow(note);
+    } catch (_) {}
+  }
+
+  Future<void> _applyRemoteCardUpsert(SyncOperationModel op) async {
+    final note = await _ensureNoteExists(
+      op.noteId,
+      title: op.payload['note_title'] as String?,
+    );
 
     try {
       final cardJson = op.payload['card'] as Map<String, dynamic>;
@@ -332,11 +603,11 @@ class FamilySyncController extends ChangeNotifier {
         note.cards.add(card);
       }
       CanvasHistoryController.instance.incrementStrokesVersion();
-      WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note);
     } catch (_) {}
   }
 
-  void _applyRemoteCardRemoval(SyncOperationModel op) {
+  Future<void> _applyRemoteCardRemoval(SyncOperationModel op) async {
     final note = _findNoteById(op.noteId);
     if (note == null) return;
 
@@ -345,13 +616,12 @@ class FamilySyncController extends ChangeNotifier {
 
     note.cards.removeWhere((c) => c.id == cardId);
     CanvasHistoryController.instance.incrementStrokesVersion();
-    WorkspaceStorageService.instance.saveNoteNow(note);
+    await WorkspaceStorageService.instance.saveNoteNow(note);
   }
 
   void _applyRemoteHandoff(SyncOperationModel op) {
     try {
       final handoff = SessionHandoffState.fromJson(op.payload);
-      // Ignora handoffs do próprio aparelho
       if (handoff.deviceId == deviceId) return;
 
       _lastHandoffState = handoff;
@@ -360,12 +630,10 @@ class FamilySyncController extends ChangeNotifier {
   }
 
   NoteDocument? _findNoteById(String noteId) {
-    return WorkspaceStorageService.instance.allNotes.firstWhere(
-      (n) => n.id == noteId,
-      orElse: () => NoteDocument(id: '', title: ''),
-    ).id.isNotEmpty
-        ? WorkspaceStorageService.instance.allNotes.firstWhere((n) => n.id == noteId)
-        : null;
+    for (final note in WorkspaceStorageService.instance.allNotes) {
+      if (note.id == noteId) return note;
+    }
+    return null;
   }
 
   void _parseFamilyMembers() {
@@ -373,7 +641,7 @@ class FamilySyncController extends ChangeNotifier {
     final membersList = _passportData!['members'] as List<dynamic>? ?? [];
 
     _familyMembers = membersList.map((m) {
-      final map = m as Map<String, dynamic>;
+      final map = Map<String, dynamic>.from(m as Map);
       return SyncDeviceModel.fromJson({
         ...map,
         'is_current_device': map['device_id'] == deviceId,
@@ -383,11 +651,14 @@ class FamilySyncController extends ChangeNotifier {
 
   void _updatePeerStatuses(List<SyncDeviceModel> activePeers) {
     final activeMap = {for (final p in activePeers) p.id: p};
+    final existingIds = _familyMembers.map((m) => m.id).toSet();
 
-    _familyMembers = _familyMembers.map((member) {
-      if (activeMap.containsKey(member.id)) {
+    final updatedMembers = _familyMembers.map((member) {
+      final activePeer = activeMap[member.id];
+      if (activePeer != null) {
         return member.copyWith(
-          transportType: 'lan',
+          transportType: activePeer.transportType,
+          formFactor: activePeer.formFactor,
           latencyMs: 1,
           lastSeen: DateTime.now(),
         );
@@ -395,6 +666,14 @@ class FamilySyncController extends ChangeNotifier {
       return member;
     }).toList();
 
+    // Auto-registra membros da família recém-pareados descobertos pelo beacon autenticado da família
+    for (final peer in activePeers) {
+      if (!existingIds.contains(peer.id)) {
+        updatedMembers.add(peer.copyWith(isCurrentDevice: peer.id == deviceId));
+      }
+    }
+
+    _familyMembers = updatedMembers;
     notifyListeners();
   }
 

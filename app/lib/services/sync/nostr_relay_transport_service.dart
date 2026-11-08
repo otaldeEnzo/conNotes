@@ -12,7 +12,8 @@ class NostrRelayTransportService {
     'wss://relay.primal.net',
   ];
 
-  final List<WebSocket> _activeSockets = [];
+  final Map<String, WebSocket> _activeSockets = {};
+  final Set<String> _connectingUrls = {};
   final List<String> _relayUrls;
   final List<void Function(String hexPayload, String relayUrl)> _envelopeListeners = [];
 
@@ -100,7 +101,7 @@ class NostrRelayTransportService {
     final message = jsonEncode(['EVENT', fullEvent]);
     int successfulSends = 0;
 
-    for (final socket in _activeSockets) {
+    for (final socket in _activeSockets.values) {
       try {
         socket.add(message);
         successfulSends++;
@@ -117,30 +118,33 @@ class NostrRelayTransportService {
 
   Future<void> _connectAllRelays() async {
     for (final url in _relayUrls) {
-      if (_isAlreadyConnected(url)) continue;
+      if (_isAlreadyConnected(url) || _connectingUrls.contains(url)) continue;
 
+      _connectingUrls.add(url);
       try {
         final socket = await WebSocket.connect(url).timeout(const Duration(seconds: 4));
-        _activeSockets.add(socket);
+        _activeSockets[url] = socket;
         _isConnected = true;
 
         _subscribeRelay(socket);
 
         socket.listen(
           (message) => _handleRelayMessage(message, url),
-          onError: (_) => _removeSocket(socket),
-          onDone: () => _removeSocket(socket),
+          onError: (_) => _removeSocket(url, socket),
+          onDone: () => _removeSocket(url, socket),
           cancelOnError: true,
         );
       } catch (_) {
         // Ignora falhas pontuais de relay individual
+      } finally {
+        _connectingUrls.remove(url);
       }
     }
   }
 
   bool _isAlreadyConnected(String url) {
-    // Verificação simplificada
-    return false;
+    final socket = _activeSockets[url];
+    return socket != null && socket.readyState == WebSocket.open;
   }
 
   void _subscribeRelay(WebSocket socket) {
@@ -162,7 +166,7 @@ class NostrRelayTransportService {
   }
 
   void _resubscribeAll() {
-    for (final socket in _activeSockets) {
+    for (final socket in _activeSockets.values) {
       _subscribeRelay(socket);
     }
   }
@@ -189,8 +193,10 @@ class NostrRelayTransportService {
     }
   }
 
-  void _removeSocket(WebSocket socket) {
-    _activeSockets.remove(socket);
+  void _removeSocket(String url, WebSocket socket) {
+    if (_activeSockets[url] == socket) {
+      _activeSockets.remove(url);
+    }
     try {
       socket.close();
     } catch (_) {}
@@ -207,12 +213,13 @@ class NostrRelayTransportService {
     _dailyChannelTimer?.cancel();
     _dailyChannelTimer = null;
 
-    for (final socket in _activeSockets) {
+    for (final socket in _activeSockets.values) {
       try {
         await socket.close();
       } catch (_) {}
     }
     _activeSockets.clear();
+    _connectingUrls.clear();
     _isConnected = false;
   }
 }

@@ -105,12 +105,16 @@ class SyncTransportCoordinator {
 
   /// Adiciona um ouvinte para operações CRDT recebidas e decifradas
   void addOperationListener(void Function(SyncOperationModel op) listener) {
-    _operationListeners.add(listener);
+    if (!_operationListeners.contains(listener)) {
+      _operationListeners.add(listener);
+    }
   }
 
   /// Adiciona um ouvinte para novos peers descobertos
   void addPeersListener(void Function(List<SyncDeviceModel> peers) listener) {
-    _peersListeners.add(listener);
+    if (!_peersListeners.contains(listener)) {
+      _peersListeners.add(listener);
+    }
   }
 
   void _handleIncomingLanPacket(Uint8List packetBytes, String peerAddress) {
@@ -127,7 +131,7 @@ class SyncTransportCoordinator {
   void _processSealedEnvelope(String sealedHex) {
     if (_familyKeyHex == null) return;
 
-    // Decifra com ChaCha20-Poly1305 + descompacta LZ4 no Rust nativo
+    // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (ou envelope autenticado CN1)
     final plainJson = bridge.syncOpenPacket(_familyKeyHex!, sealedHex);
     if (plainJson == null) return;
 
@@ -140,10 +144,10 @@ class SyncTransportCoordinator {
       if (_processedHlcTimestamps.contains(hlcKey)) return;
       _processedHlcTimestamps.add(hlcKey);
 
-      // Limita o histórico de desduplicação em memória para evitar vazamento
-      if (_processedHlcTimestamps.len > 5000) {
-        _processedHlcTimestamps.clear();
-        _processedHlcTimestamps.add(hlcKey);
+      // Limita o histórico de desduplicação em memória preservando os mais recentes
+      if (_processedHlcTimestamps.length > 5000) {
+        final toRemove = _processedHlcTimestamps.take(2500).toList();
+        _processedHlcTimestamps.removeAll(toRemove);
       }
 
       for (final listener in _operationListeners) {
@@ -179,8 +183,4 @@ class SyncTransportCoordinator {
     _peersListeners.clear();
     _processedHlcTimestamps.clear();
   }
-}
-
-extension on Set {
-  int get len => length;
 }

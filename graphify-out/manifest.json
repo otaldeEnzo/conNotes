@@ -414,9 +414,9 @@
     "semantic_hash": ""
   },
   "app/lib/controllers/canvas_history_controller.dart": {
-    "mtime": 1794034026.4236734,
-    "seen": 1794034121.6458278,
-    "ast_hash": "e602a7f3110f9152194d6f4a28fb88a9",
+    "mtime": 1794126407.3367536,
+    "seen": 1794126610.503677,
+    "ast_hash": "09de6850eb5c2ef2bcc35d754244afdb",
     "semantic_hash": ""
   },
   "app/lib/controllers/canvas_input_context.dart": {
@@ -588,9 +588,9 @@
     "semantic_hash": "19916719fdfe5345cdfdfa070f6a58e7"
   },
   "app/lib/services/workspace_storage_service.dart": {
-    "mtime": 1794038833.2198737,
-    "seen": 1794039241.9131732,
-    "ast_hash": "d89bb4d51a6985e43eb91e4c1d8a48ed",
+    "mtime": 1794126363.691753,
+    "seen": 1794126610.5037594,
+    "ast_hash": "75ee98b30070435d6b079144e6230bf6",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_theme_controller.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1794123172.07152,
-    "seen": 1794123216.2233634,
-    "ast_hash": "33cfaf58d107e882c6105e473a7d87de",
+    "mtime": 1794126492.6717553,
+    "seen": 1794126610.503786,
+    "ast_hash": "d1075ff430c65729823a66a1c488515e",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -1020,9 +1020,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_page_view.dart": {
-    "mtime": 1794036084.5366511,
-    "seen": 1794036120.6072793,
-    "ast_hash": "3f13a12fcfdfcfa82790c8c0c6430f8e",
+    "mtime": 1794126593.809757,
+    "seen": 1794126610.5038755,
+    "ast_hash": "cf9bd829e733608fdede318274d58dc9",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_sandbox_card.dart": {
@@ -1188,9 +1188,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/undo_commands.dart": {
-    "mtime": 1794030304.4847128,
-    "seen": 1794032101.145469,
-    "ast_hash": "7eabf6a00efc35fc0b94d9122684647d",
+    "mtime": 1794126391.6437533,
+    "seen": 1794126610.5039117,
+    "ast_hash": "f9f1f6b7a8cbd509a123e1eacab026c4",
     "semantic_hash": ""
   },
   "app/lib/widgets/zoom_hud_pill.dart": {
@@ -2850,21 +2850,21 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/lan_transport_service.dart": {
-    "mtime": 1794033333.913681,
-    "seen": 1794033408.748913,
-    "ast_hash": "14f469d03542234bde13c9cd0fca8e58",
+    "mtime": 1794126197.0957499,
+    "seen": 1794126610.5037506,
+    "ast_hash": "e9ad56206c2e9857a891220655128692",
     "semantic_hash": ""
   },
   "app/lib/services/sync/nostr_relay_transport_service.dart": {
-    "mtime": 1794033350.200681,
-    "seen": 1794033408.7489147,
-    "ast_hash": "8a40df69d2a0e69de8154c25bf8e36b4",
+    "mtime": 1794126272.9947512,
+    "seen": 1794126610.503752,
+    "ast_hash": "92a72e871262df52fdd42ffa7b572aa1",
     "semantic_hash": ""
   },
   "app/lib/services/sync/sync_transport_coordinator.dart": {
-    "mtime": 1794033367.1386807,
-    "seen": 1794033408.748916,
-    "ast_hash": "b9ce7621bd8b2133e914065c0b2b765f",
+    "mtime": 1794126289.5617516,
+    "seen": 1794126610.5037532,
+    "ast_hash": "f4b9be5cb953a56dd3be4bb1a167708a",
     "semantic_hash": ""
   },
   "app/lib/services/sync/blob_cas_service.dart": {
@@ -2874,9 +2874,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_sync_controller.dart": {
-    "mtime": 1794124917.9777267,
-    "seen": 1794125055.630148,
-    "ast_hash": "a9916cfac6adc92e0292dd9b6a3bc41e",
+    "mtime": 1794126348.3187525,
+    "seen": 1794126610.5037494,
+    "ast_hash": "586b48f72155c21d7bf0d0ec4e049244",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {
@@ -2898,9 +2898,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/settings_sync_view.dart": {
-    "mtime": 1794125036.1137288,
-    "seen": 1794125055.6303062,
-    "ast_hash": "1cb573a13911c5860386e730b64210c4",
+    "mtime": 1794126510.3867555,
+    "seen": 1794126610.5038967,
+    "ast_hash": "b69cb64c2ac4f038a0896cb615c4a47c",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/sync_status_pill.dart": {
@@ -2910,9 +2910,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_pairing_service.dart": {
-    "mtime": 1794124936.908727,
-    "seen": 1794125055.6301463,
-    "ast_hash": "8b655c94ec85901d030bd7ce11ecb0fb",
+    "mtime": 1794126241.0427506,
+    "seen": 1794126610.503748,
+    "ast_hash": "af3397d7ffe48e8c476ac702d8c27f97",
     "semantic_hash": ""
   }
 }

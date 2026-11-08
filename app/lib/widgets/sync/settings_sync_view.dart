@@ -428,8 +428,15 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
             IconButton(
               icon: const SvgIcon(name: 'trash', size: 16, color: Colors.white54),
               tooltip: 'Revogar Acesso deste Dispositivo',
-              onPressed: () {
-                // Rotação de época via FamilySyncController
+              onPressed: () async {
+                await FamilySyncController.instance.revokeMember(member.id);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Acesso de "${member.name}" revogado (Época #${FamilySyncController.instance.familyEpoch}).'),
+                    backgroundColor: const Color(0xFFEF4444),
+                  ),
+                );
               },
             ),
         ],
