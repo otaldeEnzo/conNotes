@@ -529,7 +529,7 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
             child: CustomPaint(
               size: Size.infinite,
               isComplex: true,
-              willChange: false,
+              willChange: true,
               painter: CommittedStrokesPainter(
                 strokes: widget.note.strokes,
                 strokesCount: widget.note.strokes.length,

@@ -16,18 +16,12 @@ class TileSubChunk {
   ui.Picture? _filteredPicture;
   int _filteredHiddenHash = 0;
   bool isDirty = true;
-  InkStroke? _pendingAppendStroke;
 
   bool get isFull => strokes.length >= maxChunkSize;
   bool get isEmpty => strokes.isEmpty;
 
   void addStroke(InkStroke stroke) {
     strokes.add(stroke);
-    if (!isDirty && picture != null && stroke.toolType != InkToolType.highlighter) {
-      _pendingAppendStroke = stroke;
-    } else {
-      _pendingAppendStroke = null;
-    }
     isDirty = true;
   }
 
@@ -36,7 +30,6 @@ class TileSubChunk {
     strokes.removeWhere((s) => s.id == id);
     if (strokes.length != prevLen) {
       isDirty = true;
-      _pendingAppendStroke = null;
       _filteredPicture?.dispose();
       _filteredPicture = null;
       _filteredHiddenHash = 0;
@@ -50,7 +43,6 @@ class TileSubChunk {
     strokes.removeWhere((s) => ids.contains(s.id));
     if (strokes.length != prevLen) {
       isDirty = true;
-      _pendingAppendStroke = null;
       _filteredPicture?.dispose();
       _filteredPicture = null;
       _filteredHiddenHash = 0;
@@ -62,22 +54,6 @@ class TileSubChunk {
   void render(Paint reusablePaint, int tileX, int tileY) {
     if (!isDirty && picture != null) return;
 
-    // Otimização O(1) Append: se apenas 1 traço foi adicionado a um chunk já gravado, compõe sobre o Picture anterior
-    if (_pendingAppendStroke != null && picture != null) {
-      final stroke = _pendingAppendStroke!;
-      _pendingAppendStroke = null;
-      final recorder = ui.PictureRecorder();
-      final canvas = Canvas(recorder);
-      canvas.drawPicture(picture!);
-      canvas.translate(-tileX * StrokePictureCache.tileSize, -tileY * StrokePictureCache.tileSize);
-      StrokePictureCache.drawSingleStroke(canvas, stroke, reusablePaint);
-      picture?.dispose();
-      picture = recorder.endRecording();
-      isDirty = false;
-      return;
-    }
-
-    _pendingAppendStroke = null;
     picture?.dispose();
     picture = null;
     _filteredPicture?.dispose();

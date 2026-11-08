@@ -22,6 +22,8 @@ class FamilyPairingService {
   String? _activeBroadcastingToken;
 
   final List<WebSocket> _pairingRelaySockets = [];
+  final StreamController<String> _onDevicePairedController = StreamController<String>.broadcast();
+  Stream<String> get onDevicePaired => _onDevicePairedController.stream;
 
   bool get isBroadcasting => _isBroadcasting;
   String? get activePin => _activeBroadcastingPin;
@@ -117,6 +119,24 @@ class FamilyPairingService {
             _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
             _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
           }
+        } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
+          final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
+          if (msg.startsWith(prefix)) {
+            final jsonStr = msg.substring(prefix.length);
+            final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
+            final peerIp = datagram.address.address;
+
+            // Registra imediatamente o novo membro na Família do PC
+            FamilySyncController.instance.addJoinedMember(memberData, peerIp);
+
+            // Envia confirmação ACK unicast
+            final ackMsg = 'CNPAIR_ACK:$_activeBroadcastingPin';
+            final ackBytes = utf8.encode(ackMsg);
+            _broadcasterSocket!.send(ackBytes, datagram.address, datagram.port);
+            _broadcasterSocket!.send(ackBytes, datagram.address, pairingPort);
+
+            _onDevicePairedController.add(memberData['device_name'] as String? ?? 'Dispositivo');
+          }
         }
       } catch (_) {}
     }
@@ -129,6 +149,7 @@ class FamilyPairingService {
     Duration timeout = const Duration(seconds: 12),
   }) async {
     final completer = Completer<String?>();
+    InternetAddress? founderAddress;
     RawDatagramSocket? clientSocket;
     Timer? probeTimer;
     final List<WebSocket> relaySockets = [];
@@ -160,6 +181,7 @@ class FamilyPairingService {
           try {
             final msg = utf8.decode(d!.data);
             if (msg.startsWith('CNPAIR_OFFER:$cleanPin:')) {
+              founderAddress = d.address;
               final token = msg.substring('CNPAIR_OFFER:$cleanPin:'.length);
               if (!completer.isCompleted) completer.complete(token);
             }
@@ -214,10 +236,47 @@ class FamilyPairingService {
     }
 
     // Importa o passaporte no controlador
-    return await FamilySyncController.instance.importFamilyToken(
+    final success = await FamilySyncController.instance.importFamilyToken(
       token,
       deviceName: deviceName,
     );
+
+    // Envia confirmação de entrada direta para o fundador via unicast e broadcast
+    if (success && founderAddress != null) {
+      final myMember = FamilySyncController.instance.currentDeviceMemberMap;
+      if (myMember != null) {
+        final joinMsg = 'CNPAIR_JOINED:$cleanPin:${jsonEncode(myMember)}';
+        final joinBytes = utf8.encode(joinMsg);
+        try {
+          final notifySocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+          notifySocket.broadcastEnabled = true;
+          notifySocket.send(joinBytes, founderAddress!, pairingPort);
+          notifySocket.send(joinBytes, founderAddress!, lanPort);
+
+          final targets = await LanTransportService.getSubnetBroadcastAddresses();
+          for (final t in targets) {
+            notifySocket.send(joinBytes, t, pairingPort);
+            notifySocket.send(joinBytes, t, lanPort);
+          }
+          await Future.delayed(const Duration(milliseconds: 100));
+          notifySocket.close();
+        } catch (_) {}
+
+        // Registra o host fundador no LAN transport para conexão direta
+        FamilySyncController.instance.transport.lanTransport.registerDirectPeer(
+          id: 'founder_host',
+          name: 'Dispositivo Pareado',
+          formFactor: 'desktop',
+          ip: founderAddress!.address,
+          tcpPort: LanTransportService.defaultPort,
+        );
+
+        // Dispara sincronização inicial de todas as notas
+        FamilySyncController.instance.syncAllNotesWithFamily();
+      }
+    }
+
+    return success;
   }
 
   /// Publica a oferta em relays Nostr efêmeros com o canal derivado do PIN

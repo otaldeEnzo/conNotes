@@ -90,12 +90,10 @@ class SyncTransportCoordinator {
     if (sealedHex == null) return false;
 
     bool sentLan = false;
-    // 1. Se houver peers na mesma rede local, transmite direto via LAN (latência < 5ms)
-    if (activeLanPeers.isNotEmpty) {
-      final sealedBytes = Uint8List.fromList(utf8.encode(sealedHex));
-      await lanTransport.broadcastPacket(sealedBytes);
-      sentLan = true;
-    }
+    // 1. Transmite direto via LAN para todos os peers conhecidos (latência < 5ms)
+    final sealedBytes = Uint8List.fromList(utf8.encode(sealedHex));
+    await lanTransport.broadcastPacket(sealedBytes);
+    sentLan = activeLanPeers.isNotEmpty;
 
     // 2. Publica no Nostr Relay para garantir sincronização assíncrona (com aparelhos desligados)
     final sentNostr = await nostrTransport.publishEnvelope(sealedHex);

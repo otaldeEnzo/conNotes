@@ -200,6 +200,74 @@ class FamilySyncController extends ChangeNotifier {
     return true;
   }
 
+  /// Retorna o mapa de metadados do dispositivo atual
+  Map<String, dynamic>? get currentDeviceMemberMap {
+    if (_identityData == null) return null;
+    final formFactor = Platform.isAndroid
+        ? 'smartphone'
+        : (Platform.isWindows ? 'desktop' : 'laptop');
+    return {
+      'device_id': _identityData!['device_id'],
+      'device_name': deviceName ?? 'Dispositivo',
+      'form_factor': formFactor,
+      'transport_type': 'lan',
+      'added_at_epoch': familyEpoch,
+      'ed25519_public_hex': _identityData!['ed25519_public_hex'] ?? '',
+      'tcp_port': transport.lanTransport.tcpPort,
+    };
+  }
+
+  /// Registra um dispositivo que concluiu o pareamento e adiciona aos membros persistidos
+  Future<void> addJoinedMember(Map<String, dynamic> memberMap, [String? peerAddress]) async {
+    if (_passportData == null) return;
+    final members = List<Map<String, dynamic>>.from(
+      (_passportData!['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    final id = memberMap['device_id'] as String?;
+    if (id == null) return;
+
+    final idx = members.indexWhere((m) => m['device_id'] == id);
+    if (idx >= 0) {
+      members[idx] = memberMap;
+    } else {
+      members.add(memberMap);
+    }
+
+    _passportData = {
+      ..._passportData!,
+      'members': members,
+    };
+
+    await _saveSyncState();
+    _parseFamilyMembers();
+
+    if (peerAddress != null) {
+      final tcpPort = (memberMap['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
+      transport.lanTransport.registerDirectPeer(
+        id: id,
+        name: memberMap['device_name'] as String? ?? 'Dispositivo Pareado',
+        formFactor: memberMap['form_factor'] as String? ?? 'smartphone',
+        ip: peerAddress,
+        tcpPort: tcpPort,
+      );
+    }
+
+    notifyListeners();
+
+    // Sincroniza todas as notas com o novo membro da família
+    syncAllNotesWithFamily();
+  }
+
+  /// Transmite todas as notas locais completas (metadados + traços + cards) para os membros da família
+  void syncAllNotesWithFamily() {
+    if (!_isSyncEnabled) return;
+    final allNotes = WorkspaceStorageService.instance.allNotes;
+    for (final note in allNotes) {
+      broadcastNoteUpserted(note);
+    }
+  }
+
   /// Revoga o acesso de um dispositivo da família e incrementa a época criptográfica
   Future<void> revokeMember(String targetDeviceId) async {
     if (_passportData == null || targetDeviceId == deviceId) return;
@@ -417,7 +485,7 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  /// Transmite a criação ou atualização de metadados de uma nota
+  /// Transmite a criação ou atualização de metadados e conteúdo completo de uma nota
   void broadcastNoteUpserted(NoteDocument note) {
     if (!_isSyncEnabled) return;
     final hlc = _generateLocalHlc();
@@ -427,6 +495,7 @@ class FamilySyncController extends ChangeNotifier {
       payload: {
         'id': note.id,
         'title': note.title,
+        'doc': note.toCnCanvasMap(),
       },
       hlc: hlc,
     );
@@ -472,10 +541,7 @@ class FamilySyncController extends ChangeNotifier {
         _applyRemoteMemberJoined(op);
         break;
       case 'noteUpserted':
-        _ensureNoteExists(
-          op.noteId,
-          title: op.payload['title'] as String? ?? 'Nota Sincronizada',
-        );
+        _applyRemoteNoteUpserted(op);
         break;
       case 'strokeAdded':
         _applyRemoteStroke(op);
@@ -521,6 +587,62 @@ class FamilySyncController extends ChangeNotifier {
     _saveSyncState();
     _parseFamilyMembers();
     notifyListeners();
+
+    // Quando um membro entra, envia todas as nossas notas para ele
+    syncAllNotesWithFamily();
+  }
+
+  /// Aplica a criação ou atualização completa de uma nota recebida via sync (CRDT Union)
+  Future<void> _applyRemoteNoteUpserted(SyncOperationModel op) async {
+    final noteId = op.noteId;
+    final title = op.payload['title'] as String? ?? 'Nota Sincronizada';
+    final docMap = op.payload['doc'] as Map<String, dynamic>?;
+
+    final existing = _findNoteById(noteId);
+    if (existing == null) {
+      NoteDocument newDoc;
+      if (docMap != null) {
+        newDoc = NoteDocument.fromCnCanvasMap(docMap);
+      } else {
+        newDoc = await WorkspaceStorageService.instance.ensureSyncedNoteExists(
+          id: noteId,
+          title: title,
+        );
+      }
+      await WorkspaceStorageService.instance.saveNote(newDoc);
+      CanvasHistoryController.instance.incrementStrokesVersion();
+      notifyListeners();
+      return;
+    }
+
+    // Se já existe localmente, faz o merge seguro sem perder traços ou cards locais
+    if (docMap != null) {
+      final remoteDoc = NoteDocument.fromCnCanvasMap(docMap);
+      bool changed = false;
+
+      final localStrokeIds = existing.strokes.map((s) => s.id).toSet();
+      for (final s in remoteDoc.strokes) {
+        if (!localStrokeIds.contains(s.id)) {
+          existing.addStroke(s);
+          changed = true;
+        }
+      }
+
+      final localCardIds = existing.cards.map((c) => c.id).toSet();
+      for (final c in remoteDoc.cards) {
+        if (!localCardIds.contains(c.id)) {
+          existing.cards.add(c);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        existing.incrementStrokesVersion();
+        CanvasHistoryController.instance.incrementStrokesVersion();
+        WorkspaceStorageService.instance.scheduleAutoSave(existing);
+        notifyListeners();
+      }
+    }
   }
 
   Future<NoteDocument> _ensureNoteExists(String noteId, {String? title}) async {
@@ -666,15 +788,21 @@ class FamilySyncController extends ChangeNotifier {
       return member;
     }).toList();
 
+    bool newPeerFound = false;
     // Auto-registra membros da família recém-pareados descobertos pelo beacon autenticado da família
     for (final peer in activePeers) {
       if (!existingIds.contains(peer.id)) {
         updatedMembers.add(peer.copyWith(isCurrentDevice: peer.id == deviceId));
+        newPeerFound = true;
       }
     }
 
     _familyMembers = updatedMembers;
     notifyListeners();
+
+    if (newPeerFound) {
+      syncAllNotesWithFamily();
+    }
   }
 
   Future<void> _startTransport() async {

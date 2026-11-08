@@ -18,6 +18,7 @@ class LanTransportService {
   String? _deviceId;
   String? _deviceName;
   String? _currentHourBeacon;
+  String Function(String familyKey, int hourTimestamp)? _beaconDeriver;
 
   final Map<String, SyncDeviceModel> _discoveredPeers = {};
   final List<void Function(Uint8List packet, String peerId)> _packetListeners = [];
@@ -26,6 +27,28 @@ class LanTransportService {
   bool _isListening = false;
   bool get isListening => _isListening;
   List<SyncDeviceModel> get peers => _discoveredPeers.values.toList();
+  int get tcpPort => _tcpServer?.port ?? defaultPort;
+
+  /// Registra diretamente um peer conhecido com seu IP e porta TCP
+  void registerDirectPeer({
+    required String id,
+    required String name,
+    required String formFactor,
+    required String ip,
+    required int tcpPort,
+  }) {
+    if (id == _deviceId || ip.isEmpty) return;
+    _discoveredPeers[id] = SyncDeviceModel(
+      id: id,
+      name: name,
+      formFactor: formFactor,
+      transportType: '$ip:$tcpPort',
+      latencyMs: 1,
+      lastSeen: DateTime.now(),
+      ed25519PublicHex: '',
+    );
+    _notifyPeerListeners();
+  }
 
   /// Inicializa e inicia a escuta e anúncio em rede local
   Future<void> start({
@@ -39,13 +62,18 @@ class LanTransportService {
     _familyKeyHex = familyKeyHex;
     _deviceId = deviceId;
     _deviceName = deviceName;
+    _beaconDeriver = beaconDeriver;
 
     final hourTimestamp = DateTime.now().toUtc().millisecondsSinceEpoch ~/ (1000 * 3600);
     _currentHourBeacon = beaconDeriver(familyKeyHex, hourTimestamp);
 
     try {
       // 1. Inicia o servidor TCP para recebimento confiável de diffs grandes e traços
-      _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+      try {
+        _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, defaultPort, shared: true);
+      } catch (_) {
+        _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
+      }
       _tcpServer!.listen(_handleTcpConnection);
 
       // 2. Inicia o socket UDP Broadcast para descoberta
@@ -140,6 +168,17 @@ class LanTransportService {
         _udpSocket?.send(bytes, addr, defaultPort);
       } catch (_) {}
     }
+
+    // Envia presença unicast direta para IPs conhecidos de peers para contornar isolamento AP / firewall
+    for (final peer in _discoveredPeers.values) {
+      try {
+        final parts = peer.transportType.split(':');
+        final ip = parts[0];
+        if (ip.isNotEmpty) {
+          _udpSocket?.send(bytes, InternetAddress(ip), defaultPort);
+        }
+      } catch (_) {}
+    }
   }
 
   /// Calcula todos os endereços de broadcast IPv4 (255.255.255.255 + x.y.z.255 de cada interface ativa)
@@ -162,6 +201,17 @@ class LanTransportService {
     return addresses.map((a) => InternetAddress(a)).toList();
   }
 
+  /// Valida o beacon com tolerância de até 1 hora de dessincronização de relógio entre aparelhos
+  bool _isValidBeaconHash(String hash) {
+    if (hash == _currentHourBeacon) return true;
+    if (_familyKeyHex == null || _beaconDeriver == null) return false;
+    final nowHour = DateTime.now().toUtc().millisecondsSinceEpoch ~/ (1000 * 3600);
+    for (int h = nowHour - 1; h <= nowHour + 1; h++) {
+      if (_beaconDeriver!(_familyKeyHex!, h) == hash) return true;
+    }
+    return false;
+  }
+
   /// Processa eventos recebidos no socket UDP
   void _handleUdpEvent(RawSocketEvent event) {
     if (event != RawSocketEvent.read || _udpSocket == null) return;
@@ -180,7 +230,7 @@ class LanTransportService {
         final jsonStr = content.substring(colonIndex + 1);
 
         // Valida se o hash confere com o beacon horário da família
-        if (beaconHash != _currentHourBeacon) continue;
+        if (!_isValidBeaconHash(beaconHash)) continue;
 
         final data = jsonDecode(jsonStr) as Map<String, dynamic>;
         final peerId = data['id'] as String?;

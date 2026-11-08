@@ -34,6 +34,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
   late String _generatedPin;
   int _secondsRemaining = 300;
   Timer? _countdownTimer;
+  StreamSubscription<String>? _pairedSub;
 
   final List<TextEditingController> _pinControllers =
       List.generate(6, (_) => TextEditingController());
@@ -65,6 +66,17 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
       }
     }
 
+    _pairedSub = FamilyPairingService.instance.onDevicePaired.listen((deviceName) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Dispositivo "$deviceName" conectado à Família com sucesso!'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    });
+
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_secondsRemaining > 0 && mounted) {
         setState(() => _secondsRemaining--);
@@ -76,6 +88,7 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
 
   @override
   void dispose() {
+    _pairedSub?.cancel();
     FamilyPairingService.instance.stopBroadcasting();
     _countdownTimer?.cancel();
     for (final c in _pinControllers) {
