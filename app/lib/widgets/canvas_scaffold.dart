@@ -380,7 +380,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   AppSettingsState _settings = AppSettingsState.defaults();
   final ValueNotifier<bool> _isSettingsOpenNotifier = ValueNotifier(false);
   bool get _isSettingsOpen => _isSettingsOpenNotifier.value;
-  set _isSettingsOpen(bool val) => _isSettingsOpenNotifier.value = val;
+  set _isSettingsOpen(bool val) {
+    if (val && _isAIOpen) {
+      _isAIOpen = false;
+    }
+    _isSettingsOpenNotifier.value = val;
+  }
   final ValueNotifier<SettingsCategory> _activeSettingsCategoryNotifier = ValueNotifier(SettingsCategory.visual);
   SettingsCategory get _activeSettingsCategory => _activeSettingsCategoryNotifier.value;
   set _activeSettingsCategory(SettingsCategory val) => _activeSettingsCategoryNotifier.value = val;

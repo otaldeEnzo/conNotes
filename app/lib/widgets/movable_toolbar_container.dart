@@ -218,6 +218,89 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         _lastLeftSafeInset = widget.leftSafeInset;
         _lastRightSafeInset = widget.rightSafeInset;
 
+        final bool isEdgeTab = dockState.isMinimized && dockState.zone != ToolbarDockZone.floating;
+
+        final Widget toolbarWidget = Container(
+          key: _mainPillKey,
+          child: isEdgeTab
+              ? _buildEdgeTabHandle(dockState.zone)
+              : widget.toolbarBuilder(
+                  context,
+                  dockState.axis,
+                  dockState.isMinimized,
+                  (details) {
+                    _dragInitialFlip = naturalFlip;
+                    setState(() => _isDragging = true);
+                    widget.dockController.startDrag(
+                      _currentPillPos,
+                      widget.viewportSize,
+                      _mainPillSize,
+                      leftSafeInset: widget.leftSafeInset,
+                      rightSafeInset: widget.rightSafeInset,
+                    );
+                  },
+                  (details) {
+                    widget.dockController.updateDrag(
+                      details.delta,
+                      widget.viewportSize,
+                      _mainPillSize,
+                      leftSafeInset: widget.leftSafeInset,
+                      rightSafeInset: widget.rightSafeInset,
+                    );
+                  },
+                  (details) {
+                    setState(() => _isDragging = false);
+                    widget.dockController.endDrag();
+                  },
+                  ([gripCenter]) {
+                    widget.dockController.toggleAxis(
+                      gripCenterGlobal: gripCenter,
+                      viewportSize: widget.viewportSize,
+                      currentBarSize: _mainPillSize,
+                      leftSafeInset: widget.leftSafeInset,
+                      rightSafeInset: widget.rightSafeInset,
+                    );
+                  },
+                  widget.dockController.toggleMinimized,
+                  widget.dockController.resetToDefault,
+                  onRotate: (clockwise, [gripCenter]) {
+                    widget.dockController.rotate(
+                      clockwise: clockwise,
+                      gripCenterGlobal: gripCenter,
+                      viewportSize: widget.viewportSize,
+                      currentBarSize: _mainPillSize,
+                      leftSafeInset: widget.leftSafeInset,
+                      rightSafeInset: widget.rightSafeInset,
+                    );
+                  },
+                  orientation: dockState.orientation,
+                ),
+        );
+
+        Widget? subBarWidget;
+        if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
+          subBarWidget = KeyedSubtree(
+            key: const ValueKey('cluster_sub_bar'),
+            child: widget.subBarBuilder!(context, dockState.axis, dockState.orientation),
+          );
+        }
+
+        Widget? gridWidget;
+        if (!isEdgeTab && widget.isGridMenuOpen && widget.gridMenuBuilder != null) {
+          gridWidget = KeyedSubtree(
+            key: const ValueKey('cluster_grid_menu'),
+            child: widget.gridMenuBuilder!(context, dockState.axis),
+          );
+        }
+
+        final Widget? subBarOrGrid = subBarWidget ?? gridWidget;
+        final bool isGrid = gridWidget != null;
+
+        final Duration animDuration = (_isDragging || widget.isSidebarResizing || !isDockPositionChanged)
+            ? Duration.zero
+            : const Duration(milliseconds: 220);
+        const animCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+
         return Stack(
           children: [
             // 1. Ghost Snap Preview composto nas bordas magnéticas (Esquerda, Direita, Base)
@@ -228,10 +311,10 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                 currentDragPos: clampedPillPos,
               ),
 
-            // 2. Conjunto Físico Acoplado (ToolbarPill + Sub-Barra Ativa + GridMenuCard)
+            // 2. Toolbar Principal
             AnimatedPositioned(
-              duration: (_isDragging || widget.isSidebarResizing || !isDockPositionChanged) ? Duration.zero : const Duration(milliseconds: 220),
-              curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+              duration: animDuration,
+              curve: animCurve,
               left: clampedPillPos.dx,
               top: clampedPillPos.dy,
               child: RepaintBoundary(
@@ -244,14 +327,47 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                       duration: const Duration(milliseconds: 140),
                       scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                       curve: Curves.easeOutCubic,
-                      child: RepaintBoundary(
-                        child: Container(
-                          key: _clusterKey,
-                          child: _buildClusterLayout(
-                            dockState: dockState,
-                            isHorizontal: isHorizontal,
-                            flipSubBar: flipSubBar,
-                            naturalFlip: naturalFlip,
+                      child: toolbarWidget,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+            // 3. Sub-Barra Ativa / Grid Menu Acoplado com Hit-Test Independente
+            if (subBarOrGrid != null && !isEdgeTab)
+              AnimatedPositioned(
+                duration: animDuration,
+                curve: animCurve,
+                left: isHorizontal
+                    ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                    : (flipSubBar ? null : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
+                right: (!isHorizontal && flipSubBar)
+                    ? (widget.viewportSize.width - clampedPillPos.dx + 6.0)
+                    : null,
+                top: isHorizontal
+                    ? (flipSubBar ? null : (clampedPillPos.dy + _mainPillSize.height + 6.0))
+                    : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0))),
+                bottom: (isHorizontal && flipSubBar)
+                    ? (widget.viewportSize.height - clampedPillPos.dy + 6.0)
+                    : null,
+                child: FractionalTranslation(
+                  translation: isHorizontal
+                      ? const Offset(-0.5, 0.0)
+                      : Offset(0.0, isGrid ? 0.0 : -0.5),
+                  child: RepaintBoundary(
+                    child: IgnorePointer(
+                      ignoring: dockState.isEvadingStroke,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 120),
+                        opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
+                        child: AnimatedScale(
+                          duration: const Duration(milliseconds: 140),
+                          scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
+                          curve: Curves.easeOutCubic,
+                          child: Container(
+                            key: _clusterKey,
+                            child: subBarOrGrid,
                           ),
                         ),
                       ),
@@ -259,149 +375,10 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                   ),
                 ),
               ),
-            ),
           ],
         );
       },
     );
-  }
-
-  Widget _buildClusterLayout({
-    required FloatingBarDockState dockState,
-    required bool isHorizontal,
-    required bool flipSubBar,
-    required bool naturalFlip,
-  }) {
-    final bool isEdgeTab = dockState.isMinimized && dockState.zone != ToolbarDockZone.floating;
-
-    final Widget toolbarWidget = Container(
-      key: _mainPillKey,
-      child: isEdgeTab
-          ? _buildEdgeTabHandle(dockState.zone)
-          : widget.toolbarBuilder(
-              context,
-              dockState.axis,
-              dockState.isMinimized,
-              (details) {
-                _dragInitialFlip = naturalFlip;
-                setState(() => _isDragging = true);
-                widget.dockController.startDrag(
-                  _currentPillPos,
-                  widget.viewportSize,
-                  _mainPillSize,
-                  leftSafeInset: widget.leftSafeInset,
-                  rightSafeInset: widget.rightSafeInset,
-                );
-              },
-              (details) {
-                widget.dockController.updateDrag(
-                  details.delta,
-                  widget.viewportSize,
-                  _mainPillSize,
-                  leftSafeInset: widget.leftSafeInset,
-                  rightSafeInset: widget.rightSafeInset,
-                );
-              },
-              (details) {
-                setState(() => _isDragging = false);
-                widget.dockController.endDrag();
-              },
-              ([gripCenter]) {
-                widget.dockController.toggleAxis(
-                  gripCenterGlobal: gripCenter,
-                  viewportSize: widget.viewportSize,
-                  currentBarSize: _mainPillSize,
-                  leftSafeInset: widget.leftSafeInset,
-                  rightSafeInset: widget.rightSafeInset,
-                );
-              },
-              widget.dockController.toggleMinimized,
-              widget.dockController.resetToDefault,
-              onRotate: (clockwise, [gripCenter]) {
-                widget.dockController.rotate(
-                  clockwise: clockwise,
-                  gripCenterGlobal: gripCenter,
-                  viewportSize: widget.viewportSize,
-                  currentBarSize: _mainPillSize,
-                  leftSafeInset: widget.leftSafeInset,
-                  rightSafeInset: widget.rightSafeInset,
-                );
-              },
-              orientation: dockState.orientation,
-            ),
-    );
-
-    Widget? subBarWidget;
-    if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
-      subBarWidget = KeyedSubtree(
-        key: const ValueKey('cluster_sub_bar'),
-        child: widget.subBarBuilder!(context, dockState.axis, dockState.orientation),
-      );
-    }
-
-    Widget? gridWidget;
-    if (!isEdgeTab && widget.isGridMenuOpen && widget.gridMenuBuilder != null) {
-      gridWidget = KeyedSubtree(
-        key: const ValueKey('cluster_grid_menu'),
-        child: widget.gridMenuBuilder!(context, dockState.axis),
-      );
-    }
-
-    if (isHorizontal) {
-      final subBarOrGrid = subBarWidget ?? gridWidget;
-      return SizedBox(
-        width: _mainPillSize.width,
-        height: _mainPillSize.height,
-        child: InfiniteHitTestStack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              child: toolbarWidget,
-            ),
-            if (subBarOrGrid != null)
-              Positioned(
-                bottom: flipSubBar ? (_mainPillSize.height + 6.0) : null,
-                top: flipSubBar ? null : (_mainPillSize.height + 6.0),
-                left: _mainPillSize.width / 2.0,
-                child: FractionalTranslation(
-                  translation: const Offset(-0.5, 0.0),
-                  child: subBarOrGrid,
-                ),
-              ),
-          ],
-        ),
-      );
-    } else {
-      final bool isGrid = gridWidget != null;
-      final subBarOrGrid = subBarWidget ?? gridWidget;
-
-      return SizedBox(
-        width: _mainPillSize.width,
-        height: _mainPillSize.height,
-        child: InfiniteHitTestStack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              child: toolbarWidget,
-            ),
-            if (subBarOrGrid != null)
-              Positioned(
-                top: isGrid ? 360.0 : (_mainPillSize.height / 2.0),
-                right: flipSubBar ? (_mainPillSize.width + 6.0) : null,
-                left: flipSubBar ? null : (_mainPillSize.width + 6.0),
-                child: FractionalTranslation(
-                  translation: Offset(0.0, isGrid ? 0.0 : -0.5),
-                  child: subBarOrGrid,
-                ),
-              ),
-          ],
-        ),
-      );
-    }
   }
 
   /// Desenha a silhueta composta das cápsulas no trilho magnético (Ghost Snap Preview)

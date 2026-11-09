@@ -648,9 +648,9 @@
     "semantic_hash": "0a59e0944dc59a4ea77fd32db2574d72"
   },
   "app/lib/widgets/ai_sidebar.dart": {
-    "mtime": 1794240617.426897,
-    "seen": 1794241309.1493714,
-    "ast_hash": "63d8d4b1d68fa667cfd1b1b387711b3b",
+    "mtime": 1794249731.9833515,
+    "seen": 1794249937.3294966,
+    "ast_hash": "c24de397687943c37de44f091d7e1c7a",
     "semantic_hash": ""
   },
   "app/lib/widgets/aurora_border_painter.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1794245076.391366,
-    "seen": 1794245092.0571668,
-    "ast_hash": "134b659d70ebfd39d4c0f85fc8731a2f",
+    "mtime": 1794249902.5393507,
+    "seen": 1794249937.3295238,
+    "ast_hash": "4becce646be1eb6dca7654c0859e3090",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/movable_toolbar_container.dart": {
-    "mtime": 1794238324.8115256,
-    "seen": 1794238770.8475573,
-    "ast_hash": "fa667bbdc07778d0ea2f4e5126ae43dc",
+    "mtime": 1794249835.672351,
+    "seen": 1794249937.3295872,
+    "ast_hash": "8ff1400ec391bb62698c210a3a51b6f9",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_contextual_bar_shell.dart": {

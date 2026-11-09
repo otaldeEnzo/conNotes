@@ -248,7 +248,7 @@ class AiSidebarState extends State<AiSidebar> {
             viewInsets.bottom +
             (isMobile && viewInsets.bottom == 0 ? padding.bottom : 0.0);
 
-        final content = AnimatedPositioned(
+        return AnimatedPositioned(
           duration: _isResizing ? Duration.zero : const Duration(milliseconds: 260),
           curve: Curves.easeInOutCubic,
           right: widget.isOpen ? rightMargin : -(effectiveWidth + 60.0),
@@ -257,45 +257,18 @@ class AiSidebarState extends State<AiSidebar> {
           child: IgnorePointer(
             ignoring: !widget.isOpen,
             child: RepaintBoundary(
-              child: TapRegion(
-                groupId: 'ai_sidebar_region',
-                onTapOutside: (_) {
-                  if (widget.isOpen) {
-                    widget.onClose();
-                  }
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  MoscaroThemeController.instance,
+                  SettingsService.instance,
+                ]),
+                builder: (context, _) {
+                  return _buildSidebarContainer(effectiveWidth, isMobile: isMobile);
                 },
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([
-                    MoscaroThemeController.instance,
-                    SettingsService.instance,
-                  ]),
-                  builder: (context, _) {
-                    return _buildSidebarContainer(effectiveWidth, isMobile: isMobile);
-                  },
-                ),
               ),
             ),
           ),
         );
-
-        if (isMobile && widget.isOpen) {
-          return Positioned.fill(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ModalBarrier(
-                    dismissible: true,
-                    color: Colors.black.withValues(alpha: 0.35),
-                    onDismiss: widget.onClose,
-                  ),
-                ),
-                content,
-              ],
-            ),
-          );
-        }
-
-        return content;
       },
     );
   }
