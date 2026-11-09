@@ -55,7 +55,9 @@ void main() async {
     ValueListenableBuilder<Key>(
       valueListenable: rootKeyNotifier,
       builder: (context, key, _) {
-        return ConNotesApp(key: key);
+        return ExcludeSemantics(
+          child: ConNotesApp(key: key),
+        );
       },
     ),
   );

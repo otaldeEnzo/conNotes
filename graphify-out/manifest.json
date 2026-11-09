@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1794242760.740376,
-    "seen": 1794243467.3237894,
-    "ast_hash": "9160c6ce515469d88d5987cb19452256",
+    "mtime": 1794248919.4063544,
+    "seen": 1794249037.9455879,
+    "ast_hash": "fec603be208b8cf6156a7a8dcac9f122",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -2850,9 +2850,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/lan_transport_service.dart": {
-    "mtime": 1794187539.4618373,
-    "seen": 1794191889.7520454,
-    "ast_hash": "9e0036bee373c6081d962fd5c39175ba",
+    "mtime": 1794249018.698354,
+    "seen": 1794249037.9456599,
+    "ast_hash": "b2db734fcfb8d142beffed29bd1cf65d",
     "semantic_hash": ""
   },
   "app/lib/services/sync/nostr_relay_transport_service.dart": {
@@ -2910,9 +2910,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_pairing_service.dart": {
-    "mtime": 1794187539.4618373,
-    "seen": 1794191889.752042,
-    "ast_hash": "d2c6b80219c1737f2dc9dba588c85869",
+    "mtime": 1794248995.2093542,
+    "seen": 1794249037.945657,
+    "ast_hash": "2bcb4dee66d0a8618b5c22a886a727e1",
     "semantic_hash": ""
   },
   ".agents/hooks.json": {
@@ -2922,9 +2922,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/screen_wakelock_service.dart": {
-    "mtime": 1794243079.8043745,
-    "seen": 1794243467.3238409,
-    "ast_hash": "792b7fe06db01d8dfc058cb64f1c3b99",
+    "mtime": 1794248944.9123545,
+    "seen": 1794249037.94565,
+    "ast_hash": "66e6f4463b8870268952dfda14afc138",
     "semantic_hash": ""
   },
   "app/lib/widgets/modals/media_source_picker_sheet.dart": {

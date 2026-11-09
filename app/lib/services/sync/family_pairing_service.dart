@@ -47,7 +47,7 @@ class FamilyPairingService {
         InternetAddress.anyIPv4,
         pairingPort,
         reuseAddress: true,
-        reusePort: true,
+        reusePort: !Platform.isWindows,
       );
       _broadcasterSocket!.broadcastEnabled = true;
       _broadcasterSocket!.listen(_handleBroadcasterUdpEvent);
@@ -163,7 +163,7 @@ class FamilyPairingService {
           InternetAddress.anyIPv4,
           pairingPort,
           reuseAddress: true,
-          reusePort: true,
+          reusePort: !Platform.isWindows,
         );
       } catch (_) {
         clientSocket = await RawDatagramSocket.bind(

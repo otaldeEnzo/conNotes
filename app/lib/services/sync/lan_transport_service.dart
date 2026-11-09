@@ -81,7 +81,7 @@ class LanTransportService {
         InternetAddress.anyIPv4,
         defaultPort,
         reuseAddress: true,
-        reusePort: true,
+        reusePort: !Platform.isWindows,
       );
       _udpSocket!.broadcastEnabled = true;
       _udpSocket!.listen(_handleUdpEvent);

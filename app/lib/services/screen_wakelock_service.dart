@@ -25,8 +25,9 @@ class ScreenWakelockService {
     _isEnabled = true;
     try {
       await _channel.invokeMethod<void>('enable');
+    } on MissingPluginException {
+      // Silencioso em plataformas desktop (Windows/Linux/macOS) sem canal nativo de wakelock
     } catch (e) {
-      // Ignora falhas em plataformas onde o canal nativo ainda não foi registrado
       debugPrint('[ScreenWakelockService] Wakelock enable (fallback/noop): $e');
     }
   }
@@ -37,6 +38,8 @@ class ScreenWakelockService {
     _isEnabled = false;
     try {
       await _channel.invokeMethod<void>('disable');
+    } on MissingPluginException {
+      // Silencioso em plataformas desktop (Windows/Linux/macOS) sem canal nativo de wakelock
     } catch (e) {
       debugPrint('[ScreenWakelockService] Wakelock disable (fallback/noop): $e');
     }
