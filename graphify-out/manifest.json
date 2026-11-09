@@ -852,9 +852,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_scaffold.dart": {
-    "mtime": 1794243031.9513745,
-    "seen": 1794243467.3239264,
-    "ast_hash": "4e0ea881e2efd189954863cf9f1c5803",
+    "mtime": 1794246329.6583624,
+    "seen": 1794246342.9196823,
+    "ast_hash": "b53e7b6cb01443d6d20d890cda256ba7",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_storage_card.dart": {
@@ -942,9 +942,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_window_title_bar.dart": {
-    "mtime": 1794199277.647427,
-    "seen": 1794199560.6165433,
-    "ast_hash": "2f8c05d2f6d0ad723ffc015e34ef6969",
+    "mtime": 1794246322.9983623,
+    "seen": 1794246342.9197094,
+    "ast_hash": "e234a48093aed861a6bbcb353dac05fb",
     "semantic_hash": ""
   },
   "app/lib/widgets/note_models.dart": {

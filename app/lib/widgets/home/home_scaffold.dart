@@ -135,8 +135,7 @@ class _HomeScaffoldState extends State<HomeScaffold> {
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
-        final bool isDesktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
-        final double navTopPadding = isDesktop ? 48.0 : 16.0;
+        final double navTopPadding = MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar ? 16.0 : 48.0;
         return Scaffold(
           backgroundColor: theme.backgroundDeep,
           body: CallbackShortcuts(
