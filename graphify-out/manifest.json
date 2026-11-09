@@ -1350,9 +1350,9 @@
     "semantic_hash": ""
   },
   "app/windows/runner/win32_window.cpp": {
-    "mtime": 1794187539.4888372,
-    "seen": 1794191889.7522984,
-    "ast_hash": "ecc194085bdcf78c544446c5835c6261",
+    "mtime": 1794246929.9093611,
+    "seen": 1794246955.1286256,
+    "ast_hash": "2567842e01380bb2be1cc837647c9071",
     "semantic_hash": ""
   },
   "app/windows/runner/win32_window.h": {
