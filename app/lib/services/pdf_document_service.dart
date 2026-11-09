@@ -43,6 +43,12 @@ class PdfDocumentService {
     if (_isInitialized) return;
     try {
       WidgetsFlutterBinding.ensureInitialized();
+      if (Platform.isWindows) {
+        const fontsDir = r'C:\Windows\Fonts';
+        if (!Pdfrx.fontPaths.contains(fontsDir) && Directory(fontsDir).existsSync()) {
+          Pdfrx.fontPaths.add(fontsDir);
+        }
+      }
     } catch (e) {
       debugPrint('PdfDocumentService.initialize warning: $e');
     }

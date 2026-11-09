@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'theme/moscaro_v2_tokens.dart';
@@ -15,6 +16,7 @@ import 'services/app_session_service.dart';
 import 'widgets/settings_models.dart';
 
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'services/diagnostics_override_controller.dart';
 import 'services/performance_telemetry_controller.dart';
 import 'widgets/debug/performance_debug_hud.dart';
@@ -25,6 +27,12 @@ final ValueNotifier<bool> performanceOverlayNotifier = ValueNotifier(false);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    const fontsDir = r'C:\Windows\Fonts';
+    if (!Pdfrx.fontPaths.contains(fontsDir) && Directory(fontsDir).existsSync()) {
+      Pdfrx.fontPaths.add(fontsDir);
+    }
+  }
   PerformanceTelemetryController.instance.initialize();
   WindowsMimeAssociationService.registerMimeAssociation();
   StylusNativeChannel.instance.initialize();
