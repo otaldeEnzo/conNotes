@@ -13,6 +13,7 @@ import '../../widgets/note_models.dart';
 import '../../widgets/undo_commands.dart';
 import '../workspace_storage_service.dart';
 import 'blob_cas_service.dart';
+import 'lan_transport_service.dart';
 import 'sync_transport_coordinator.dart';
 
 /// Controlador central da sincronização multi-dispositivo da Família no conNotes
@@ -32,6 +33,7 @@ class FamilySyncController extends ChangeNotifier {
 
   bool _isSyncEnabled = false;
   bool get isSyncEnabled => _isSyncEnabled;
+  bool get isFamilyActive => _passportData != null && _isSyncEnabled;
 
   String? get deviceId => _identityData?['device_id'] as String?;
   String? get deviceName => _identityData?['device_name'] as String?;

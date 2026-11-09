@@ -588,9 +588,9 @@
     "semantic_hash": "19916719fdfe5345cdfdfa070f6a58e7"
   },
   "app/lib/services/workspace_storage_service.dart": {
-    "mtime": 1794126363.691753,
-    "seen": 1794126610.5037594,
-    "ast_hash": "75ee98b30070435d6b079144e6230bf6",
+    "mtime": 1794185582.369548,
+    "seen": 1794185694.2858372,
+    "ast_hash": "00ee336a35331671b0cd38e6acc6abfb",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_theme_controller.dart": {
@@ -2874,9 +2874,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_sync_controller.dart": {
-    "mtime": 1794165486.8249245,
-    "seen": 1794165572.631726,
-    "ast_hash": "d5b864a950e9059de86aeaac246fb0fb",
+    "mtime": 1794185543.5055475,
+    "seen": 1794185694.2858272,
+    "ast_hash": "95baa38042a8741bdbe67c3bf6e0d8ed",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {
