@@ -262,6 +262,10 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
   void didUpdateWidget(MarkdownLatexBlockView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isSelected && !widget.isSelected) {
+      _blockFocusNode.unfocus();
+      _mediaBlockFocusNode.unfocus();
+      globalIsEditingText = false;
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
       _isInteractingWithSlashPopover = false;
       if (_showSlashMenu || _slashOverlayController.isShowing) {
         _setSlashMenuState(false, query: '');

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'dart:io';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
@@ -24,6 +25,7 @@ import 'ink_models.dart';
 import 'canvas_layers.dart';
 import '../models/bar_orientation.dart';
 import 'zoom_hud_pill.dart';
+import 'ephemeral_zoom_toast.dart';
 import 'selection_models.dart';
 import 'selection_overlay_painter.dart';
 import 'selection_action_bar.dart';
@@ -94,7 +96,7 @@ class CanvasHomeScreen extends StatefulWidget {
   State<CanvasHomeScreen> createState() => _CanvasHomeScreenState();
 }
 
-class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProviderStateMixin implements CanvasInputContext {
+class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProviderStateMixin, WidgetsBindingObserver implements CanvasInputContext {
   // Estado de Documentos e Notas
   final List<NoteDocument> _notes = [];
   final List<String> _activeNoteIds = [];
@@ -284,7 +286,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _setInteracting();
   }
   @override
-  void triggerHapticFeedback() {}
+  void triggerHapticFeedback() {
+    HapticFeedback.lightImpact();
+  }
   @override
   void updateSmoothedPressure(double pressure) {
     _smoothedPressure = pressure;
@@ -345,6 +349,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   void _setInteracting() {
     _lastInteractionMs = DateTime.now().millisecondsSinceEpoch;
+    ScreenWakelockService.instance.reportUserActivity();
     if (!_isInteractingNotifier.value) {
       _isInteractingNotifier.value = true;
     }
@@ -553,6 +558,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (widget.initialNote != null) {
       _currentBackground = widget.initialNote!.backgroundType;
     }
@@ -877,6 +883,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _aiStreamSubscription?.cancel();
     MoscaroThemeController.instance.removeListener(_handleThemeChanged);
     CanvasHistoryController.instance.removeListener(_handleRemoteSyncUpdate);
@@ -894,6 +901,18 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _transientPictureCache.dispose();
     _pendingErasures.clear();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+      WorkspaceStorageService.instance.flushPendingSaves();
+      ScreenWakelockService.instance.releaseOnPause();
+      _drawAndHoldTimer?.cancel();
+      _eraseCommitTimer?.cancel();
+    } else if (state == AppLifecycleState.resumed) {
+      ScreenWakelockService.instance.resumeOnAppResume();
+    }
   }
 
   bool _handleKeyEvent(KeyEvent event) {
@@ -1902,6 +1921,71 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     DevHubServer.instance.logAction('Novo Card (${newCard.title})');
   }
 
+  bool get _canPopHierarchical =>
+      !_isSettingsOpen &&
+      !_isGridMenuOpen &&
+      !_isCardsSubBarVisible &&
+      !_isMeasurementSubBarVisible &&
+      !_isSidebarOpen &&
+      !_isAIOpen &&
+      !(FocusManager.instance.primaryFocus?.hasFocus ?? false) &&
+      !globalIsEditingText &&
+      _selectedCardId == null &&
+      !_selectionState.hasSelection;
+
+  void _handleHierarchicalPop() {
+    // Camada 1: Modais, configuracoes e sub-menus de ferramentas
+    if (_isSettingsOpen) {
+      _isSettingsOpen = false;
+      return;
+    }
+    if (_isGridMenuOpen) {
+      _isGridMenuOpen = false;
+      return;
+    }
+    if (_isCardsSubBarVisible) {
+      setState(() {
+        _isCardsSubBarVisible = false;
+        _activeCardPreset = null;
+      });
+      return;
+    }
+    if (_isMeasurementSubBarVisible) {
+      _isMeasurementSubBarVisible = false;
+      return;
+    }
+
+    // Camada 2: Sidebars abertas
+    if (_isSidebarOpen) {
+      _isSidebarOpen = false;
+      return;
+    }
+    if (_isAIOpen) {
+      _isAIOpen = false;
+      return;
+    }
+
+    // Camada 3: Foco de texto/IME ativo e selecoes de cards/tracos no canvas
+    final bool hasActiveFocus =
+        (FocusManager.instance.primaryFocus?.hasFocus ?? false) || globalIsEditingText;
+    if (hasActiveFocus) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      SystemChannels.textInput.invokeMethod('TextInput.hide');
+      globalIsEditingText = false;
+      return;
+    }
+    if (_selectedCardId != null || _selectionState.hasSelection) {
+      _deselect();
+      return;
+    }
+
+    // Camada 4: Saida do canvas (salvamento automatico e pop)
+    if (_currentNote != null) {
+      WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+    }
+    Navigator.of(context).maybePop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final note = _currentNote;
@@ -1944,50 +2028,62 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       });
     }
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.comma, control: true): () {
-          _isSettingsOpen = !_isSettingsOpen;
-        },
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_isSettingsOpen) {
-            _isSettingsOpen = false;
-          } else {
-            _deselect();
+    return PopScope(
+      canPop: _canPopHierarchical,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          if (_currentNote != null) {
+            WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
           }
-        },
+          return;
+        }
+        _handleHierarchicalPop();
       },
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: (node, event) {
-          if (event is KeyDownEvent || event is KeyRepeatEvent) {
-            // Se o foco estiver em um campo de texto (Sidebar de IA, cards, settings, etc.),
-            // ignore completamente o atalho para que o backspace/delete atue apenas no campo de texto.
-            final primaryFocus = FocusManager.instance.primaryFocus;
-            final isEditingText = globalIsEditingText ||
-                (primaryFocus != null &&
-                    (primaryFocus.context?.widget is EditableText ||
-                     primaryFocus.context?.findAncestorWidgetOfExactType<EditableText>() != null ||
-                     primaryFocus.context?.findAncestorWidgetOfExactType<TextField>() != null ||
-                     (primaryFocus.hasFocus &&
-                         (primaryFocus.debugLabel?.contains('EditableText') == true ||
-                          primaryFocus.debugLabel?.contains('TextField') == true))));
-
-            if (isEditingText) {
-              return KeyEventResult.ignored;
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.comma, control: true): () {
+            _isSettingsOpen = !_isSettingsOpen;
+          },
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_isSettingsOpen) {
+              _isSettingsOpen = false;
+            } else {
+              _deselect();
             }
-            
-            final note = _currentNote;
-            if (event.logicalKey == LogicalKeyboardKey.delete || event.logicalKey == LogicalKeyboardKey.backspace) {
-              if (_selectedCardId != null || _selectionState.hasSelection) {
-                _deleteSelection();
-                return KeyEventResult.handled;
+          },
+        },
+        child: Focus(
+          autofocus: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent || event is KeyRepeatEvent) {
+              // Se o foco estiver em um campo de texto (Sidebar de IA, cards, settings, etc.),
+              // ignore completamente o atalho para que o backspace/delete atue apenas no campo de texto.
+              final primaryFocus = FocusManager.instance.primaryFocus;
+              final isEditingText = globalIsEditingText ||
+                  (primaryFocus != null &&
+                      (primaryFocus.context?.widget is EditableText ||
+                       primaryFocus.context?.findAncestorWidgetOfExactType<EditableText>() != null ||
+                       primaryFocus.context?.findAncestorWidgetOfExactType<TextField>() != null ||
+                       (primaryFocus.hasFocus &&
+                           (primaryFocus.debugLabel?.contains('EditableText') == true ||
+                            primaryFocus.debugLabel?.contains('TextField') == true))));
+
+              if (isEditingText) {
+                return KeyEventResult.ignored;
+              }
+              
+              final note = _currentNote;
+              if (event.logicalKey == LogicalKeyboardKey.delete || event.logicalKey == LogicalKeyboardKey.backspace) {
+                if (_selectedCardId != null || _selectionState.hasSelection) {
+                  _deleteSelection();
+                  return KeyEventResult.handled;
+                }
               }
             }
-          }
-          return KeyEventResult.ignored;
-        },
-        child: Scaffold(
+            return KeyEventResult.ignored;
+          },
+          child: Scaffold(
+            resizeToAvoidBottomInset: false,
           body: DragTarget<Object>(
             onWillAcceptWithDetails: (details) => details.data is AiMessage || details.data is AiMediaDragData,
             onAcceptWithDetails: (details) {
@@ -2024,12 +2120,27 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     final localPos = detail.localPosition;
                     final canvasPoint = (localPos - _panOffset) / _zoomScale;
                     for (final file in detail.files) {
-                      final path = file.path;
+                      final name = file.name.toLowerCase();
+                      String path = file.path;
+                      if (path.isEmpty || !File(path).existsSync()) {
+                        try {
+                          final bytes = await file.readAsBytes();
+                          if (bytes.isNotEmpty) {
+                            final tempDir = await getTemporaryDirectory();
+                            final tempFile = File('${tempDir.path}/drop_${DateTime.now().millisecondsSinceEpoch}_${file.name}');
+                            await tempFile.writeAsBytes(bytes);
+                            path = tempFile.path;
+                          }
+                        } catch (e) {
+                          debugPrint('[CanvasScaffold] Erro ao ler bytes do arquivo arrastado: $e');
+                        }
+                      }
                       final lower = path.toLowerCase();
-                      if (lower.endsWith('.pdf')) {
+                      if (name.endsWith('.pdf') || lower.endsWith('.pdf')) {
                         await _insertPdfCardFromPath(path, canvasPoint);
                         break;
-                      } else if (lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp') || lower.endsWith('.gif')) {
+                      } else if (name.endsWith('.png') || name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.webp') || name.endsWith('.gif') ||
+                                 lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp') || lower.endsWith('.gif')) {
                         await _insertMediaCardFromPath(path, canvasPoint);
                         break;
                       }
@@ -2798,8 +2909,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           MovableToolbarContainer(
                             dockController: FloatingToolbarDockController.instance,
                             viewportSize: MediaQuery.sizeOf(context),
-                            leftSafeInset: _isSidebarOpen ? math.min(376.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0,
-                            rightSafeInset: _isAIOpen ? math.min(_aiSidebarWidthNotifier.value + 36.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0,
+                            leftSafeInset: (_isSidebarOpen ? math.min(376.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0) +
+                                MediaQuery.paddingOf(context).left,
+                            rightSafeInset: (_isAIOpen ? math.min(_aiSidebarWidthNotifier.value + 36.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0) +
+                                MediaQuery.paddingOf(context).right,
+                            bottomSafeInset: math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
+                                MediaQuery.viewInsetsOf(context).bottom,
                             isSidebarResizing: _isAiSidebarResizingNotifier.value,
                             isSubBarVisible: isAnySubBarVisible,
                             subBarAnchorOffsetY: activeToolAnchorOffsetY,
@@ -3264,6 +3379,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
               // 10. MiniHUD de Performance (FPS, 1% Low, Latência de UI e Raster)
               const PerformanceDebugHud(),
+
+              // 11. Toast Efêmero de Zoom (Moscaro v2 liquid glass)
+              Positioned(
+                bottom: 24.0,
+                right: 24.0,
+                child: EphemeralZoomToast(zoomNotifier: _zoomNotifier),
+              ),
             ],
           );
         },
@@ -3275,8 +3397,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 
   Future<String?> _renderSelectedStrokesToBase64() async {
     final note = _currentNote;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -9,12 +10,44 @@ class PanZoomInputHandler {
   final VoidCallback onInteracting;
   final VoidCallback onScheduleBounceCheck;
 
+  Timer? _inertiaTimer;
+  Offset _currentVelocity = Offset.zero;
+
   PanZoomInputHandler({
     required this.panNotifier,
     required this.zoomNotifier,
     required this.onInteracting,
     required this.onScheduleBounceCheck,
   });
+
+  void stopInertia() {
+    _inertiaTimer?.cancel();
+    _inertiaTimer = null;
+    _currentVelocity = Offset.zero;
+  }
+
+  void startInertia([Offset? initialVelocity]) {
+    stopInertia();
+    final vel = initialVelocity ?? _currentVelocity;
+    if (vel.distance < 1.2) {
+      _currentVelocity = Offset.zero;
+      return;
+    }
+    _currentVelocity = vel;
+    _inertiaTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
+      _currentVelocity *= 0.92;
+      if (_currentVelocity.distance < 0.25) {
+        stopInertia();
+        onScheduleBounceCheck();
+        return;
+      }
+      handlePanDelta(_currentVelocity);
+    });
+  }
+
+  void dispose() {
+    stopInertia();
+  }
 
   void handlePointerScroll(PointerScrollEvent event) {
     GestureBinding.instance.pointerSignalResolver.register(event, (resolvedEvent) {
@@ -26,6 +59,7 @@ class PanZoomInputHandler {
       if (isCtrlPressed) {
         final clampedDelta = rawDy.clamp(-80.0, 80.0);
         final delta = -clampedDelta * 0.0015;
+        stopInertia();
         onInteracting();
         handleZoomDelta(delta, resolvedEvent.localPosition);
       } else if (isShiftPressed) {
@@ -42,16 +76,21 @@ class PanZoomInputHandler {
 
   void handlePanDelta(Offset delta) {
     onInteracting();
-    final current = panNotifier.value;
-    double newX = current.dx + delta.dx;
-    double newY = current.dy + delta.dy;
+    _currentVelocity = _currentVelocity * 0.4 + delta * 0.6;
 
-    // Resistência elástica (rubberband) caso ultrapasse o limite do 4º quadrante (0, 0)
-    if (newX > 0) {
-      newX = current.dx + delta.dx * 0.12;
+    final current = panNotifier.value;
+    final double rawX = current.dx + delta.dx;
+    final double rawY = current.dy + delta.dy;
+
+    double newX = rawX;
+    double newY = rawY;
+
+    // Resistência elástica assintótica logarítmica caso ultrapasse o limite do 4º quadrante (0, 0)
+    if (rawX > 0) {
+      newX = 30.0 * math.log(1.0 + rawX / 30.0);
     }
-    if (newY > 0) {
-      newY = current.dy + delta.dy * 0.12;
+    if (rawY > 0) {
+      newY = 30.0 * math.log(1.0 + rawY / 30.0);
     }
 
     panNotifier.value = Offset(newX, newY);
@@ -76,6 +115,7 @@ class PanZoomInputHandler {
     required Offset currentCentroid,
     required double scaleRatio,
   }) {
+    stopInertia();
     onInteracting();
 
     final double currentZoom = zoomNotifier.value;
@@ -90,14 +130,14 @@ class PanZoomInputHandler {
     // 3. Calcula o novo pan para que o ponto focal acompanhe exatamente o deslocamento dos dedos
     final Offset rawPan = currentCentroid - (focalInCanvas * targetZoom);
 
-    // 4. Aplica resistência elástica consistente (rubberband) caso ultrapasse o 4º quadrante (0, 0)
+    // 4. Aplica resistência elástica consistente (rubberband logarítmico) caso ultrapasse o 4º quadrante (0, 0)
     double newX = rawPan.dx;
     double newY = rawPan.dy;
     if (newX > 0) {
-      newX = newX * 0.12;
+      newX = 30.0 * math.log(1.0 + newX / 30.0);
     }
     if (newY > 0) {
-      newY = newY * 0.12;
+      newY = 30.0 * math.log(1.0 + newY / 30.0);
     }
 
     // 5. Atribuição atômica sem notificações intermediárias conflitantes

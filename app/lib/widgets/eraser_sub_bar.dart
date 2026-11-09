@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import 'ink_models.dart';
@@ -99,31 +100,38 @@ class EraserSubBar extends StatelessWidget {
                         color: Colors.transparent,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          onTap: () => onChangeRadius(preset),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            onChangeRadius(preset);
+                          },
                           child: Container(
-                            width: 20,
-                            height: 20,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: (radius - preset).abs() < 3.0
-                                  ? MoscaroTokens.auroraBlue.withValues(alpha: 0.25)
-                                  : Colors.transparent,
-                              border: Border.all(
-                                color: (radius - preset).abs() < 3.0
-                                    ? MoscaroTokens.auroraBlue
-                                    : idleBorderColor,
-                                width: (radius - preset).abs() < 3.0 ? 1.4 : 1.0,
-                              ),
-                            ),
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                             alignment: Alignment.center,
                             child: Container(
-                              width: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
-                              height: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
+                              width: 20,
+                              height: 20,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: (radius - preset).abs() < 3.0
-                                    ? MoscaroTokens.auroraBlue
-                                    : textSecondary,
+                                    ? MoscaroTokens.auroraBlue.withValues(alpha: 0.25)
+                                    : Colors.transparent,
+                                border: Border.all(
+                                  color: (radius - preset).abs() < 3.0
+                                      ? MoscaroTokens.auroraBlue
+                                      : idleBorderColor,
+                                  width: (radius - preset).abs() < 3.0 ? 1.4 : 1.0,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Container(
+                                width: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
+                                height: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: (radius - preset).abs() < 3.0
+                                      ? MoscaroTokens.auroraBlue
+                                      : textSecondary,
+                                ),
                               ),
                             ),
                           ),

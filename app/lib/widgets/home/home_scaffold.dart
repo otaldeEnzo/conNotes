@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../theme/moscaro_theme_controller.dart';
@@ -133,6 +135,8 @@ class _HomeScaffoldState extends State<HomeScaffold> {
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
+        final bool isDesktop = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+        final double navTopPadding = isDesktop ? 48.0 : 16.0;
         return Scaffold(
           backgroundColor: theme.backgroundDeep,
           body: CallbackShortcuts(
@@ -164,7 +168,7 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                       children: [
                         // 1. Barra de Navegacao Superior Moscaro
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
+                          padding: EdgeInsets.fromLTRB(28, navTopPadding, 28, 8),
                           child: HomeNavigationBar(
                             selectedTabIndex: _selectedTabIndex,
                             onTabChanged: (index) {

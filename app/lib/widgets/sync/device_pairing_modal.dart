@@ -193,69 +193,79 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxModalWidth = math.min(screenSize.width * 0.92, 440.0);
+    final maxModalHeight = math.max(250.0, screenSize.height - 40.0);
+
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
+      constraints: BoxConstraints(
+        maxWidth: maxModalWidth,
+        maxHeight: maxModalHeight,
+      ),
       child: Container(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Cabeçalho
-            Row(
-              children: [
-                SvgIcon(name: 'network', size: 22, color: MoscaroTokens.auroraBlue),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'Adicionar Dispositivo à Família',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 18, color: Colors.white70),
-                  onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'Fechar',
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Abas
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
+        child: SingleChildScrollView(
+          physics: const BouncingScrollPhysics(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Cabeçalho
+              Row(
                 children: [
-                  Expanded(
-                    child: _buildTabButton(
-                      index: 0,
-                      title: 'Exibir Código / QR',
-                      icon: 'qr_code',
+                  SvgIcon(name: 'network', size: 22, color: MoscaroTokens.auroraBlue),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Adicionar Dispositivo à Família',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
-                  Expanded(
-                    child: _buildTabButton(
-                      index: 1,
-                      title: 'Digitar Código',
-                      icon: 'shield_lock',
-                    ),
+                  IconButton(
+                    icon: const SvgIcon(name: 'close', size: 16, color: Colors.white70),
+                    onPressed: () => Navigator.of(context).pop(),
+                    tooltip: 'Fechar',
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 24),
+              const SizedBox(height: 16),
 
-            // Conteúdo da Aba
-            if (_activeTab == 0) _buildShowPinTab() else _buildEnterPinTab(),
-          ],
+              // Abas
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildTabButton(
+                        index: 0,
+                        title: 'Exibir Código / QR',
+                        icon: 'qr_code',
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildTabButton(
+                        index: 1,
+                        title: 'Digitar Código',
+                        icon: 'shield_lock',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // Conteúdo da Aba
+              if (_activeTab == 0) _buildShowPinTab() else _buildEnterPinTab(),
+            ],
+          ),
         ),
       ).moscaroV2(
         borderRadius: 18,

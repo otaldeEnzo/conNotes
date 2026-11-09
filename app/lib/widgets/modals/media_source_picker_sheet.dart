@@ -1,10 +1,12 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../theme/moscaro_v2_extension.dart';
+import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
 
 enum MediaSourceType { camera, gallery, files }
@@ -142,18 +144,33 @@ class MediaSourcePickerSheet extends StatelessWidget {
         final accent = theme.accentPrimary;
         final isLight = MoscaroTokens.isLight;
 
+        final padding = MediaQuery.paddingOf(context);
+        final viewInsets = MediaQuery.viewInsetsOf(context);
+        final screenSize = MediaQuery.sizeOf(context);
+        final maxSheetHeight = math.min(screenSize.height * 0.85, 480.0);
+
         return Material(
           type: MaterialType.transparency,
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            margin: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 24,
+              bottom: 24 + padding.bottom + viewInsets.bottom,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxSheetHeight),
+              child: MoscaroSleekScrollbar(
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                 // Indicador de Puxar (Bottom Sheet Grabber)
                 Center(
                   child: Container(
@@ -226,7 +243,10 @@ class MediaSourcePickerSheet extends StatelessWidget {
                 ),
               ],
             ),
-          ).moscaroV2(
+          ),
+        ),
+      ),
+    ).moscaroV2(
             borderRadius: 22,
             blurSigma: MoscaroTokens.blurSigma,
             enableBlur: theme.enableModalsBlur,

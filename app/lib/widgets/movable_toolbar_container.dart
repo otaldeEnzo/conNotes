@@ -34,6 +34,7 @@ class MovableToolbarContainer extends StatefulWidget {
   final bool isGridMenuOpen;
   final double leftSafeInset;
   final double rightSafeInset;
+  final double? bottomSafeInset;
   final Size viewportSize;
   final bool isSidebarResizing;
   final double? subBarAnchorOffsetY;
@@ -48,6 +49,7 @@ class MovableToolbarContainer extends StatefulWidget {
     this.isGridMenuOpen = false,
     this.leftSafeInset = 12.0,
     this.rightSafeInset = 12.0,
+    this.bottomSafeInset,
     required this.viewportSize,
     this.isSidebarResizing = false,
     this.subBarAnchorOffsetY,
@@ -107,11 +109,15 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   void _notifySpatialCoordinator(Offset topLeft, Size size) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final effectiveBottom = widget.bottomSafeInset ??
+          (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
+              MediaQuery.viewInsetsOf(context).bottom);
       FloatingBarsSpatialCoordinator.instance.updateViewportAndPrimaryRect(
         viewportSize: widget.viewportSize,
         primaryClusterRect: Rect.fromLTWH(topLeft.dx, topLeft.dy, size.width, size.height),
         leftSafeInset: widget.leftSafeInset,
         rightSafeInset: widget.rightSafeInset,
+        bottomSafeInset: effectiveBottom,
       );
     });
   }
@@ -134,7 +140,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
 
         final isHorizontal = dockState.axis == Axis.horizontal;
         final topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
-        const bottomSafeInset = FloatingBarsSpatialCoordinator.bottomSafeInset;
+        final double bottomSafeInset = widget.bottomSafeInset ??
+            (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
+                MediaQuery.viewInsetsOf(context).bottom);
 
         final usableW = math.max(1.0, widget.viewportSize.width - widget.leftSafeInset - widget.rightSafeInset - _mainPillSize.width);
         final usableH = math.max(1.0, widget.viewportSize.height - topSafeInset - bottomSafeInset - _mainPillSize.height);
@@ -409,7 +417,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         final previewColor = theme.accentPrimary;
 
         final double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
-        const double bottomSafeInset = FloatingBarsSpatialCoordinator.bottomSafeInset;
+        final double bottomSafeInset = widget.bottomSafeInset ??
+            (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
+                MediaQuery.viewInsetsOf(context).bottom);
 
         final double majorDim = math.max(_mainPillSize.width, _mainPillSize.height);
         final double minorDim = math.min(_mainPillSize.width, _mainPillSize.height);

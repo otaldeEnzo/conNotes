@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -259,10 +260,13 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                   // Botão Adicionar Novo Slot
                   IconButton(
                     icon: SvgIcon(name: 'plus', size: 14, color: MoscaroTokens.auroraBlue),
-                    onPressed: widget.onAddNewSlot,
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      widget.onAddNewSlot?.call();
+                    },
                     tooltip: 'Novo Slot de Caneta',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   ),
                 ],
               ),
@@ -282,7 +286,9 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
     return Builder(
       builder: (slotContext) {
         return GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: () {
+            HapticFeedback.selectionClick();
             if (isSelected) {
               final RenderBox box = slotContext.findRenderObject() as RenderBox;
               final offset = box.localToGlobal(Offset.zero);
@@ -293,6 +299,8 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             }
           },
           child: Container(
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+            alignment: Alignment.center,
             margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
             padding: widget.direction == Axis.horizontal
                 ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)

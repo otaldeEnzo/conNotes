@@ -186,7 +186,7 @@ class PdfCornerResizeHandle extends StatefulWidget {
 class _PdfCornerResizeHandleState extends State<PdfCornerResizeHandle> {
   @override
   Widget build(BuildContext context) {
-    const hitTargetSize = 28.0;
+    const hitTargetSize = 48.0;
     final cursor = getPdfCornerCursor(widget.vertex);
 
     final content = MouseRegion(

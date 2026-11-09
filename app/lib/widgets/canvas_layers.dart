@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/stem_ink_theme_adapter.dart';
@@ -366,7 +368,12 @@ class StrokePictureCache {
   static const double tileSize = 1024.0;
   /// Máximo de tiles "assados" (toImageSync) por frame para evitar picos de latência.
   static const int _maxBakesPerFrame = 3;
-  static const int _maxGpuTextures = 128;
+  static int get _maxGpuTextures {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+      return 32; // 128MB max no mobile para prevenir OOM
+    }
+    return 128;
+  }
   static const double _maxTextureZoom = 1.35;
   final Map<int, Map<int, CanvasTile>> _tiles = {};
   final Paint _reusablePaint = Paint();

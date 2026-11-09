@@ -358,30 +358,39 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
   ) {
     final isHorizontal = widget.direction == Axis.horizontal;
     Widget buildGap(double size) => isHorizontal ? SizedBox(width: size) : SizedBox(height: size);
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final maxHorizontalWidth = math.min(screenWidth - 24.0, 520.0);
 
-    return Container(
-      height: isHorizontal ? 38 : null,
-      width: isHorizontal ? null : 44,
-      padding: isHorizontal
-          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-          : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-      decoration: BoxDecoration(
-        color: isLight
-            ? Colors.black.withValues(alpha: 0.035)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-        border: Border.all(
-          color: isLight
-              ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-              : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-          width: 0.8,
-        ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: isHorizontal ? maxHorizontalWidth : double.infinity,
       ),
-      child: Flex(
-        direction: widget.direction,
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
+      child: Container(
+        height: isHorizontal ? 38 : null,
+        width: isHorizontal ? null : 44,
+        padding: isHorizontal
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        decoration: BoxDecoration(
+          color: isLight
+              ? Colors.black.withValues(alpha: 0.035)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+          border: Border.all(
+            color: isLight
+                ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
+                : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: widget.direction,
+          physics: const BouncingScrollPhysics(),
+          child: Flex(
+            direction: widget.direction,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
                 // 1. Tipografia (Fonte + Tamanho com Scroll Scrubbing isolado)
                 Listener(
                   behavior: HitTestBehavior.opaque,
@@ -538,7 +547,9 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
             ),
           ],
         ),
-    );
+      ),
+    ),
+  );
   }
 
   Widget _buildDivider(bool isLight) {

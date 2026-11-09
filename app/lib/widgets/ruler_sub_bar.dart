@@ -31,11 +31,11 @@ class RulerSubBar extends StatelessWidget {
         duration: const Duration(milliseconds: 100),
         opacity: isVisible ? 1.0 : 0.0,
         child: Container(
-              height: isHorizontal ? 44 : null,
-              width: isHorizontal ? null : 44,
+              height: isHorizontal ? 32 : null,
+              width: isHorizontal ? null : 32,
               padding: isHorizontal
-                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
               child: Flex(
                 direction: direction,
                 mainAxisSize: MainAxisSize.min,
@@ -52,7 +52,7 @@ class RulerSubBar extends StatelessWidget {
 
                   Container(
                     width: isHorizontal ? 1 : 18,
-                    height: isHorizontal ? 20 : 1,
+                    height: isHorizontal ? 16 : 1,
                     color: Colors.white12,
                   ),
                   SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
@@ -92,8 +92,8 @@ class RulerSubBar extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: isHorizontal
-                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
-                : const EdgeInsets.all(5),
+                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 3)
+                : const EdgeInsets.all(4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               color: isSelected

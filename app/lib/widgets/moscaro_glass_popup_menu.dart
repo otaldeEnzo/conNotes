@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -72,6 +73,8 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
             final screenWidth = MediaQuery.of(context).size.width;
             final screenHeight = MediaQuery.of(context).size.height;
 
+            final double estimatedHeight = items.length * 36.0 + 20.0;
+
             return Stack(
               children: [
                 Positioned.fill(
@@ -81,8 +84,8 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  left: position.dx.clamp(16.0, screenWidth - 195.0),
-                  top: position.dy.clamp(16.0, screenHeight - 260.0),
+                  left: position.dx.clamp(16.0, math.max(16.0, screenWidth - 195.0)),
+                  top: position.dy.clamp(16.0, math.max(16.0, screenHeight - estimatedHeight - 16.0)),
                   child: Material(
                     type: MaterialType.transparency,
                     child: Container(
@@ -155,6 +158,13 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
             final isBlurEnabled = activeTheme.enableModalsBlur;
             final effectiveBlur = isBlurEnabled ? activeTheme.blurSigma : 0.0;
 
+            final screenSize = MediaQuery.of(context).size;
+            final double estimatedHeight = items.length * 36.0 + 20.0;
+            final double calculatedTop = (offset.dy + size.height + 6.0 + estimatedHeight > screenSize.height - 12.0)
+                ? (offset.dy - estimatedHeight - 6.0).clamp(12.0, math.max(12.0, screenSize.height - estimatedHeight - 12.0))
+                : (offset.dy + size.height + 6.0);
+            final double calculatedLeft = (offset.dx + size.width - 175.0).clamp(12.0, math.max(12.0, screenSize.width - 187.0));
+
             return Stack(
               children: [
                 Positioned.fill(
@@ -164,8 +174,8 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  left: (offset.dx + size.width - 175).clamp(12.0, MediaQuery.of(context).size.width - 187.0),
-                  top: offset.dy + size.height + 6,
+                  left: calculatedLeft,
+                  top: calculatedTop,
                   child: Material(
                     type: MaterialType.transparency,
                     child: Container(

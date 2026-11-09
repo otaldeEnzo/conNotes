@@ -108,5 +108,27 @@ void main() {
       await expectLater(service.disable(), completes);
       expect(service.isEnabled, isFalse);
     });
+
+    test('reportUserActivity resets inactivity timer and enables wakelock if userSettingKeepAwake', () async {
+      final service = ScreenWakelockService.instance;
+      await service.disable();
+      expect(service.isEnabled, isFalse);
+
+      service.reportUserActivity();
+      expect(service.isEnabled, isTrue);
+
+      service.releaseOnPause();
+      expect(service.isEnabled, isFalse);
+
+      service.resumeOnAppResume();
+      expect(service.isEnabled, isTrue);
+
+      await service.syncWithSetting(false);
+      expect(service.isEnabled, isFalse);
+
+      // When setting is false, reportUserActivity should not re-enable
+      service.reportUserActivity();
+      expect(service.isEnabled, isFalse);
+    });
   });
 }

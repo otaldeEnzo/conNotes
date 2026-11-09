@@ -1,39 +1,44 @@
 # Original User Request
 
-## 2026-11-09T04:31:48Z
+## 2026-11-09T14:43:02Z
 
-desenvolva agentes para implementar o plano
+Implementar integralmente o plano de fixes aprovado pelo usuário em:
+`ace:///home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p/b70737be-4102-40fd-85b1-86e73fa8fdd9/fase6_implementacao_fixes_mobile_touch.md`
+e documentado em:
+`/home/antigravity/otaldeEnzo/conNotes/MOBILE_TOUCH_AUDIT_REPORT.md`
 
-Contexto do Projeto e Plano Aprovado:
-O usuário deseja implementar o plano completo de refinamento em:
-`/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p/b70737be-4102-40fd-85b1-86e73fa8fdd9/fase5_refinamento_touch_mobile_connotes.md`
+Contexto e Diretrizes Estritas do Projeto:
+- Workspace: `/home/antigravity/otaldeEnzo/conNotes`.
+- O plano está estruturado em 4 fases sequenciais:
+  1. Fase 1: Hardening de Gestos & Stylus (C-01, C-02, C-03, M-01, L-02)
+     - Reset atômico do multi-touch em `canvas_input_router.dart`.
+     - Regra 0 de prioridade da S-Pen vs Palma em `canvas_input_router.dart`.
+     - Zoom invariante logarítmico em `pan_zoom_input_handler.dart`.
+     - Delay de 450ms em `note_sidebar.dart` para LongPressDraggable.
+     - Suavização de traços em 120Hz/240Hz em `ink_input_handler.dart`.
+  2. Fase 2: Insets de Sistema, IME & Teclado Virtual (C-05, C-09, M-06, M-07)
+     - Recuo dinâmico para a barra de navegação Android em `floating_bars_spatial_coordinator.dart` e `movable_toolbar_container.dart`.
+     - Elevação dinâmica das sidebars (`AiSidebar` e `NoteSidebar`) somando `viewInsets.bottom`.
+     - Compensação de cutouts/punch-hole em modo paisagem.
+     - `resizeToAvoidBottomInset: false` no Scaffold em `canvas_scaffold.dart`.
+  3. Fase 3: Layouts, Overflows & Sub-Barras (C-04, C-06, C-07, C-08, M-02, M-03, M-04, M-08, M-10, L-01)
+     - Clamp de 196px e compactação de espaçamento na `NoteTabBar`.
+     - Barreira modal (`ModalBarrier`) nas sidebars em mobile evitando toques no canvas.
+     - Scroll horizontal na `CardFormatFloatingPill`.
+     - Diálogos com `SingleChildScrollView` e `maxHeight` em modo paisagem.
+     - Remoção de caixa fantasma no coordenador espacial e remoção de espaço ocioso na `ToolbarPill`.
+     - Espessura de 32px em `shapes_sub_bar.dart` e `ruler_sub_bar.dart`.
+     - Hit-targets de 44dp em botões pequenos.
+  4. Fase 4: Mídia, Wakelock, Performance & Regras (C-10, M-05, M-09, L-03, L-04, L-05, L-06)
+     - Compressão em Isolate assíncrono para imagens da câmera no `PromptInputBox`.
+     - Padding de 48px na barra de título do Windows em `home_scaffold.dart`.
+     - Redução para 32 texturas GPU em mobile e pausa de animações em repouso.
+     - Switch de Wakelock nas configurações (`settings_page_view.dart` e `settings_models.dart`).
+     - Purga total de emojis e substituição de Material Icons por SvgIcon.
+     - Modularização de componentes.
 
-Resumo dos 9 itens e problemas relatados pelo usuário após testes práticos no Samsung Galaxy S24 Ultra (Android) e Windows:
-1. **Toolbar e Sub-barras**:
-   - ToolbarPill possui espaço vazio ocioso sobrando à direita dos botões e está muito grossa;
-   - Sub-barras (EraserSubBar, PenSubBar, CardsSubBar, SelectionSubBar) muito altas/espessas, ocupando metade da tela;
-   - Reduzir espessura para ~32-34px e sub-barras para ~30-32px com ícones compactos e MainAxisSize.min estrito (zero espaço livre sobrando).
-2. **Remoção do Botão de Zoom**:
-   - O widget de zoom `[- 30% +]` no topo direito do canvas está gigante e deve ser removido do Canvas (zoom é natural via pinch-to-zoom 2 dedos).
-3. **TabBar Superior**:
-   - Centralizar na tela, permitir scroll horizontal fluido (SingleChildScrollView com BouncingScrollPhysics) e corrigir o erro de `RenderFlex overflowed` no botão de configurações.
-4. **Title Bar no Windows**:
-   - Restaurar a `MoscaroWindowTitleBar` no Windows com os controles de janela (minimizar, maximizar, fechar), mantendo-a oculta apenas no Android e iOS.
-5. **Rejeição Estrita do Dedo (Stylus-Only por Padrão)**:
-   - Dedo NUNCA deve desenhar traços de tinta; toques com dedo atuam exclusivamente no Pan/navegação. Apenas a Stylus/Caneta desenha.
-   - Refinar o cálculo do centróide do pinch-to-zoom de 2 dedos para eliminar saltos/jitter.
-6. **Captura de Foto da Câmera & Erro `!_debugLocked`**:
-   - Ao tirar foto com a câmera do celular, ocorre lentidão e a falha `Failed assertion: line 5909 pos 12: '!_debugLocked': is not true` no Navigator.
-   - Envolver o pop da rota em post-frame callback seguro e comprimir fotos em background de forma assíncrona com micro-indicador de carregamento.
-7. **Sidebars Dinâmicas no Mobile (Retrato e Paisagem)**:
-   - Dimensionar NoteSidebar e AiSidebar dinamicamente (ex: 82% da largura em modo retrato, 320px/42% em modo paisagem).
-8. **Lista de Notas (Scroll vs Reordenação)**:
-   - Arrastar na lista de notas deve rolar suavemente a lista; reordenação de nota deve ser ativada apenas após pressionar e segurar (Long Press).
-9. **Manter Tela Acesa (Wakelock Nativo)**:
-   - Adicionar o handler nativo em `MainActivity.kt` no Android manipulando `FLAG_KEEP_SCREEN_ON` para manter a tela do celular acesa durante o uso.
-
-Regras Críticas do Repositório:
-- Sem Emojis: Proibido o uso de emojis na interface; usar apenas vetores SVG (`SvgIcon`).
-- Design System: Moscaro v2 com liquid glassmorphism, blur e acentos do tema ativo.
-- Protocolo Graphify: Rodar `export PATH="$HOME/.local/bin:$PATH" && graphify update .` após modificações no código-fonte.
-- Arquitetura Modular: 1 componente por arquivo.
+Regras Críticas:
+- SEM EMOJIS (apenas ícones vetoriais SVG).
+- Design System Moscaro v2 (liquid glassmorphism, blur, disciplina de cores do tema ativo).
+- Modularidade (1 componente por arquivo).
+- Testes automatizados após as alterações e auditoria de vitória no final.

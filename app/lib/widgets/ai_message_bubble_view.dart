@@ -221,7 +221,8 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
               Row(
                 children: [
                   // Inserir no Canvas com suporte a Drag and Drop nativo
-                  Draggable<AiMessage>(
+                  LongPressDraggable<AiMessage>(
+                    delay: const Duration(milliseconds: 450),
                     data: message,
                     feedback: Material(
                       type: MaterialType.transparency,
@@ -256,7 +257,10 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                       label: 'Inserir no Canvas',
                       iconName: 'grid',
                       color: accent,
-                      onTap: () => onInsertIntoCanvas?.call(message),
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        onInsertIntoCanvas?.call(message);
+                      },
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1246,7 +1250,8 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Draggable<AiMediaDragData>(
+                LongPressDraggable<AiMediaDragData>(
+                  delay: const Duration(milliseconds: 450),
                   data: AiMediaDragData(
                     mediaType: 'svg',
                     rawContent: cleanSvg,
@@ -1452,7 +1457,8 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Draggable<AiMediaDragData>(
+                LongPressDraggable<AiMediaDragData>(
+                  delay: const Duration(milliseconds: 450),
                   data: AiMediaDragData(
                     mediaType: 'image',
                     rawContent: src,

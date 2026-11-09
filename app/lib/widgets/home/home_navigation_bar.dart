@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../models/theme_models.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_tokens.dart';
@@ -11,7 +12,7 @@ import '../svg_icon.dart';
 /// - Segmented Pill Tab Bar ('Notas & Dispositivos' | 'Chat IA Global').
 /// - Busca rápida com atalho `Ctrl+K`.
 /// - Alternância rápida de tema e botão de configurações.
-class HomeNavigationBar extends StatelessWidget {
+class HomeNavigationBar extends StatefulWidget {
   final int selectedTabIndex;
   final ValueChanged<int> onTabChanged;
   final ValueChanged<String>? onSearchChanged;
@@ -30,12 +31,44 @@ class HomeNavigationBar extends StatelessWidget {
   });
 
   @override
+  State<HomeNavigationBar> createState() => _HomeNavigationBarState();
+}
+
+class _HomeNavigationBarState extends State<HomeNavigationBar> {
+  bool _isSearchExpanded = false;
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
         final accent = theme.accentPrimary;
+        final screenWidth = MediaQuery.sizeOf(context).width;
+        final isMobile = screenWidth < 600;
+
+        if (isMobile && _isSearchExpanded) {
+          return Row(
+            children: [
+              Expanded(
+                child: _buildQuickSearchBox(theme, accent, isMobile: true),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                icon: const SvgIcon(name: 'close', size: 16, color: Colors.white70),
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _isSearchExpanded = false);
+                  widget.searchController?.clear();
+                  widget.onSearchChanged?.call('');
+                },
+                tooltip: 'Fechar busca',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+            ],
+          );
+        }
 
         return Stack(
           alignment: Alignment.center,
@@ -43,23 +76,40 @@ class HomeNavigationBar extends StatelessWidget {
             // 1. Barra com Logo a Esquerda e Busca / Configuracoes a Direita
             Row(
               children: [
-                _buildBrandSection(theme, accent),
+                _buildBrandSection(theme, accent, isMobile: isMobile),
                 const Spacer(),
-                _buildQuickSearchBox(theme, accent),
-                const SizedBox(width: 12),
+                if (isMobile)
+                  IconButton(
+                    icon: SvgIcon(
+                      name: 'search',
+                      color: MoscaroTokens.textMuted,
+                      size: 18,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isSearchExpanded = true);
+                      widget.searchFocusNode?.requestFocus();
+                    },
+                    tooltip: 'Buscar (Ctrl + K)',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  )
+                else
+                  _buildQuickSearchBox(theme, accent, isMobile: false),
+                const SizedBox(width: 8),
                 _buildSettingsButton(theme, accent),
               ],
             ),
 
             // 2. Segmented Pill Tab Bar Centralizado (Notas & Dispositivos | Chat IA Global)
-            _buildSegmentedTabBar(theme, accent),
+            _buildSegmentedTabBar(theme, accent, isMobile: isMobile),
           ],
         );
       },
     );
   }
 
-  Widget _buildBrandSection(ThemeDefinition theme, Color accent) {
+  Widget _buildBrandSection(ThemeDefinition theme, Color accent, {bool isMobile = false}) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -96,24 +146,26 @@ class HomeNavigationBar extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        Text(
-          'conNotes',
-          style: TextStyle(
-            color: MoscaroTokens.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.4,
+        if (!isMobile) ...[
+          const SizedBox(width: 12),
+          Text(
+            'conNotes',
+            style: TextStyle(
+              color: MoscaroTokens.textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              letterSpacing: -0.4,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
 
-  Widget _buildSegmentedTabBar(ThemeDefinition theme, Color accent) {
+  Widget _buildSegmentedTabBar(ThemeDefinition theme, Color accent, {bool isMobile = false}) {
     final tabs = [
-      (0, 'Notas & Dispositivos', 'card'),
-      (1, 'Chat IA Global', 'ai'),
+      (0, isMobile ? 'Notas' : 'Notas & Dispositivos', 'card'),
+      (1, isMobile ? 'Chat IA' : 'Chat IA Global', 'ai'),
     ];
 
     return Container(
@@ -129,13 +181,16 @@ class HomeNavigationBar extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: tabs.map((tab) {
-          final isSelected = selectedTabIndex == tab.$1;
+          final isSelected = widget.selectedTabIndex == tab.$1;
           return GestureDetector(
-            onTap: () => onTabChanged(tab.$1),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onTabChanged(tab.$1);
+            },
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: isMobile ? 10 : 16, vertical: 8),
               decoration: BoxDecoration(
                 color: isSelected ? accent.withValues(alpha: 0.25) : Colors.transparent,
                 borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
@@ -178,9 +233,9 @@ class HomeNavigationBar extends StatelessWidget {
     );
   }
 
-  Widget _buildQuickSearchBox(ThemeDefinition theme, Color accent) {
+  Widget _buildQuickSearchBox(ThemeDefinition theme, Color accent, {bool isMobile = false}) {
     return Container(
-      width: 240,
+      width: isMobile ? null : 240,
       height: 38,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
@@ -201,9 +256,10 @@ class HomeNavigationBar extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: TextField(
-              controller: searchController,
-              focusNode: searchFocusNode,
-              onChanged: onSearchChanged,
+              controller: widget.searchController,
+              focusNode: widget.searchFocusNode,
+              autofocus: isMobile,
+              onChanged: widget.onSearchChanged,
               style: TextStyle(
                 color: MoscaroTokens.textPrimary,
                 fontSize: 12.5,
@@ -220,25 +276,26 @@ class HomeNavigationBar extends StatelessWidget {
               ),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              color: MoscaroTokens.isLight ? Colors.black12 : Colors.white10,
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: MoscaroTokens.isLight ? Colors.black12 : Colors.white12,
-                width: 0.8,
+          if (!isMobile)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: MoscaroTokens.isLight ? Colors.black12 : Colors.white10,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: MoscaroTokens.isLight ? Colors.black12 : Colors.white12,
+                  width: 0.8,
+                ),
+              ),
+              child: Text(
+                'Ctrl+K',
+                style: TextStyle(
+                  color: MoscaroTokens.textMuted,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-            child: Text(
-              'Ctrl+K',
-              style: TextStyle(
-                color: MoscaroTokens.textMuted,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -251,7 +308,10 @@ class HomeNavigationBar extends StatelessWidget {
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: onOpenSettings,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            widget.onOpenSettings();
+          },
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: BackdropFilter(

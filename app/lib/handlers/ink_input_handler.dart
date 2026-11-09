@@ -360,7 +360,7 @@ class InkInputHandler {
       _smoothedCursorPos = snapped;
     } else {
       final velocityFactor = (rawDist / 10.0).clamp(0.0, 1.0);
-      final alpha = 0.36 + 0.49 * velocityFactor;
+      final alpha = 0.36 + 0.64 * velocityFactor;
       effectivePoint = Offset(
         prevSmoothed.dx + rawDelta.dx * alpha,
         prevSmoothed.dy + rawDelta.dy * alpha,
@@ -374,9 +374,9 @@ class InkInputHandler {
     final lastPoint = pts.last.point;
     final distSq = (effectivePoint - lastPoint).distanceSquared;
 
-    // Limiar mínimo de espaçamento (1.35px, distSq >= 1.8) para evitar acúmulo de micro-vértices
-    // que causam instabilidade de tangente/normal e serrilhado no contorno.
-    if (distSq >= 1.8) {
+    // Limiar mínimo de espaçamento (0.95px, distSq >= 0.9) para preservar micro-vértices STEM
+    // (índices matemáticos x_1, acentos e pontos) sem serrilhado no contorno.
+    if (distSq >= 0.9) {
       pts.add(StrokePoint(point: effectivePoint, pressure: _smoothedPressure));
       activeStroke!.cachedPath = null;
       activeStrokeUpdateNotifier.value++;

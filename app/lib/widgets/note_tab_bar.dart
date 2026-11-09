@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/workspace_storage_service.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -145,7 +146,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
         final screenWidth = MediaQuery.of(context).size.width;
         final isMobile = screenWidth < 600;
         final double absoluteMaxWidth = isMobile
-            ? (screenWidth - 32.0).clamp(160.0, screenWidth)
+            ? (screenWidth - 32.0).clamp(196.0, screenWidth)
             : (screenWidth * 0.85).clamp(240.0, 950.0);
 
         // Largura uniforme e padronizada para todas as abas (136px + 6px gap)
@@ -155,7 +156,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
 
         final double homeExtraWidth = widget.onBackToHome != null ? 28.0 : 0.0;
         final double desiredWidth = 120.0 + homeExtraWidth + tabsWidth;
-        final double targetWidth = desiredWidth.clamp(160.0, absoluteMaxWidth);
+        final double targetWidth = desiredWidth.clamp(isMobile ? 196.0 : 200.0, absoluteMaxWidth);
 
         final theme = MoscaroThemeController.instance.currentTheme;
         final accent = theme.accentPrimary;
@@ -165,6 +166,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
         final textSecondary = MoscaroTokens.textSecondary;
         final iconColor = MoscaroTokens.iconInactive;
         final dividerColor = isLight ? Colors.black12 : Colors.white24;
+        final double spacing = isMobile ? 4.0 : 8.0;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -182,7 +184,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                     Expanded(
                       child: Row(
                         children: [
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           if (widget.onBackToHome != null) ...[
                             IconButton(
                               icon: SvgIcon(
@@ -190,12 +192,15 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                 size: 16,
                                 color: iconColor,
                               ),
-                              onPressed: widget.onBackToHome,
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                widget.onBackToHome!();
+                              },
                               tooltip: 'Página Inicial (Home)',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: spacing),
                           ],
                           TapRegion(
                             groupId: 'note_sidebar_region',
@@ -205,21 +210,26 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                 size: 18,
                                 color: widget.isSidebarOpen ? accent : iconColor,
                               ),
-                              onPressed: widget.onToggleSidebar,
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                widget.onToggleSidebar();
+                              },
                               tooltip: 'Menu de Notas',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           Container(width: 1, height: 14, color: dividerColor),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           Expanded(
                             child: widget.activeNoteIds.isEmpty
                                 ? Center(
                                     child: Text(
                                       'Nenhuma nota aberta',
                                       style: TextStyle(color: textSecondary.withValues(alpha: 0.6), fontSize: 12),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   )
                                 : Listener(
@@ -261,25 +271,31 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                     ),
                                   ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           Container(width: 1, height: 14, color: dividerColor),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           IconButton(
                             icon: SvgIcon(name: 'plus', color: iconColor, size: 16),
-                            onPressed: widget.onAddNote,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              widget.onAddNote();
+                            },
                             tooltip: 'Nova Nota',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                           IconButton(
                             icon: SvgIcon(assetName: 'settings', size: 16, color: iconColor),
-                            onPressed: widget.onOpenSettings,
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              widget.onOpenSettings();
+                            },
                             tooltip: 'Configurações (Ctrl + ,)',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: spacing),
                         ],
                       ),
                     ),
@@ -378,7 +394,10 @@ class _NoteTabItemState extends State<_NoteTabItem> {
         onEnter: (_) => setState(() => _isHovered = true),
         onExit: (_) => setState(() => _isHovered = false),
         child: GestureDetector(
-          onTap: () => widget.onSelect(widget.noteId),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            widget.onSelect(widget.noteId);
+          },
           child: AnimatedScale(
             scale: _isHovered ? 1.025 : 1.0,
             duration: const Duration(milliseconds: 120),
@@ -438,27 +457,35 @@ class _NoteTabItemState extends State<_NoteTabItem> {
                     onEnter: (_) => setState(() => _isCloseHovered = true),
                     onExit: (_) => setState(() => _isCloseHovered = false),
                     child: GestureDetector(
-                      onTap: () => widget.onClose(widget.noteId),
-                      child: AnimatedScale(
-                        scale: _isCloseHovered ? 1.2 : 1.0,
-                        duration: const Duration(milliseconds: 100),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 140),
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _isCloseHovered
-                                ? Colors.redAccent.withValues(alpha: 0.25)
-                                : Colors.transparent,
-                          ),
-                          child: SvgIcon(
-                            name: 'close',
-                            size: 11,
-                            color: _isCloseHovered
-                                ? Colors.redAccent
-                                : (widget.isSelected
-                                    ? widget.textSecondary
-                                    : widget.textSecondary.withValues(alpha: 0.5)),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        widget.onClose(widget.noteId);
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        alignment: Alignment.center,
+                        child: AnimatedScale(
+                          scale: _isCloseHovered ? 1.2 : 1.0,
+                          duration: const Duration(milliseconds: 100),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _isCloseHovered
+                                  ? Colors.redAccent.withValues(alpha: 0.25)
+                                  : Colors.transparent,
+                            ),
+                            child: SvgIcon(
+                              name: 'close',
+                              size: 11,
+                              color: _isCloseHovered
+                                  ? Colors.redAccent
+                                  : (widget.isSelected
+                                      ? widget.textSecondary
+                                      : widget.textSecondary.withValues(alpha: 0.5)),
+                            ),
                           ),
                         ),
                       ),

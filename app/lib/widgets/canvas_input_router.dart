@@ -263,6 +263,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     _longPressTimer?.cancel();
     _hoverNotifier.dispose();
     _cursorNotifier.dispose();
+    _panZoomHandler.dispose();
     super.dispose();
   }
 
@@ -275,8 +276,17 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
     final now = DateTime.now().millisecondsSinceEpoch;
 
-    // 1. Proximidade temporal com caneta ativa (rejeita toques de dedos nos 800ms após uso do stylus)
-    if (now - _lastStylusTimestampMs < 800) {
+    // 0. Regra 0 de Prioridade da Caneta: se o stylus estiver desenhando ativamente, qualquer toque capacitivo é rejeitado como palma
+    if (_inkHandler.isDrawing) {
+      widget.canvasContext.onPalmContactRejected(
+        position: event.localPosition,
+        contactSize: event.size > 0 ? event.size : (event is PointerDownEvent ? event.radiusMajor : 0),
+      );
+      return true;
+    }
+
+    // 1. Proximidade temporal com caneta ativa (rejeita toques de dedos nos 1200ms após uso do stylus)
+    if (now - _lastStylusTimestampMs < 1200) {
       widget.canvasContext.onPalmContactRejected(
         position: event.localPosition,
         contactSize: event.size > 0 ? event.size : (event is PointerDownEvent ? event.radiusMajor : 0),
@@ -528,6 +538,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerDown: (event) {
           _handleButtonTransitions(event.buttons);
           _lastPointerLocalPosition = event.localPosition;
+          _panZoomHandler.stopInertia();
 
           // 1. Verificação de Rejeição de Palma
           if (_isPalmContact(event)) {
@@ -542,6 +553,17 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
           // Rastreamento Multi-Toque Capacitivo (Dedos)
           if (event.kind == PointerDeviceKind.touch) {
+            final media = MediaQuery.sizeOf(context);
+            final gestureInsets = MediaQuery.systemGestureInsetsOf(context);
+            const minEdgeMargin = 16.0;
+            final isNearLeftEdge = event.localPosition.dx <= math.max(minEdgeMargin, gestureInsets.left);
+            final isNearRightEdge = event.localPosition.dx >= (media.width - math.max(minEdgeMargin, gestureInsets.right));
+            final isNearBottomEdge = event.localPosition.dy >= (media.height - math.max(20.0, gestureInsets.bottom));
+            if (isNearLeftEdge || isNearRightEdge || isNearBottomEdge) {
+              // Ignora início prematuro de gestos no canvas para permitir navegação do sistema
+              return;
+            }
+
             _activeTouchPointers[event.pointer] = event.localPosition;
             _touchPointerStartTimes[event.pointer] = DateTime.now().millisecondsSinceEpoch;
             _touchPointerStartPositions[event.pointer] = event.localPosition;
@@ -551,8 +573,10 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               _longPressTimer?.cancel();
               _longPressTimer = null;
 
-              // Cancelamento Imediato de Traço Fantasma
-              if (_inkHandler.isDrawing) {
+              // Cancelamento Imediato de Traço Fantasma (apenas se não for traço de stylus ativo)
+              final now = DateTime.now().millisecondsSinceEpoch;
+              final isStylusActive = (now - _lastStylusTimestampMs < 1200);
+              if (_inkHandler.isDrawing && !isStylusActive) {
                 _inkHandler.cancelActiveStroke();
               }
 
@@ -663,7 +687,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           );
 
           // Agenda gesto de Long-Press no Canvas Vazio
-          if (event.kind == PointerDeviceKind.touch && !isTouchingCard) {
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          final isStylusActiveRecently = (nowMs - _lastStylusTimestampMs < 1200);
+          final shouldInhibitTouch = _inkHandler.isDrawing || isStylusActiveRecently;
+
+          if (event.kind == PointerDeviceKind.touch && !isTouchingCard && !shouldInhibitTouch) {
             _longPressStartPosition = event.localPosition;
             _longPressCanvasPoint = canvasPoint;
             _longPressTimer?.cancel();
@@ -684,7 +712,8 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           if (event.kind == PointerDeviceKind.touch &&
               isStylusOnlyMode &&
               !isTouchingCard &&
-              effectiveAction == StylusBarrelAction.disabled) {
+              effectiveAction == StylusBarrelAction.disabled &&
+              !shouldInhibitTouch) {
             _isActionExecuting = true;
             _currentActiveAction = StylusBarrelAction.pan;
             ctx.hideUIElementsOnInteraction();
@@ -816,10 +845,19 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               return;
             }
 
-            // 3. Se o clique foi no vazio (fora de qualquer card e fora da barra), desmarca o card imediatamente
-            if (!isOverFloatingBar && !isDrawOverMediaCard && cardUnderPointer == null && ctx.selectedCardId != null) {
+            // 3. Se o clique foi no vazio (fora de qualquer card e fora da barra), desmarca o card imediatamente e desfaz o foco/teclado
+            final bool hasActiveTextFocus =
+                (FocusManager.instance.primaryFocus?.hasFocus ?? false) || globalIsEditingText;
+            if (!isOverFloatingBar &&
+                !isDrawOverMediaCard &&
+                cardUnderPointer == null &&
+                (ctx.selectedCardId != null || hasActiveTextFocus)) {
               FocusManager.instance.primaryFocus?.unfocus();
-              ctx.selectCard(null);
+              SystemChannels.textInput.invokeMethod('TextInput.hide');
+              globalIsEditingText = false;
+              if (ctx.selectedCardId != null) {
+                ctx.selectCard(null);
+              }
               if (ctx.selectionState.selectedCardIds.isNotEmpty) {
                 ctx.updateSelectionState(SelectionState.empty());
               }
@@ -963,10 +1001,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               }
 
               final centroidDelta = rawCentroid - prevCentroid;
-              Offset effectiveCentroid = prevCentroid;
-              if (centroidDelta.distance >= 0.4) {
-                effectiveCentroid = rawCentroid;
-              }
+              final effectiveCentroid = prevCentroid + centroidDelta * 0.85;
 
               final scaleRatio = effectiveDist / prevDist;
 
@@ -1228,6 +1263,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             if (_activeTouchPointers.isEmpty) {
               _isMultiTouching = false;
               _hasTriggeredTripleSwipe = false;
+              _isActionExecuting = false;
+              _currentActiveAction = null;
+              if (wasMultiTouch) {
+                _panZoomHandler.startInertia();
+              }
 
               final now = DateTime.now().millisecondsSinceEpoch;
               final duration = startTime != null ? now - startTime : 999;
@@ -1320,6 +1360,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               case StylusBarrelAction.colorPicker:
                 break;
               case StylusBarrelAction.pan:
+                _panZoomHandler.startInertia();
                 widget.onScheduleBounceCheck();
                 break;
               case StylusBarrelAction.disabled:
@@ -1406,6 +1447,9 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _handleButtonTransitions(event.buttons);
           _longPressTimer?.cancel();
           _longPressTimer = null;
+          if (_inkHandler.isDrawing) {
+            _inkHandler.cancelActiveStroke();
+          }
           _activeTouchPointers.remove(event.pointer);
           _touchPointerStartTimes.remove(event.pointer);
           _touchPointerStartPositions.remove(event.pointer);
@@ -1415,7 +1459,10 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
           if (_activeTouchPointers.isEmpty) {
             _isMultiTouching = false;
+            _isActionExecuting = false;
+            _currentActiveAction = null;
           }
+          _panZoomHandler.stopInertia();
           _activeDrawOverCardId = null;
           _activePalmPointerIds.remove(event.pointer);
           final bool primaryStillPressed = (event.buttons & kPrimaryMouseButton) != 0;

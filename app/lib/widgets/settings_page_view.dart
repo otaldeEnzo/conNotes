@@ -13,6 +13,7 @@ import '../theme/moscaro_theme_controller.dart';
 import '../services/workspace_storage_service.dart';
 import '../services/windows_file_dialog_service.dart';
 import '../services/custom_font_manager.dart';
+import '../services/screen_wakelock_service.dart';
 import 'svg_icon.dart';
 import 'sync/settings_sync_view.dart';
 
@@ -936,6 +937,15 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             formatValue: (val) => '${val.round()} px',
             onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(mouseGlowRadius: val)),
           ),
+        SettingsToggleTile(
+          title: 'Manter Tela Acesa Durante Anotações',
+          description: 'Evita o desligamento da tela enquanto o canvas estiver em uso ativo.',
+          value: widget.settings.keepScreenAwake,
+          onChanged: (val) {
+            widget.onUpdateSettings(widget.settings.copyWith(keepScreenAwake: val));
+            ScreenWakelockService.instance.syncWithSetting(val);
+          },
+        ),
       ],
     );
   }

@@ -54,9 +54,10 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   Size _viewportSize = const Size(1280, 800);
   double _leftSafeInset = 12.0;
   double _rightSafeInset = 12.0;
+  double _bottomSafeInset = 16.0;
   static double get topSafeInset =>
       MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar ? 64.0 : 98.0;
-  static const double bottomSafeInset = 16.0;
+  static double get bottomSafeInset => instance._bottomSafeInset;
 
   // Memória de sessão por categoria ('text_card', 'pdf_card', 'media_card', 'stroke_selection')
   final Map<String, Offset?> _detachedNormalizedPositions = {};
@@ -209,7 +210,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       _leftSafeInset,
       topSafeInset,
       math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
-      math.max(topSafeInset + 100, _viewportSize.height - bottomSafeInset),
+      math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
     );
     final visibleW = math.max(1.0, visibleCanvasRect.width - barSize.width);
     final visibleH = math.max(1.0, visibleCanvasRect.height - barSize.height);
@@ -237,7 +238,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       _leftSafeInset,
       topSafeInset,
       math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
-      math.max(topSafeInset + 100, _viewportSize.height - bottomSafeInset),
+      math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
     );
     final visibleW = math.max(1.0, visibleCanvasRect.width - effectiveBarSize.width);
     final visibleH = math.max(1.0, visibleCanvasRect.height - effectiveBarSize.height);
@@ -409,7 +410,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         _leftSafeInset,
         topSafeInset,
         math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
-        math.max(topSafeInset + 100, _viewportSize.height - bottomSafeInset),
+        math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
       );
       final axis = _preferredAxes[categoryKey] ?? Axis.horizontal;
       final size = getBarSize(categoryKey, axis);
@@ -523,7 +524,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       _leftSafeInset,
       topSafeInset,
       math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
-      math.max(topSafeInset + 100, _viewportSize.height - bottomSafeInset),
+      math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
     );
 
     final oldSize = getBarSize(categoryKey, currentOrientation.axis);
@@ -647,10 +648,13 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     required Rect primaryClusterRect,
     required double leftSafeInset,
     required double rightSafeInset,
+    double? bottomSafeInset,
   }) {
+    final effectiveBottomSafe = bottomSafeInset ?? 16.0;
     final layoutChanged = _viewportSize != viewportSize ||
         _leftSafeInset != leftSafeInset ||
-        _rightSafeInset != rightSafeInset;
+        _rightSafeInset != rightSafeInset ||
+        _bottomSafeInset != effectiveBottomSafe;
     final clusterChanged = _primaryToolbarClusterRect != primaryClusterRect;
 
     bool needsNotify = layoutChanged;
@@ -669,6 +673,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     _primaryToolbarClusterRect = primaryClusterRect;
     _leftSafeInset = leftSafeInset;
     _rightSafeInset = rightSafeInset;
+    _bottomSafeInset = effectiveBottomSafe;
     if (needsNotify) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (hasListeners) notifyListeners();
@@ -681,7 +686,6 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   /// 1. Trilhos Magnéticos (Left, Right, Bottom) ou Pinned com Sticky Viewport Clamping
   /// 2. Preservação na janela quando redimensionada
   /// 3. Anticolisão contra a Toolbar Principal + Sub-Barra
-  /// 4. Anticolisão contra o ZoomHudPill (canto inferior direito)
   ResolvedContextualBarPlacement resolveContextualBar({
     required String categoryKey,
     required Rect targetElementScreenAABB,
@@ -701,7 +705,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       _leftSafeInset,
       topSafeInset,
       math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
-      math.max(topSafeInset + 100, _viewportSize.height - bottomSafeInset),
+      math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
     );
 
     // 1. Se ancorada ao Card e o Card saiu 100% da área da janela, oculta suavemente
@@ -815,7 +819,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     );
   }
 
-  /// Resolve anticolisão contra Toolbar principal, ZoomHudPill e outras barras ativas
+  /// Resolve anticolisão contra Toolbar principal e outras barras ativas
   Rect _resolveAntiCollision({
     required Rect candidateRect,
     required Rect visibleCanvasRect,
@@ -932,22 +936,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         }
       }
 
-      // 2. Anticolisão contra o ZoomHudPill no canto inferior direito
-      final zoomHudRect = Rect.fromLTWH(
-        _viewportSize.width - _rightSafeInset - 148.0,
-        _viewportSize.height - 58.0,
-        148.0,
-        46.0,
-      );
-      if (zoomHudRect.overlaps(curRect)) {
-        final next = resolveAgainst(zoomHudRect.inflate(4.0));
-        if (next != curRect) {
-          curRect = next;
-          moved = true;
-        }
-      }
-
-      // 3. Anticolisão contra outras barras contextuais ativas em _activeBarScreenRects
+      // 2. Anticolisão contra outras barras contextuais ativas em _activeBarScreenRects
       for (final entry in _activeBarScreenRects.entries) {
         if (entry.key == ignoreCategoryKey) continue;
         final otherRect = entry.value.inflate(8.0);

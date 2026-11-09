@@ -1,9 +1,13 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/canvas_card_model.dart';
+import '../services/mobile_share_service.dart';
 import '../services/pdf_document_service.dart';
 import '../services/pdf_search_engine.dart';
 import '../services/settings_service.dart';
@@ -495,22 +499,30 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
           ? '${sanitizedTitle}_anotado.pdf'
           : 'documento_anotado.pdf';
 
-      final outputUri = await FilePickerPlatform.instance.saveFile(
-        dialogTitle: 'Exportar PDF Anotado',
-        fileName: defaultFileName,
-        bytes: Uint8List(0),
-        mimeType: 'application/pdf',
-      );
+      final bool isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+      String outputPath = '';
 
-      if (outputUri == null) {
-        setState(() => _isExporting = false);
-        return;
-      }
+      if (isMobile) {
+        final tempDir = await getTemporaryDirectory();
+        outputPath = '${tempDir.path}/$defaultFileName';
+      } else {
+        final outputUri = await FilePickerPlatform.instance.saveFile(
+          dialogTitle: 'Exportar PDF Anotado',
+          fileName: defaultFileName,
+          bytes: Uint8List(0),
+          mimeType: 'application/pdf',
+        );
 
-      final outputPath = outputUri.toFilePath();
-      if (outputPath.isEmpty) {
-        setState(() => _isExporting = false);
-        return;
+        if (outputUri == null) {
+          setState(() => _isExporting = false);
+          return;
+        }
+
+        outputPath = outputUri.toFilePath();
+        if (outputPath.isEmpty) {
+          setState(() => _isExporting = false);
+          return;
+        }
       }
 
       final strokesPerPage = <int, List<InkStroke>>{};
@@ -531,10 +543,20 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
         excludedPageIndices: widget.card.excludedPageIndices,
       );
 
+      if (isMobile) {
+        await MobileShareService.instance.shareFile(
+          filePath: outputPath,
+          mimeType: 'application/pdf',
+          title: 'Compartilhar PDF Anotado',
+        );
+      }
+
       if (context.mounted) {
         _showFeedbackSnackBar(
           context,
-          message: 'PDF anotado exportado com sucesso: $outputPath',
+          message: isMobile
+              ? 'PDF compartilhado com sucesso'
+              : 'PDF anotado exportado com sucesso: $outputPath',
           isSuccess: true,
         );
       }

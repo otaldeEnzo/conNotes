@@ -129,11 +129,11 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
       duration: const Duration(milliseconds: 80),
       curve: Curves.easeOutCubic,
       child: Container(
-        height: isHorizontal ? 44 : null,
-        width: isHorizontal ? null : 44,
+        height: isHorizontal ? 32 : null,
+        width: isHorizontal ? null : 32,
         padding: isHorizontal
-            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-            : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+            : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
         child: Flex(
           direction: widget.direction,
           mainAxisSize: MainAxisSize.min,

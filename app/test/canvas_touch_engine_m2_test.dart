@@ -14,6 +14,8 @@ import 'package:connotes_app/widgets/settings_models.dart';
 import 'package:connotes_app/widgets/smart_shapes.dart';
 import 'package:connotes_app/widgets/stem_protractor_model.dart';
 import 'package:connotes_app/widgets/stem_ruler_model.dart';
+import 'package:connotes_app/services/cards_telemetry_controller.dart';
+import 'package:connotes_app/widgets/ephemeral_zoom_toast.dart';
 import 'package:connotes_app/widgets/undo_commands.dart';
 
 class _FakeCanvasInputContext implements CanvasInputContext {
@@ -253,9 +255,9 @@ void main() {
 
       // focalInCanvas = (100, 100)
       // rawPan = (300, 300) - (100 * 1.0, 100 * 1.0) = (200, 200)
-      // rubberband = 200 * 0.12 = 24.0
-      expect(panNotifier.value.dx, closeTo(24.0, 0.001));
-      expect(panNotifier.value.dy, closeTo(24.0, 0.001));
+      // rubberband logarítmico = 30.0 * ln(1.0 + 200 / 30.0) ≈ 61.106
+      expect(panNotifier.value.dx, closeTo(61.106, 0.05));
+      expect(panNotifier.value.dy, closeTo(61.106, 0.05));
     });
 
     testWidgets('Strict finger rejection in default Stylus-Only mode', (WidgetTester tester) async {
@@ -488,6 +490,88 @@ void main() {
       await finger2.up();
       await finger2.removePointer();
       await tester.pump();
+    });
+
+    test('CardsTelemetryController.detectCardZone provides 48x48 touch targets for corners and rotation handle', () {
+      final card = CanvasCardModel(
+        id: 'test_card_1',
+        title: 'STEM Card',
+        cardType: CardType.text,
+        x: 100.0,
+        y: 100.0,
+        width: 200.0,
+        height: 150.0,
+      );
+
+      // Rotation handle center is at (200, 76), size 48x48 -> (176..224, 52..100)
+      final rotHit = CardsTelemetryController.detectCardZone(
+        cards: [card],
+        selectedCardId: 'test_card_1',
+        canvasPoint: const Offset(215.0, 65.0),
+      );
+      expect(rotHit.zone, equals(CardHoverZone.rotationHandle));
+
+      // Bottom right corner is at x=300, y=250. With 48x48 cornerSize: (252..300+12, 202..250+12)
+      final cornerHit = CardsTelemetryController.detectCardZone(
+        cards: [card],
+        selectedCardId: 'test_card_1',
+        canvasPoint: const Offset(280.0, 230.0),
+      );
+      expect(cornerHit.zone, equals(CardHoverZone.corner));
+
+      // Bottom edge: x from 100 to 252, y around 250 - 24 to 250 + 24
+      final bottomHit = CardsTelemetryController.detectCardZone(
+        cards: [card],
+        selectedCardId: 'test_card_1',
+        canvasPoint: const Offset(150.0, 245.0),
+      );
+      expect(bottomHit.zone, equals(CardHoverZone.bottomEdge));
+    });
+
+    test('PanZoomInputHandler kinetic inertia starts and stops cleanly', () {
+      final panNotifier = ValueNotifier<Offset>(Offset.zero);
+      final zoomNotifier = ValueNotifier<double>(1.0);
+
+      final handler = PanZoomInputHandler(
+        panNotifier: panNotifier,
+        zoomNotifier: zoomNotifier,
+        onInteracting: () {},
+        onScheduleBounceCheck: () {},
+      );
+
+      // Start inertia with initial velocity
+      handler.startInertia(const Offset(20.0, 20.0));
+      // Stop inertia immediately
+      handler.stopInertia();
+
+      handler.dispose();
+      expect(panNotifier.value, equals(Offset.zero));
+    });
+
+    testWidgets('EphemeralZoomToast reacts to zoomNotifier and renders Moscaro v2 liquid glass percentage', (WidgetTester tester) async {
+      final zoomNotifier = ValueNotifier<double>(1.0);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EphemeralZoomToast(
+              zoomNotifier: zoomNotifier,
+              displayDuration: const Duration(milliseconds: 1200),
+            ),
+          ),
+        ),
+      );
+
+      // Initially 1.0 (100%), trigger zoom update
+      zoomNotifier.value = 1.45;
+      await tester.pump();
+
+      expect(find.text('145%'), findsOneWidget);
+
+      // Advance clock past 1200ms
+      await tester.pump(const Duration(milliseconds: 1300));
+      // AnimatedOpacity animates out
+      await tester.pump(const Duration(milliseconds: 250));
     });
   });
 }

@@ -9,11 +9,13 @@ import 'svg_icon.dart';
 class CanvasMediaLoadingPulse extends StatefulWidget {
   final double width;
   final double height;
+  final bool isCompact;
 
   const CanvasMediaLoadingPulse({
     super.key,
     this.width = 240.0,
     this.height = 140.0,
+    this.isCompact = false,
   });
 
   @override
@@ -78,70 +80,80 @@ class _CanvasMediaLoadingPulseState extends State<CanvasMediaLoadingPulse>
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(widget.isCompact ? 8 : 18),
                 child: BackdropFilter(
                   filter: ImageFilter.blur(
                     sigmaX: MoscaroTokens.blurSigma,
                     sigmaY: MoscaroTokens.blurSigma,
                   ),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: widget.isCompact
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     decoration: BoxDecoration(
                       color: MoscaroTokens.glassTint,
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(widget.isCompact ? 8 : 18),
                       border: Border.all(color: dynamicBorderColor, width: 1.2),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Ícone SVG animado em anel de vidro
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: accent.withValues(alpha: 0.10 + 0.10 * t),
-                            border: Border.all(
-                              color: accent.withValues(alpha: 0.35 + 0.35 * t),
-                              width: 1.2,
-                            ),
-                          ),
-                          child: Center(
+                    child: widget.isCompact
+                        ? Center(
                             child: SvgIcon(
                               name: 'image',
-                              size: 22,
-                              color: accent,
+                              size: 16,
+                              color: accent.withValues(alpha: 0.45 + 0.55 * t),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
+                          )
+                        : Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              // Ícone SVG animado em anel de vidro
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: accent.withValues(alpha: 0.10 + 0.10 * t),
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.35 + 0.35 * t),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: SvgIcon(
+                                    name: 'image',
+                                    size: 22,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
 
-                        // Texto principal
-                        Text(
-                          'Otimizando mídia...',
-                          style: TextStyle(
-                            color: MoscaroTokens.textPrimary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
+                              // Texto principal
+                              Text(
+                                'Otimizando mídia...',
+                                style: TextStyle(
+                                  color: MoscaroTokens.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: -0.2,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
 
-                        // Subtexto
-                        Text(
-                          'Comprimindo em background',
-                          style: TextStyle(
-                            color: MoscaroTokens.textSecondary,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w400,
-                            letterSpacing: -0.1,
-                            decoration: TextDecoration.none,
+                              // Subtexto
+                              Text(
+                                'Comprimindo em background',
+                                style: TextStyle(
+                                  color: MoscaroTokens.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w400,
+                                  letterSpacing: -0.1,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),

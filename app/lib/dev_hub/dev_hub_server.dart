@@ -335,9 +335,9 @@ class DevHubServer {
     buffer.writeln('| **Total de Traços / Pontos** | `${strokeCount.toString()} traços / ${pointCount.toString()} pontos` |');
     buffer.writeln('| **Tiles Ativos na Grade** | `$activeTilesCount tiles` |\n');
 
-    buffer.writeln('## 🔍 2. Histórico dos Últimos Micro-Travamentos (Janks Registrados)');
+    buffer.writeln('## [HISTÓRICO] 2. Histórico dos Últimos Micro-Travamentos (Janks Registrados)');
     if (_jankHistory.isEmpty) {
-      buffer.writeln('✅ *Nenhum engasgo crítico detectado recentemente! O motor manteve 60+ FPS constante.*');
+      buffer.writeln('[OK] *Nenhum engasgo crítico detectado recentemente! O motor manteve 60+ FPS constante.*');
     } else {
       buffer.writeln('| Hora | Frame Total | CPU (Dart) | GPU (Skia) | Gargalo Principal | Ação do Usuário no Momento | Traços |');
       buffer.writeln('|---|---|---|---|---|---|---|');
@@ -348,7 +348,7 @@ class DevHubServer {
     }
     buffer.writeln('');
 
-    buffer.writeln('## 💡 3. Diagnóstico e Recomendações Automáticas');
+    buffer.writeln('## [DIAGNÓSTICO] 3. Diagnóstico e Recomendações Automáticas');
     if (totalJankFrames == 0) {
       buffer.writeln('- O pipeline está saudável e operando dentro do orçamento de 16.6ms.');
     } else {
@@ -359,9 +359,9 @@ class DevHubServer {
         else gpuJanks++;
       }
       if (cpuJanks > gpuJanks) {
-        buffer.writeln('- ⚠️ **Predomínio de Gargalo na CPU (Dart UI Thread):** A maior parte dos engasgos ocorreu durante manipulação de listas ou estruturas de dados na Thread Principal. Recomenda-se manter inserções e mutações divididas em lotes assíncronos (`addPostFrameCallback`).');
+        buffer.writeln('- [AVISO] **Predomínio de Gargalo na CPU (Dart UI Thread):** A maior parte dos engasgos ocorreu durante manipulação de listas ou estruturas de dados na Thread Principal. Recomenda-se manter inserções e mutações divididas em lotes assíncronos (`addPostFrameCallback`).');
       } else {
-        buffer.writeln('- ⚠️ **Predomínio de Gargalo na GPU/Raster (Skia Engine):** A placa de vídeo demorou para desenhar os caminhos na tela. Recomenda-se verificar o limite de tiles assados por frame (`_maxBakesPerFrame`) ou ativar o bypass com `drawRawPoints` para traços densos.');
+        buffer.writeln('- [AVISO] **Predomínio de Gargalo na GPU/Raster (Skia Engine):** A placa de vídeo demorou para desenhar os caminhos na tela. Recomenda-se verificar o limite de tiles assados por frame (`_maxBakesPerFrame`) ou ativar o bypass com `drawRawPoints` para traços densos.');
       }
     }
 
@@ -586,10 +586,10 @@ class DevHubServer {
 </head>
 <body>
   <div class="header">
-    <div class="logo">⚡ conNotes Telemetry & Performance Profiler</div>
+    <div class="logo">[DEV-HUB] conNotes Telemetry & Performance Profiler</div>
     <div class="header-actions">
-      <button class="btn-export" onclick="exportReport()">📄 Exportar Relatório de Diagnóstico (.md)</button>
-      <button onclick="copyReportToClipboard()">📋 Copiar Relatório</button>
+      <button class="btn-export" onclick="exportReport()">[EXPORTAR] Exportar Relatório de Diagnóstico (.md)</button>
+      <button onclick="copyReportToClipboard()">[COPIAR] Copiar Relatório</button>
       <div class="badge" id="statusBadge">Conectando...</div>
     </div>
   </div>
@@ -644,10 +644,10 @@ class DevHubServer {
     <div class="actions">
       <button onclick="injectStrokes(1000)">+ Injetar 1.000 Traços</button>
       <button onclick="injectStrokes(5000)">+ Injetar 5.000 Traços</button>
-      <button onclick="injectStrokes(10000)">⚡ Injetar 10.000 Traços (Stress)</button>
-      <button onclick="injectStrokes(50000)">🔥 Injetar 50.000 Traços (Extremo)</button>
-      <button class="danger" onclick="forceGc()">🧹 Limpar Cache & Forçar GC</button>
-      <button onclick="clearJanks()">🔄 Limpar Histórico de Janks</button>
+      <button onclick="injectStrokes(10000)">[STRESS] Injetar 10.000 Traços</button>
+      <button onclick="injectStrokes(50000)">[EXTREMO] Injetar 50.000 Traços</button>
+      <button class="danger" onclick="forceGc()">[LIMPEZA] Limpar Cache & Forçar GC</button>
+      <button onclick="clearJanks()">[RESET] Limpar Histórico de Janks</button>
     </div>
   </div>
 
@@ -832,7 +832,7 @@ class DevHubServer {
         const res = await fetch('/export-report');
         const text = await res.text();
         await navigator.clipboard.writeText(text);
-        alert('✅ Relatório de Diagnóstico copiado para a Área de Transferência com sucesso!');
+        alert('[OK] Relatório de Diagnóstico copiado para a Área de Transferência com sucesso!');
       } catch (err) {
         alert('Erro ao copiar relatório: ' + err);
       }

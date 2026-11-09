@@ -197,13 +197,17 @@ class _NoteSidebarState extends State<NoteSidebar> {
         final sidebarWidth = _calculateSidebarWidth(context);
         final media = MediaQuery.sizeOf(context);
         final isMobile = media.width < 600 || media.height < 600;
-        final leftMargin = isMobile ? 12.0 : 24.0;
+        final padding = MediaQuery.paddingOf(context);
+        final viewInsets = MediaQuery.viewInsetsOf(context);
+        final leftMargin = (isMobile ? 12.0 : 24.0) + padding.left;
         final topMargin = MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
-            ? math.max(12.0, MediaQuery.paddingOf(context).top + 6.0)
+            ? math.max(12.0, padding.top + 6.0)
             : (isMobile ? 14.0 : 48.0);
-        final bottomMargin = isMobile ? 14.0 : 24.0;
+        final bottomMargin = (isMobile ? 14.0 : 24.0) +
+            viewInsets.bottom +
+            (isMobile && viewInsets.bottom == 0 ? padding.bottom : 0.0);
 
-        return AnimatedPositioned(
+        final content = AnimatedPositioned(
           duration: const Duration(milliseconds: 350),
           curve: Curves.easeInOutCubic,
           left: (widget.isOpen && _animateOpen) ? leftMargin : -(sidebarWidth + 60.0),
@@ -356,6 +360,25 @@ class _NoteSidebarState extends State<NoteSidebar> {
         ),
       ),
     );
+
+        if (isMobile && widget.isOpen) {
+          return Positioned.fill(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ModalBarrier(
+                    dismissible: true,
+                    color: Colors.black.withValues(alpha: 0.35),
+                    onDismiss: () => widget.onClose?.call(),
+                  ),
+                ),
+                content,
+              ],
+            ),
+          );
+        }
+
+        return content;
       },
     );
   }
@@ -687,7 +710,7 @@ class _NoteSidebarState extends State<NoteSidebar> {
 
               return LongPressDraggable<NoteDocument>(
                 data: note,
-                delay: const Duration(milliseconds: 280),
+                delay: const Duration(milliseconds: 450),
                 hapticFeedbackOnStart: true,
                 onDragStarted: () {
                   _closeActiveMenu();
@@ -917,7 +940,7 @@ class _NoteSidebarState extends State<NoteSidebar> {
     return Builder(
       builder: (btnContext) {
         return IconButton(
-          icon: Icon(Icons.more_vert_rounded, size: 16, color: MoscaroTokens.iconInactive),
+          icon: SvgIcon(name: 'more_vertical', size: 16, color: MoscaroTokens.iconInactive),
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
           tooltip: 'Opções da Nota',

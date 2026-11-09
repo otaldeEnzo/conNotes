@@ -11,6 +11,8 @@ import '../theme/moscaro_theme_controller.dart';
 import 'aurora_border_painter.dart';
 import 'svg_icon.dart';
 import 'modals/media_source_picker_sheet.dart';
+import 'canvas_media_loading_pulse.dart';
+import '../services/media_compression_service.dart';
 
 /// Caixa de Prompt de IA com suporte a Anexo de Imagens, Seleção de Área do Canvas, Menções @notas, Borda Aurora e Moscaro v2
 class PromptInputBox extends StatefulWidget {
@@ -39,6 +41,7 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
   final FocusNode _focusNode = FocusNode();
 
   final List<({Uint8List bytes, String base64})> _attachedImages = [];
+  bool _isCompressing = false;
   String? _attachedTextReference;
 
   /// Solicita foco imediato para digitação no campo de prompt
@@ -202,6 +205,47 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
     _focusNode.requestFocus();
   }
 
+  Future<void> _processAndAttachImageBytes(Uint8List bytes) async {
+    if (bytes.isEmpty) return;
+    setState(() => _isCompressing = true);
+    try {
+      final compressed = await MediaCompressionService.compressImageBytes(bytes);
+      final String base64Data;
+      final Uint8List finalBytes;
+      if (compressed != null) {
+        base64Data = compressed.dataUri.contains(',')
+            ? compressed.dataUri.split(',').last
+            : compressed.dataUri;
+        finalBytes = base64Decode(base64Data);
+      } else {
+        base64Data = base64Encode(bytes);
+        finalBytes = bytes;
+      }
+      if (mounted) {
+        setState(() {
+          _attachedImages.add((
+            bytes: finalBytes,
+            base64: base64Data,
+          ));
+        });
+      }
+    } catch (e) {
+      debugPrint('[PromptInputBox] Erro ao comprimir imagem anexada: $e');
+      if (mounted) {
+        setState(() {
+          _attachedImages.add((
+            bytes: bytes,
+            base64: base64Encode(bytes),
+          ));
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCompressing = false);
+      }
+    }
+  }
+
   Future<void> _pickImage() async {
     try {
       final path = await MediaSourcePickerSheet.show(context, title: 'Anexar Imagem para a IA');
@@ -209,14 +253,7 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
         final f = File(path);
         if (await f.exists()) {
           final bytes = await f.readAsBytes();
-          if (bytes.isNotEmpty) {
-            setState(() {
-              _attachedImages.add((
-                bytes: bytes,
-                base64: base64Encode(bytes),
-              ));
-            });
-          }
+          await _processAndAttachImageBytes(bytes);
         }
       }
     } catch (_) {}
@@ -226,17 +263,13 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
     try {
       final bytes = await Pasteboard.image;
       if (bytes != null && bytes.isNotEmpty) {
-        setState(() {
-          _attachedImages.add((
-            bytes: bytes,
-            base64: base64Encode(bytes),
-          ));
-        });
+        await _processAndAttachImageBytes(bytes);
       }
     } catch (_) {}
   }
 
   void _handleSend() {
+    if (_isCompressing) return;
     final text = _textController.text.trim();
     if (text.isEmpty && _attachedImages.isEmpty && _attachedTextReference == null) return;
 
@@ -333,8 +366,8 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
             ),
           ),
 
-        // Miniaturas das Imagens Anexadas (Múltiplas Imagens)
-        if (_attachedImages.isNotEmpty)
+        // Miniaturas das Imagens Anexadas (Múltiplas Imagens) com Micro-Indicador Pulsante
+        if (_attachedImages.isNotEmpty || _isCompressing)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Container(
@@ -343,72 +376,83 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: List.generate(_attachedImages.length, (index) {
-                    final img = _attachedImages[index];
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        top: 4,
-                        right: index < _attachedImages.length - 1 ? 10 : 4,
-                      ),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: accent.withValues(alpha: 0.4),
-                                width: 1,
+                  children: [
+                    ...List.generate(_attachedImages.length, (index) {
+                      final img = _attachedImages[index];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          top: 4,
+                          right: (index < _attachedImages.length - 1 || _isCompressing) ? 10 : 4,
+                        ),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: 0.4),
+                                  width: 1,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: Image.memory(
+                                  img.bytes,
+                                  width: 42,
+                                  height: 42,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(7),
-                              child: Image.memory(
-                                img.bytes,
-                                width: 42,
-                                height: 42,
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: -4,
-                            right: -4,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  setState(() {
-                                    _attachedImages.removeAt(index);
-                                  });
-                                },
-                                child: Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    color: theme.backgroundSurface.withValues(alpha: 0.95),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.6),
-                                      width: 1.2,
+                            Positioned(
+                              top: -4,
+                              right: -4,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () {
+                                    setState(() {
+                                      _attachedImages.removeAt(index);
+                                    });
+                                  },
+                                  child: Container(
+                                    width: 18,
+                                    height: 18,
+                                    decoration: BoxDecoration(
+                                      color: theme.backgroundSurface.withValues(alpha: 0.95),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: accent.withValues(alpha: 0.6),
+                                        width: 1.2,
+                                      ),
                                     ),
-                                  ),
-                                  child: Center(
-                                    child: SvgIcon(
-                                      assetName: 'close',
-                                      color: MoscaroTokens.textPrimary,
-                                      size: 10,
+                                    child: Center(
+                                      child: SvgIcon(
+                                        assetName: 'close',
+                                        color: MoscaroTokens.textPrimary,
+                                        size: 10,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      );
+                    }),
+                    if (_isCompressing)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 4, right: 4),
+                        child: CanvasMediaLoadingPulse(
+                          width: 42,
+                          height: 42,
+                          isCompact: true,
+                        ),
                       ),
-                    );
-                  }),
+                  ],
                 ),
               ),
             ).moscaroV2(

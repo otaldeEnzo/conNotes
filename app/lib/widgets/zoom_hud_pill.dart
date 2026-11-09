@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
+import 'svg_icon.dart';
 
 /// HUD de Navegação e Zoom do Canvas no formato Pílula Moscaro v2 (Adaptativo Dark/Light).
 class ZoomHudPill extends StatelessWidget {
@@ -31,7 +32,7 @@ class ZoomHudPill extends StatelessWidget {
         children: [
           // Botão Menos (-)
           IconButton(
-            icon: Icon(Icons.remove, size: 16, color: iconColor),
+            icon: SvgIcon(name: 'minus', size: 16, color: iconColor),
             onPressed: onZoomOut,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
@@ -58,7 +59,7 @@ class ZoomHudPill extends StatelessWidget {
           const SizedBox(width: 2),
           // Botão Mais (+)
           IconButton(
-            icon: Icon(Icons.add, size: 16, color: iconColor),
+            icon: SvgIcon(name: 'plus', size: 16, color: iconColor),
             onPressed: onZoomIn,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 26, minHeight: 26),

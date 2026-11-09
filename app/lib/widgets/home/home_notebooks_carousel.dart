@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../services/workspace_storage_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
@@ -42,36 +43,46 @@ class HomeNotebooksCarousel extends StatelessWidget {
           builder: (dialogCtx, setDialogState) {
             final isLight = MoscaroTokens.isLight;
 
+            final screenSize = MediaQuery.sizeOf(dialogCtx);
+            final maxDialogWidth = math.min(screenSize.width * 0.92, 380.0);
+            final maxDialogHeight = math.max(250.0, screenSize.height - 32.0);
+
             return Center(
               child: Material(
                 type: MaterialType.transparency,
-                child: Container(
-                  width: 380,
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: theme.backgroundSurface.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: selectedColor.withValues(alpha: 0.45),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.5),
-                        blurRadius: 32,
-                        spreadRadius: 4,
-                      ),
-                      BoxShadow(
-                        color: selectedColor.withValues(alpha: 0.2),
-                        blurRadius: 20,
-                        spreadRadius: -2,
-                      ),
-                    ],
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: maxDialogWidth,
+                    maxHeight: maxDialogHeight,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: theme.backgroundSurface.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: selectedColor.withValues(alpha: 0.45),
+                        width: 1.2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 32,
+                          spreadRadius: 4,
+                        ),
+                        BoxShadow(
+                          color: selectedColor.withValues(alpha: 0.2),
+                          blurRadius: 20,
+                          spreadRadius: -2,
+                        ),
+                      ],
+                    ),
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                       Row(
                         children: [
                           Container(
@@ -221,7 +232,9 @@ class HomeNotebooksCarousel extends StatelessWidget {
                   ),
                 ),
               ),
-            );
+            ),
+          ),
+        );
           },
         );
       },

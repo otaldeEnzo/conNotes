@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
+import 'moscaro_sleek_scrollbar.dart';
 
 /// Diálogo Moscaro de Alta Precisão para Seleção de Cores com Efeito de Vidro Líquido Real.
 class ThemeColorPickerDialog extends StatefulWidget {
@@ -110,16 +112,27 @@ class _ThemeColorPickerDialogState extends State<ThemeColorPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxDialogWidth = math.min(screenSize.width * 0.92, 340.0);
+    final maxDialogHeight = math.max(200.0, screenSize.height - 32.0);
+
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: Container(
-        width: 340,
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: maxDialogWidth,
+          maxHeight: maxDialogHeight,
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          child: MoscaroSleekScrollbar(
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             // Header (Título Protegido contra Overflow + Preview da Cor)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -354,11 +367,14 @@ class _ThemeColorPickerDialogState extends State<ThemeColorPickerDialog> {
             ),
           ],
         ),
-      ).moscaroV2(
-        borderRadius: 20,
-        enableBlur: MoscaroTokens.enableModalsBlur,
-        borderColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.5),
-        borderWidth: 1.2,
+      ),
+    ),
+        ).moscaroV2(
+          borderRadius: 20,
+          enableBlur: MoscaroTokens.enableModalsBlur,
+          borderColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.5),
+          borderWidth: 1.2,
+        ),
       ),
     );
   }

@@ -238,13 +238,17 @@ class AiSidebarState extends State<AiSidebar> {
         final media = MediaQuery.sizeOf(context);
         final isMobile = media.width < 600 || media.height < 600;
         final effectiveWidth = _calculateSidebarWidth(context, userWidth);
-        final rightMargin = isMobile ? 12.0 : 24.0;
+        final padding = MediaQuery.paddingOf(context);
+        final viewInsets = MediaQuery.viewInsetsOf(context);
+        final rightMargin = (isMobile ? 12.0 : 24.0) + padding.right;
         final topMargin = MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
-            ? math.max(12.0, MediaQuery.paddingOf(context).top + 6.0)
+            ? math.max(12.0, padding.top + 6.0)
             : (isMobile ? 14.0 : 48.0);
-        final bottomMargin = isMobile ? 14.0 : 24.0;
+        final bottomMargin = (isMobile ? 14.0 : 24.0) +
+            viewInsets.bottom +
+            (isMobile && viewInsets.bottom == 0 ? padding.bottom : 0.0);
 
-        return AnimatedPositioned(
+        final content = AnimatedPositioned(
           duration: _isResizing ? Duration.zero : const Duration(milliseconds: 260),
           curve: Curves.easeInOutCubic,
           right: widget.isOpen ? rightMargin : -(effectiveWidth + 60.0),
@@ -273,6 +277,25 @@ class AiSidebarState extends State<AiSidebar> {
             ),
           ),
         );
+
+        if (isMobile && widget.isOpen) {
+          return Positioned.fill(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: ModalBarrier(
+                    dismissible: true,
+                    color: Colors.black.withValues(alpha: 0.35),
+                    onDismiss: widget.onClose,
+                  ),
+                ),
+                content,
+              ],
+            ),
+          );
+        }
+
+        return content;
       },
     );
   }
@@ -344,8 +367,8 @@ class AiSidebarState extends State<AiSidebar> {
                                 tooltip: isExpanded ? 'Modo Padrao (480px)' : 'Modo Estudo Amplo (700px)',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                                icon: Icon(
-                                  isExpanded ? Icons.view_sidebar_rounded : Icons.open_in_full_rounded,
+                                icon: SvgIcon(
+                                  name: isExpanded ? 'layout' : 'maximize',
                                   color: isExpanded ? accent : textSecondary,
                                   size: 15,
                                 ),
@@ -364,14 +387,14 @@ class AiSidebarState extends State<AiSidebar> {
                                 tooltip: 'Limpar Conversa',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                                icon: Icon(Icons.delete_outline_rounded, color: textSecondary, size: 17),
+                                icon: SvgIcon(name: 'trash', color: textSecondary, size: 17),
                                 onPressed: widget.onClearChat,
                               ),
                             IconButton(
                               tooltip: 'Fechar',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                              icon: Icon(Icons.close, color: textSecondary, size: 17),
+                              icon: SvgIcon(name: 'close', color: textSecondary, size: 17),
                               onPressed: widget.onClose,
                             ),
                           ],
@@ -866,7 +889,7 @@ class AiSidebarState extends State<AiSidebar> {
                       ],
                       if (isSelected) ...[
                         const SizedBox(width: 6),
-                        Icon(Icons.check_rounded, color: accent, size: 16),
+                        SvgIcon(name: 'check', color: accent, size: 16),
                       ],
                     ],
                   ),
@@ -1003,7 +1026,7 @@ class AiSidebarState extends State<AiSidebar> {
                   ),
                   if (isSelected) ...[
                     const SizedBox(width: 6),
-                    Icon(Icons.check_rounded, color: accent, size: 16),
+                    SvgIcon(name: 'check', color: accent, size: 16),
                   ],
                 ],
               ),

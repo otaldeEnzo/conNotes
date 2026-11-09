@@ -148,8 +148,8 @@ class CardsTelemetryController extends ChangeNotifier {
       return (zone: CardHoverZone.none, card: null);
     }
 
-    const edgeThickness = 12.0;
-    const cornerSize = 24.0;
+    const edgeThickness = 24.0;
+    const cornerSize = 48.0;
 
     // 1. Testa primeiro o card selecionado (cujas alças de redimensionamento têm prioridade)
     if (selectedCardId != null) {
@@ -159,12 +159,12 @@ class CardsTelemetryController extends ChangeNotifier {
         final double minH = selected.cachedMinHeight;
         final double cardH = selected.isCollapsed ? 36.0 : math.max(selected.height + headerH, minH);
 
-        // Alca de Rotacao (~24px acima do topo central do card quando selecionado)
+        // Alca de Rotacao (~24px acima do topo central do card quando selecionado, 48x48 hit target)
         if (!selected.isPinned) {
           final rotationHandleRect = Rect.fromCenter(
             center: Offset(selected.x + selected.width / 2.0, selected.y - 24.0),
-            width: 28.0,
-            height: 28.0,
+            width: 48.0,
+            height: 48.0,
           );
           if (rotationHandleRect.contains(canvasPoint)) {
             return (zone: CardHoverZone.rotationHandle, card: selected);
@@ -190,7 +190,7 @@ class CardsTelemetryController extends ChangeNotifier {
 
         // Alcas ativas apenas se nao fixado e nao recolhido
         if (!selected.isPinned && !selected.isCollapsed) {
-          // Vertice Inferior Direito (Diagonal)
+          // Vertice Inferior Direito (Diagonal) - 48x48 hit target
           final cornerRect = Rect.fromLTWH(
             selected.x + selected.width - cornerSize,
             selected.y + cardH - cornerSize,
@@ -214,12 +214,12 @@ class CardsTelemetryController extends ChangeNotifier {
               return (zone: CardHoverZone.rightEdge, card: selected);
             }
 
-            // Aresta Inferior (Horizontal) - Borda generosa para redimensionamento limpo
+            // Aresta Inferior (Horizontal) - Borda generosa para redimensionamento limpo (48dp)
             final bottomEdgeRect = Rect.fromLTWH(
               selected.x,
-              selected.y + cardH - 12.0,
+              selected.y + cardH - 24.0,
               selected.width - cornerSize,
-              24.0,
+              48.0,
             );
             if (bottomEdgeRect.contains(canvasPoint)) {
               return (zone: CardHoverZone.bottomEdge, card: selected);

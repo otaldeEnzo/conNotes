@@ -1225,7 +1225,7 @@ void main() {
         expect(find.textContaining('Flashcards'), findsOneWidget);
         expect(errors, isEmpty);
 
-        // 2. Fecha com o botão de fechar (✕)
+        // 2. Fecha com o botão de fechar (close)
         final closeBtn = find.byWidgetPredicate(
           (w) => w is SvgIcon && w.name == 'close',
         );

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -347,17 +348,19 @@ class _ToolbarPillState extends State<ToolbarPill> {
       ),
       child: ConstrainedBox(
         constraints: isHorizontal
-            ? BoxConstraints(maxWidth: (screenW - 56.0).clamp(180.0, 680.0))
-            : BoxConstraints(maxHeight: (screenH - 120.0).clamp(180.0, 680.0)),
-        child: SingleChildScrollView(
-          scrollDirection: orientation.axis,
-          physics: const BouncingScrollPhysics(),
-          child: Flex(
-            direction: orientation.axis,
-            textDirection: textDirection,
-            verticalDirection: verticalDirection,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            ? BoxConstraints(maxWidth: (screenW - 56.0).clamp(120.0, 680.0))
+            : BoxConstraints(maxHeight: (screenH - 120.0).clamp(120.0, 680.0)),
+        child: IntrinsicWidth(
+          child: IntrinsicHeight(
+            child: SingleChildScrollView(
+              scrollDirection: orientation.axis,
+              physics: const BouncingScrollPhysics(),
+              child: Flex(
+                direction: orientation.axis,
+                textDirection: textDirection,
+                verticalDirection: verticalDirection,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               // 1. Desfazer (Undo)
               _ToolbarActionButton(
@@ -469,7 +472,9 @@ class _ToolbarPillState extends State<ToolbarPill> {
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
 
     return Flex(
       direction: orientation.axis,
@@ -559,6 +564,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
           if (widget.isEnabled) setState(() => _isHovered = false);
         },
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTapDown: widget.isEnabled && widget.onPressed != null
               ? (_) => setState(() => _isPressed = true)
               : null,
@@ -568,10 +574,21 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
           onTapCancel: () {
             if (_isPressed) setState(() => _isPressed = false);
           },
-          onTap: widget.isEnabled ? widget.onPressed : null,
+          onTap: widget.isEnabled && widget.onPressed != null
+              ? () {
+                  HapticFeedback.selectionClick();
+                  widget.onPressed!();
+                }
+              : null,
           child: Tooltip(
             message: widget.tooltip,
-            child: AnimatedScale(
+            child: Container(
+              constraints: BoxConstraints(
+                minWidth: isMobile ? 36.0 : 44.0,
+                minHeight: isMobile ? 36.0 : 44.0,
+              ),
+              alignment: Alignment.center,
+              child: AnimatedScale(
               scale: currentScale,
               duration: const Duration(milliseconds: 60),
               curve: Curves.easeOutCubic,
@@ -645,6 +662,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
           ),
         ),
       ),
-    );
+    ),
+  );
   }
 }

@@ -418,7 +418,7 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
           final coordinator = FloatingBarsSpatialCoordinator.instance;
           final viewport = coordinator.viewportSize;
           final topSafe = FloatingBarsSpatialCoordinator.topSafeInset;
-          const bottomSafe = FloatingBarsSpatialCoordinator.bottomSafeInset;
+          final double bottomSafe = FloatingBarsSpatialCoordinator.bottomSafeInset;
           final rightSafe = coordinator.rightSafeInset;
           final leftSafe = coordinator.leftSafeInset;
 
@@ -532,7 +532,13 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
                 top: isHorizontal && !widget.openPopoversUpward ? 38.0 + gap : localTop,
                 right: !isHorizontal && effectiveLeftward ? 44.0 + gap : null,
                 left: !isHorizontal && !effectiveLeftward ? 44.0 + gap : null,
-                child: interactiveWing,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(120.0, MediaQuery.sizeOf(context).width - 24.0),
+                    maxHeight: math.max(120.0, MediaQuery.sizeOf(context).height - 24.0),
+                  ),
+                  child: interactiveWing,
+                ),
               ),
             ],
           );

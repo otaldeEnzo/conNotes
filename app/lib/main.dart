@@ -55,9 +55,7 @@ void main() async {
     ValueListenableBuilder<Key>(
       valueListenable: rootKeyNotifier,
       builder: (context, key, _) {
-        return ExcludeSemantics(
-          child: ConNotesApp(key: key),
-        );
+        return ConNotesApp(key: key);
       },
     ),
   );
@@ -220,6 +218,11 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           showPerformanceOverlay: diag.showNativeOverlay || performanceOverlayNotifier.value,
           theme: (isLight ? ThemeData.light() : ThemeData.dark()).copyWith(
             scaffoldBackgroundColor: MoscaroTokens.backgroundDeep,
+            tooltipTheme: const TooltipThemeData(
+              triggerMode: TooltipTriggerMode.manual,
+              waitDuration: Duration(milliseconds: 650),
+              showDuration: Duration(milliseconds: 1500),
+            ),
           ),
           builder: (context, child) {
             return CallbackShortcuts(
