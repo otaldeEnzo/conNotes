@@ -275,6 +275,8 @@ class AppSettingsState {
   final StylusTriggerMode stylusSecondaryTriggerMode;
   final bool enableStylusHoverPreview;
   final bool enablePalmRejection;
+  final bool enableStylusOnlyDrawing;
+  final bool keepScreenAwake;
 
   // Getters auxiliares
   StylusBarrelAction get primaryBarrelAction => stylusPrimaryBarrelAction;
@@ -349,6 +351,8 @@ class AppSettingsState {
     this.stylusSecondaryTriggerMode = StylusTriggerMode.hold,
     this.enableStylusHoverPreview = true,
     this.enablePalmRejection = true,
+    this.enableStylusOnlyDrawing = false,
+    this.keepScreenAwake = true,
     this.angleSnapStepDegrees = 15.0,
     this.inkSnapTolerance = 24.0,
     this.geminiApiKey = '',
@@ -413,6 +417,8 @@ class AppSettingsState {
     StylusTriggerMode? stylusSecondaryTriggerMode,
     bool? enableStylusHoverPreview,
     bool? enablePalmRejection,
+    bool? enableStylusOnlyDrawing,
+    bool? keepScreenAwake,
     double? angleSnapStepDegrees,
     double? inkSnapTolerance,
     String? geminiApiKey,
@@ -474,6 +480,8 @@ class AppSettingsState {
       stylusSecondaryTriggerMode: stylusSecondaryTriggerMode ?? this.stylusSecondaryTriggerMode,
       enableStylusHoverPreview: enableStylusHoverPreview ?? this.enableStylusHoverPreview,
       enablePalmRejection: enablePalmRejection ?? this.enablePalmRejection,
+      enableStylusOnlyDrawing: enableStylusOnlyDrawing ?? this.enableStylusOnlyDrawing,
+      keepScreenAwake: keepScreenAwake ?? this.keepScreenAwake,
       angleSnapStepDegrees: angleSnapStepDegrees ?? this.angleSnapStepDegrees,
       inkSnapTolerance: (inkSnapTolerance ?? this.inkSnapTolerance).clamp(12.0, 40.0),
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
@@ -538,6 +546,8 @@ class AppSettingsState {
       'stylusSecondaryTriggerMode': stylusSecondaryTriggerMode.name,
       'enableStylusHoverPreview': enableStylusHoverPreview,
       'enablePalmRejection': enablePalmRejection,
+      'enableStylusOnlyDrawing': enableStylusOnlyDrawing,
+      'keepScreenAwake': keepScreenAwake,
       'angleSnapStepDegrees': angleSnapStepDegrees,
       'inkSnapTolerance': inkSnapTolerance,
       'geminiApiKey': geminiApiKey,
@@ -668,6 +678,8 @@ class AppSettingsState {
       stylusSecondaryTriggerMode: secondaryTriggerMode,
       enableStylusHoverPreview: json['enableStylusHoverPreview'] as bool? ?? true,
       enablePalmRejection: json['enablePalmRejection'] as bool? ?? true,
+      enableStylusOnlyDrawing: json['enableStylusOnlyDrawing'] as bool? ?? false,
+      keepScreenAwake: json['keepScreenAwake'] as bool? ?? true,
       angleSnapStepDegrees: (json['angleSnapStepDegrees'] as num?)?.toDouble() ?? 15.0,
       inkSnapTolerance: (json['inkSnapTolerance'] as num?)?.toDouble() ?? 24.0,
       geminiApiKey: json['geminiApiKey'] as String? ?? '',

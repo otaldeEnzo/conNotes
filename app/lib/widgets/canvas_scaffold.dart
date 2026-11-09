@@ -42,6 +42,8 @@ import '../theme/moscaro_theme_controller.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_storage_service.dart';
 import 'undo_commands.dart';
+import 'moscaro_glass_popup_menu.dart';
+import 'modals/media_source_picker_sheet.dart';
 import '../dev_hub/dev_hub_server.dart';
 import '../models/canvas_card_model.dart';
 import 'card_format_floating_pill.dart';
@@ -73,6 +75,7 @@ import '../controllers/pen_slots_controller.dart';
 import '../controllers/canvas_history_controller.dart';
 import '../services/sync/family_sync_controller.dart';
 import 'settings_overlay_view.dart';
+import '../services/screen_wakelock_service.dart';
 
 class CanvasHomeScreen extends StatefulWidget {
   final NoteDocument? initialNote;
@@ -195,6 +198,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final ValueNotifier<bool> _isGridMenuOpenNotifier = ValueNotifier(false);
   bool get _isGridMenuOpen => _isGridMenuOpenNotifier.value;
   set _isGridMenuOpen(bool val) => _isGridMenuOpenNotifier.value = val;
+  double _keyboardPanShift = 0.0;
   // Estado dos Cards do Canvas (Fase 11)
   final ValueNotifier<bool> _isCardsSubBarVisibleNotifier = ValueNotifier(false);
   bool get _isCardsSubBarVisible => _isCardsSubBarVisibleNotifier.value;
@@ -481,6 +485,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _committedStrokesNotifier.value++;
       _canvasUpdateNotifier.value++;
     });
+    ScreenWakelockService.instance.syncWithSetting(mergedSettings.keepScreenAwake);
     SettingsService.instance.saveSettings(mergedSettings);
   }
 
@@ -616,6 +621,22 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     // Observador Dinâmico de Temas para atualização em 0ms de traços e UI
     MoscaroThemeController.instance.addListener(_handleThemeChanged);
     CanvasHistoryController.instance.addListener(_handleRemoteSyncUpdate);
+    FloatingToolbarDockController.instance.addListener(_handleDockStateChanged);
+    ScreenWakelockService.instance.syncWithSetting(_settings.keepScreenAwake);
+  }
+
+  void _handleDockStateChanged() {
+    if (!mounted) return;
+    if (FloatingToolbarDockController.instance.state.isMinimized) {
+      if (_isCardsSubBarVisible || _isPenSubBarVisible || _isGridMenuOpen || _isMeasurementSubBarVisible) {
+        setState(() {
+          _isCardsSubBarVisible = false;
+          _isPenSubBarVisible = false;
+          _isGridMenuOpen = false;
+          _isMeasurementSubBarVisible = false;
+        });
+      }
+    }
   }
 
   void _handleRemoteSyncUpdate() {
@@ -857,7 +878,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _aiStreamSubscription?.cancel();
     MoscaroThemeController.instance.removeListener(_handleThemeChanged);
     CanvasHistoryController.instance.removeListener(_handleRemoteSyncUpdate);
+    FloatingToolbarDockController.instance.removeListener(_handleDockStateChanged);
     SettingsService.instance.settingsNotifier.removeListener(_handleThemeChanged);
+    ScreenWakelockService.instance.disable();
     _laserEngine.dispose();
     _bounceController.dispose();
     _telemetrySyncTimer?.cancel();
@@ -1812,15 +1835,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
     if (preset == CardTypePreset.media) {
       try {
-        final result = await FilePickerPlatform.instance.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
-        );
-        if (result != null && result.isNotEmpty) {
-          final path = result.first.path;
-          if (path != null) {
-            await _insertMediaCardFromPath(path, canvasPoint);
-          }
+        final path = await MediaSourcePickerSheet.show(context, title: 'Adicionar Imagem ou Foto');
+        if (path != null) {
+          await _insertMediaCardFromPath(path, canvasPoint);
         }
       } catch (e) {
         debugPrint('[_insertCardAtPosition] Erro ao selecionar mídia: $e');
@@ -1870,6 +1887,37 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
     final bool canUndo = note != null && _undoManager.canUndo(note);
     final bool canRedo = note != null && _undoManager.canRedo(note);
+
+    final keyboardBottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (keyboardBottomInset > 0) {
+      if (_selectedCardId != null && _keyboardPanShift == 0.0) {
+        final card = note?.cards.cast<CanvasCardModel?>().firstWhere(
+              (c) => c?.id == _selectedCardId,
+              orElse: () => null,
+            );
+        if (card != null) {
+          final cardScreenBottom = card.y * _zoomScale + _panOffset.dy + (card.height + 60.0) * _zoomScale;
+          final visibleBoundary = MediaQuery.sizeOf(context).height - keyboardBottomInset - 24.0;
+          if (cardScreenBottom > visibleBoundary) {
+            final shift = cardScreenBottom - visibleBoundary;
+            _keyboardPanShift = shift;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _panNotifier.value = Offset(_panOffset.dx, _panOffset.dy - shift);
+              }
+            });
+          }
+        }
+      }
+    } else if (keyboardBottomInset == 0 && _keyboardPanShift > 0) {
+      final restoreShift = _keyboardPanShift;
+      _keyboardPanShift = 0.0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _panNotifier.value = Offset(_panOffset.dx, _panOffset.dy + restoreShift);
+        }
+      });
+    }
 
     return CallbackShortcuts(
       bindings: {
@@ -2531,7 +2579,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
               // 4. TabBar Superior (Alternância fluida entre Abas de Notas e Abas de Configurações)
               Positioned(
-                top: 48,
+                top: MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
+                    ? math.max(10.0, MediaQuery.paddingOf(context).top + 6.0)
+                    : 48.0,
                 left: _isSettingsOpen ? 8 : (_isSidebarOpen ? 348 : 0),
                 right: _isSettingsOpen ? 8 : (MediaQuery.sizeOf(context).width < 600 ? 16 : 140),
                 child: Center(
@@ -2712,9 +2762,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         if (!_isSettingsOpen)
                           MovableToolbarContainer(
                             dockController: FloatingToolbarDockController.instance,
-                            viewportSize: MediaQuery.of(context).size,
-                            leftSafeInset: _isSidebarOpen ? 376.0 : 12.0,
-                            rightSafeInset: _isAIOpen ? (_aiSidebarWidthNotifier.value + 36.0) : 12.0,
+                            viewportSize: MediaQuery.sizeOf(context),
+                            leftSafeInset: _isSidebarOpen ? math.min(376.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0,
+                            rightSafeInset: _isAIOpen ? math.min(_aiSidebarWidthNotifier.value + 36.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0,
                             isSidebarResizing: _isAiSidebarResizingNotifier.value,
                             isSubBarVisible: isAnySubBarVisible,
                             subBarAnchorOffsetY: activeToolAnchorOffsetY,
@@ -4330,6 +4380,104 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         WorkspaceStorageService.instance.scheduleAutoSave(n);
       }
     }
+  }
+
+  @override
+  void undo() => _undo();
+
+  @override
+  void redo() => _redo();
+
+  @override
+  void onLongPressCanvas({required Offset screenPoint, required Offset canvasPoint}) {
+    final note = _currentNote;
+    final hasSelection = _selectionState.hasSelection || _selectedCardId != null;
+    final hasClipboard = CanvasClipboardService.instance.hasInternalClipboard;
+
+    final items = <MoscaroGlassMenuItem<String>>[
+      if (hasClipboard)
+        const MoscaroGlassMenuItem(
+          value: 'paste',
+          label: 'Colar',
+          svgIconName: 'paste',
+        ),
+      if (hasSelection) ...[
+        const MoscaroGlassMenuItem(
+          value: 'copy',
+          label: 'Copiar',
+          svgIconName: 'copy',
+        ),
+        const MoscaroGlassMenuItem(
+          value: 'cut',
+          label: 'Cortar',
+          svgIconName: 'cut',
+        ),
+        const MoscaroGlassMenuItem(
+          value: 'duplicate',
+          label: 'Duplicar',
+          svgIconName: 'duplicate',
+        ),
+      ],
+      const MoscaroGlassMenuItem(
+        value: 'insert_text',
+        label: 'Card de Texto',
+        svgIconName: 'card',
+      ),
+      const MoscaroGlassMenuItem(
+        value: 'insert_media',
+        label: 'Inserir Mídia',
+        svgIconName: 'camera',
+      ),
+      if (note != null && (note.cards.isNotEmpty || note.strokes.isNotEmpty))
+        const MoscaroGlassMenuItem(
+          value: 'select_all',
+          label: 'Selecionar Tudo',
+          svgIconName: 'select',
+        ),
+    ];
+
+    MoscaroGlassPopupMenu.showAtPosition<String>(
+      context: context,
+      position: screenPoint,
+      items: items,
+      onSelected: (action) {
+        switch (action) {
+          case 'paste':
+            _paste();
+            break;
+          case 'copy':
+            _copy();
+            break;
+          case 'cut':
+            _cut();
+            break;
+          case 'duplicate':
+            _duplicate();
+            break;
+          case 'insert_text':
+            _insertCardAtPosition(canvasPoint, preset: CardTypePreset.text);
+            break;
+          case 'insert_media':
+            _insertCardAtPosition(canvasPoint, preset: CardTypePreset.media);
+            break;
+          case 'select_all':
+            _selectAll();
+            break;
+        }
+      },
+    );
+  }
+
+  @override
+  void onTripleSwipeGesture() {
+    setState(() {
+      _isCardsSubBarVisible = !_isCardsSubBarVisible;
+      if (_isCardsSubBarVisible) {
+        _isPenSubBarVisible = false;
+        _isGridMenuOpen = false;
+        _isMeasurementSubBarVisible = false;
+      }
+    });
   }
 }
 

@@ -8,6 +8,7 @@ import '../theme/moscaro_v2_tokens.dart';
 import 'media_orientation_popover.dart';
 import 'svg_icon.dart';
 import 'canvas_contextual_bar_shell.dart';
+import 'modals/media_source_picker_sheet.dart';
 
 /// Pílula Flutuante de Ações para o Card de Mídia (100% Moscaro Glass v2).
 /// Totalmente integrada ao MoscaroThemeController, reativa a temas claros/escuros e livre de emojis.
@@ -72,26 +73,19 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
 
   Future<void> _handleReplaceImage(BuildContext context) async {
     try {
-      final result = await FilePickerPlatform.instance.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
-      );
-
-      if (result.isNotEmpty) {
-        final path = result.first.path;
-        if (path != null) {
-          final bytes = await File(path).readAsBytes();
-          final compressed = await MediaCompressionService.compressImageBytes(bytes);
-          if (compressed != null) {
-            final updated = widget.card.copyWith(
-              mediaData: compressed.dataUri,
-              originalAspectRatio: compressed.aspectRatio,
-              height: widget.card.lockAspectRatio && compressed.aspectRatio > 0
-                  ? (widget.card.width / compressed.aspectRatio)
-                  : widget.card.height,
-            );
-            widget.onUpdateCard(updated);
-          }
+      final path = await MediaSourcePickerSheet.show(context, title: 'Substituir Imagem');
+      if (path != null) {
+        final bytes = await File(path).readAsBytes();
+        final compressed = await MediaCompressionService.compressImageBytes(bytes);
+        if (compressed != null) {
+          final updated = widget.card.copyWith(
+            mediaData: compressed.dataUri,
+            originalAspectRatio: compressed.aspectRatio,
+            height: widget.card.lockAspectRatio && compressed.aspectRatio > 0
+                ? (widget.card.width / compressed.aspectRatio)
+                : widget.card.height,
+          );
+          widget.onUpdateCard(updated);
         }
       }
     } catch (e) {

@@ -34,8 +34,17 @@ class MoscaroWindowTitleBar extends StatelessWidget {
     this.isFpsActive = false,
   });
 
+  /// Define se a plataforma atual utiliza a barra de janelas nativa do SO (eliminando barra Flutter falsa)
+  static bool get isPlatformUsingNativeTitleBar =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.windows;
+
   @override
   Widget build(BuildContext context) {
+    if (isPlatformUsingNativeTitleBar) {
+      return const SizedBox.shrink();
+    }
     final theme = MoscaroThemeController.instance;
     final isLight = MoscaroTokens.isLight;
     final accent = theme.currentTheme.accentPrimary;

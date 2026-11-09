@@ -23,6 +23,7 @@ import 'card_latex_editor_popover.dart';
 import 'stem_callout_box_view.dart';
 import 'card_source_provenance_badge.dart';
 import 'media_lightbox_modal.dart';
+import 'modals/media_source_picker_sheet.dart';
 import 'svg_icon.dart';
 
 class _NoScrollbarBehavior extends ScrollBehavior {
@@ -562,31 +563,12 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
 
     try {
       try {
-        final files = await FilePickerPlatform.instance.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: const ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'],
-          dialogTitle: 'Selecionar Imagem ou Mídia',
-        );
-        if (files.isNotEmpty && files.first.path != null) {
-          final candidate = files.first.path!;
-          if (File(candidate).existsSync()) {
-            chosenPath = candidate;
-          }
+        final picked = await MediaSourcePickerSheet.show(context, title: 'Selecionar Imagem ou Mídia');
+        if (picked != null && File(picked).existsSync()) {
+          chosenPath = picked;
         }
       } catch (e) {
-        if (Platform.isWindows) {
-          try {
-            final result = await Process.run('powershell', [
-              '-NoProfile',
-              '-Command',
-              "Add-Type -AssemblyName System.Windows.Forms; \$d = New-Object System.Windows.Forms.OpenFileDialog; \$d.Title = 'Selecionar Imagem ou Mídia'; \$d.Filter = 'Imagens e Vetores (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.svg|Todos (*.*)|*.*'; \$res = \$d.ShowDialog(); if (\$res -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output \$d.FileName }",
-            ]);
-            final fallbackPath = (result.stdout as String).trim();
-            if (fallbackPath.isNotEmpty && File(fallbackPath).existsSync()) {
-              chosenPath = fallbackPath;
-            }
-          } catch (_) {}
-        }
+        debugPrint('[MarkdownLatexBlockView] Erro ao selecionar mídia: $e');
       }
 
       if (chosenPath == null || !mounted) {

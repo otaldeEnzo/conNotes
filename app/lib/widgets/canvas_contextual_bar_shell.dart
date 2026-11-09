@@ -417,7 +417,7 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
           const double gap = 6.0;
           final coordinator = FloatingBarsSpatialCoordinator.instance;
           final viewport = coordinator.viewportSize;
-          const topSafe = FloatingBarsSpatialCoordinator.topSafeInset;
+          final topSafe = FloatingBarsSpatialCoordinator.topSafeInset;
           const bottomSafe = FloatingBarsSpatialCoordinator.bottomSafeInset;
           final rightSafe = coordinator.rightSafeInset;
           final leftSafe = coordinator.leftSafeInset;

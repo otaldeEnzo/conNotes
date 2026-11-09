@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/canvas_card_model.dart';
 import '../controllers/canvas_input_context.dart';
 import '../handlers/ink_input_handler.dart';
@@ -145,6 +147,25 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
   final ValueNotifier<MouseCursor> _cursorNotifier = ValueNotifier(SystemMouseCursors.basic);
   Offset? _lastPointerLocalPosition;
 
+  // Multi-Touch & Gestos Táteis Móveis
+  final Map<int, Offset> _activeTouchPointers = {};
+  final Map<int, int> _touchPointerStartTimes = {};
+  final Map<int, Offset> _touchPointerStartPositions = {};
+  bool _isMultiTouching = false;
+  Offset? _lastPinchCentroid;
+  double? _lastPinchDistance;
+  bool _hasTriggeredTripleSwipe = false;
+  bool _hasSeenStylusInSession = false;
+
+  // Gestos de 2 Dedos (Undo / Redo)
+  int _lastTwoFingerTapTime = 0;
+  int _twoFingerTapCount = 0;
+
+  // Gesto de Long Press no Canvas
+  Timer? _longPressTimer;
+  Offset? _longPressStartPosition;
+  Offset? _longPressCanvasPoint;
+
   @override
   void initState() {
     super.initState();
@@ -239,6 +260,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     widget.zoomNotifier.removeListener(_onCanvasTransform);
     SettingsService.instance.removeListener(_onSettingsChanged);
     StylusNativeChannel.instance.removeListener(_onStylusNativeStateChanged);
+    _longPressTimer?.cancel();
     _hoverNotifier.dispose();
     _cursorNotifier.dispose();
     super.dispose();
@@ -515,6 +537,33 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
           if (event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus) {
             _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
+            _hasSeenStylusInSession = true;
+          }
+
+          // Rastreamento Multi-Toque Capacitivo (Dedos)
+          if (event.kind == PointerDeviceKind.touch) {
+            _activeTouchPointers[event.pointer] = event.localPosition;
+            _touchPointerStartTimes[event.pointer] = DateTime.now().millisecondsSinceEpoch;
+            _touchPointerStartPositions[event.pointer] = event.localPosition;
+
+            if (_activeTouchPointers.length >= 2) {
+              _isMultiTouching = true;
+              _longPressTimer?.cancel();
+              _longPressTimer = null;
+
+              // Cancelamento Imediato de Traço Fantasma
+              if (_inkHandler.isDrawing) {
+                _inkHandler.cancelActiveStroke();
+              }
+
+              if (_activeTouchPointers.length == 2) {
+                final p1 = _activeTouchPointers.values.elementAt(0);
+                final p2 = _activeTouchPointers.values.elementAt(1);
+                _lastPinchCentroid = (p1 + p2) / 2.0;
+                _lastPinchDistance = math.max(10.0, (p1 - p2).distance);
+              }
+              return;
+            }
           }
 
           ctx.updateMousePos(event.localPosition);
@@ -612,6 +661,36 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             distance: event.distance,
             isVisible: effectiveAction != StylusBarrelAction.disabled,
           );
+
+          // Agenda gesto de Long-Press no Canvas Vazio
+          if (event.kind == PointerDeviceKind.touch && !isTouchingCard) {
+            _longPressStartPosition = event.localPosition;
+            _longPressCanvasPoint = canvasPoint;
+            _longPressTimer?.cancel();
+            _longPressTimer = Timer(const Duration(milliseconds: 460), () {
+              if (mounted && _activeTouchPointers.length == 1 && !_isMultiTouching) {
+                _inkHandler.cancelActiveStroke();
+                HapticFeedback.selectionClick();
+                ctx.onLongPressCanvas(
+                  screenPoint: _longPressStartPosition ?? event.localPosition,
+                  canvasPoint: _longPressCanvasPoint ?? canvasPoint,
+                );
+              }
+            });
+          }
+
+          // Modo Caneta Desenha / Dedo Move (Stylus-Only Mode)
+          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing || _hasSeenStylusInSession;
+          if (event.kind == PointerDeviceKind.touch &&
+              isStylusOnlyMode &&
+              !isTouchingCard &&
+              effectiveAction == StylusBarrelAction.disabled) {
+            _isActionExecuting = true;
+            _currentActiveAction = StylusBarrelAction.pan;
+            ctx.hideUIElementsOnInteraction();
+            ctx.setInteracting();
+            return;
+          }
 
           // Se estiver tocando num card ou suas alças, seleciona se necessário e NÃO permite iniciar traços/formas/borracha
           // IMPORTANTE: Defer o selectCard para pós-frame para que o PointerDown original
@@ -751,13 +830,15 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               if (ctx.selectionState.hasSelection) {
                 final bounds = ctx.selectionState.bounds;
                 if (bounds != null) {
+                  final bool isTouchEvent = event.kind == PointerDeviceKind.touch;
                   final handle = SelectionGeometry.getHandleAtPoint(
                     canvasPoint,
                     bounds,
                     ctx.zoomScale,
                     rotation: ctx.selectionState.rotationAngle,
+                    isTouch: isTouchEvent,
                   );
-                  final isInside = bounds.inflate(10 / ctx.zoomScale).contains(canvasPoint);
+                  final isInside = bounds.inflate((isTouchEvent ? 20.0 : 10.0) / ctx.zoomScale).contains(canvasPoint);
 
                   if (handle != SelectionHandleType.none || isInside) {
                     // Usuário clicou na seleção existente para manipular/mover/redimensionar
@@ -768,6 +849,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                       zoomScale: ctx.zoomScale,
                       currentNote: note,
                       onUpdateState: ctx.updateSelectionState,
+                      isTouch: isTouchEvent,
                     );
                     return;
                   } else {
@@ -784,6 +866,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                 ctx.laserEngine.onPointerDown(canvasPoint);
                 return;
               } else if (ctx.activeTool == 'select') {
+                final bool isTouchEvent = event.kind == PointerDeviceKind.touch;
                 _selectionHandler.startSelection(
                   canvasPoint: canvasPoint,
                   selectionState: ctx.selectionState,
@@ -791,6 +874,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   zoomScale: ctx.zoomScale,
                   currentNote: note,
                   onUpdateState: ctx.updateSelectionState,
+                  isTouch: isTouchEvent,
                 );
                 return;
               }
@@ -842,6 +926,47 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             _lastMediaClickTime = 0;
             _lastMediaClickCardId = null;
             _lastMediaClickPos = null;
+          }
+
+          // Rastreamento Multi-Toque (Pinch-to-zoom, Pan de 2 dedos, Swipe de 3 dedos)
+          if (event.kind == PointerDeviceKind.touch && _activeTouchPointers.containsKey(event.pointer)) {
+            _activeTouchPointers[event.pointer] = event.localPosition;
+
+            if (_longPressStartPosition != null && (event.localPosition - _longPressStartPosition!).distance > 12.0) {
+              _longPressTimer?.cancel();
+              _longPressTimer = null;
+            }
+
+            if (_activeTouchPointers.length == 2 && _lastPinchCentroid != null && _lastPinchDistance != null) {
+              final p1 = _activeTouchPointers.values.elementAt(0);
+              final p2 = _activeTouchPointers.values.elementAt(1);
+              final currentCentroid = (p1 + p2) / 2.0;
+              final currentDist = math.max(10.0, (p1 - p2).distance);
+
+              final focalDelta = currentCentroid - _lastPinchCentroid!;
+              final scaleRatio = currentDist / _lastPinchDistance!;
+              final zoomDelta = (scaleRatio - 1.0) * ctx.zoomScale;
+
+              _panZoomHandler.handleMultiTouchTransform(
+                focalPointDelta: focalDelta,
+                scaleDelta: zoomDelta,
+                focalPoint: currentCentroid,
+              );
+
+              _lastPinchCentroid = currentCentroid;
+              _lastPinchDistance = currentDist;
+              return;
+            } else if (_activeTouchPointers.length >= 3) {
+              final startPos = _touchPointerStartPositions[event.pointer];
+              if (startPos != null && (event.localPosition.dy - startPos.dy).abs() > 60.0) {
+                if (!_hasTriggeredTripleSwipe) {
+                  _hasTriggeredTripleSwipe = true;
+                  ctx.onTripleSwipeGesture();
+                  HapticFeedback.mediumImpact();
+                }
+              }
+              return;
+            }
           }
 
           final rawCanvasPoint = (event.localPosition - ctx.panOffset) / ctx.zoomScale;
@@ -1050,6 +1175,51 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerUp: (event) {
           _lastPointerLocalPosition = null;
           _handleButtonTransitions(event.buttons);
+          _longPressTimer?.cancel();
+          _longPressTimer = null;
+
+          if (event.kind == PointerDeviceKind.touch) {
+            final startTime = _touchPointerStartTimes.remove(event.pointer);
+            final startPos = _touchPointerStartPositions.remove(event.pointer);
+            final wasMultiTouch = _isMultiTouching;
+            _activeTouchPointers.remove(event.pointer);
+
+            if (_activeTouchPointers.isEmpty) {
+              _isMultiTouching = false;
+              _lastPinchCentroid = null;
+              _lastPinchDistance = null;
+              _hasTriggeredTripleSwipe = false;
+
+              final now = DateTime.now().millisecondsSinceEpoch;
+              final duration = startTime != null ? now - startTime : 999;
+              final moved = (startPos != null && (event.localPosition - startPos).distance > 22.0);
+
+              // Reconhecimento de Undo (2 toques com 2 dedos) e Redo (3 toques com 2 dedos)
+              if (wasMultiTouch && duration < 340 && !moved) {
+                if (now - _lastTwoFingerTapTime < 380) {
+                  _twoFingerTapCount++;
+                } else {
+                  _twoFingerTapCount = 1;
+                }
+                _lastTwoFingerTapTime = now;
+
+                if (_twoFingerTapCount == 2) {
+                  ctx.undo();
+                  HapticFeedback.lightImpact();
+                  widget.onScheduleBounceCheck();
+                } else if (_twoFingerTapCount == 3) {
+                  ctx.redo();
+                  HapticFeedback.mediumImpact();
+                  _twoFingerTapCount = 0;
+                  widget.onScheduleBounceCheck();
+                }
+              }
+            }
+            if (wasMultiTouch) {
+              return;
+            }
+          }
+
           if (_activePalmPointerIds.remove(event.pointer)) {
             return;
           }
@@ -1195,6 +1365,16 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerCancel: (event) {
           _lastPointerLocalPosition = null;
           _handleButtonTransitions(event.buttons);
+          _longPressTimer?.cancel();
+          _longPressTimer = null;
+          _activeTouchPointers.remove(event.pointer);
+          _touchPointerStartTimes.remove(event.pointer);
+          _touchPointerStartPositions.remove(event.pointer);
+          if (_activeTouchPointers.isEmpty) {
+            _isMultiTouching = false;
+            _lastPinchCentroid = null;
+            _lastPinchDistance = null;
+          }
           _activeDrawOverCardId = null;
           _activePalmPointerIds.remove(event.pointer);
           final bool primaryStillPressed = (event.buttons & kPrimaryMouseButton) != 0;

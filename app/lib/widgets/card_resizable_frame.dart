@@ -370,9 +370,11 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
           currentHeight = math.max(targetHeight, effectiveMinHeight);
         }
 
-        final showHandles = widget.isSelected && !widget.card.isPinned && !widget.card.isCollapsed;
-        const cornerSize = 24.0;
-        const edgeThickness = 12.0;
+        final isTouch = Theme.of(context).platform == TargetPlatform.android ||
+            Theme.of(context).platform == TargetPlatform.iOS ||
+            (MediaQuery.sizeOf(context).width < 800);
+        final cornerSize = isTouch ? 38.0 : 24.0;
+        final edgeThickness = isTouch ? 22.0 : 12.0;
 
         return InfiniteHitTestSizedBox(
           width: currentWidth,

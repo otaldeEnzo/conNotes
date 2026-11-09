@@ -68,4 +68,19 @@ class PanZoomInputHandler {
     final rawPan = focalPoint - (focalInCanvas * newScale);
     panNotifier.value = Offset(math.min(0.0, rawPan.dx), math.min(0.0, rawPan.dy));
   }
+
+  /// Processa simultaneamente a translação focal e a variação de escala da pinça multi-toque
+  void handleMultiTouchTransform({
+    required Offset focalPointDelta,
+    required double scaleDelta,
+    required Offset focalPoint,
+  }) {
+    onInteracting();
+    if (focalPointDelta != Offset.zero) {
+      handlePanDelta(focalPointDelta);
+    }
+    if (scaleDelta.abs() > 0.0001) {
+      handleZoomDelta(scaleDelta, focalPoint);
+    }
+  }
 }

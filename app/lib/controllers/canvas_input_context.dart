@@ -77,4 +77,10 @@ abstract class CanvasInputContext {
   void onBarrelButtonPressed({required bool isPressed, Offset? position}) {}
   void onInvertedStylusChanged({required bool isInverted}) {}
   void onPalmContactRejected({required Offset position, required double contactSize}) {}
+
+  // Gestos Móveis & Toque Nativo
+  void undo();
+  void redo();
+  void onLongPressCanvas({required Offset screenPoint, required Offset canvasPoint}) {}
+  void onTripleSwipeGesture() {}
 }

@@ -7,6 +7,7 @@ import '../models/floating_bar_dock_state.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'infinite_hit_test_stack.dart';
+import 'svg_icon.dart';
 
 typedef MovableToolbarBuilder = Widget Function(
   BuildContext context,
@@ -68,6 +69,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   ToolbarDockZone? _lastZone;
   Offset? _lastNormalizedPos;
   BarOrientation? _lastOrientation;
+  double? _lastLeftSafeInset;
+  double? _lastRightSafeInset;
 
   @override
   void initState() {
@@ -130,7 +133,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         }
 
         final isHorizontal = dockState.axis == Axis.horizontal;
-        const topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
+        final topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
         const bottomSafeInset = FloatingBarsSpatialCoordinator.bottomSafeInset;
 
         final usableW = math.max(1.0, widget.viewportSize.width - widget.leftSafeInset - widget.rightSafeInset - _mainPillSize.width);
@@ -139,9 +142,13 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         double pillX;
         double pillY;
 
+        final bool isEdgeTab = dockState.isMinimized && dockState.zone != ToolbarDockZone.floating;
+
         switch (dockState.zone) {
           case ToolbarDockZone.leftCenter:
-            if (isHorizontal) {
+            if (isEdgeTab) {
+              pillX = 0.0;
+            } else if (isHorizontal) {
               final vertThickness = _mainPillSize.height;
               final horizGripX = FloatingToolbarDockController.getGripOffsetForOrientation(dockState.orientation, _mainPillSize).dx;
               pillX = widget.leftSafeInset + (vertThickness / 2.0) - horizGripX;
@@ -151,7 +158,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             pillY = (topSafeInset + (dockState.normalizedPosition.dy * usableH)).clamp(topSafeInset, topSafeInset + usableH);
             break;
           case ToolbarDockZone.rightCenter:
-            if (isHorizontal) {
+            if (isEdgeTab) {
+              pillX = widget.viewportSize.width - _mainPillSize.width;
+            } else if (isHorizontal) {
               final vertThickness = _mainPillSize.height;
               final horizGripX = FloatingToolbarDockController.getGripOffsetForOrientation(dockState.orientation, _mainPillSize).dx;
               pillX = (widget.viewportSize.width - widget.rightSafeInset - vertThickness / 2.0) - horizGripX;
@@ -162,7 +171,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             break;
           case ToolbarDockZone.bottomCenter:
             pillX = widget.leftSafeInset + (dockState.normalizedPosition.dx * usableW);
-            pillY = widget.viewportSize.height - bottomSafeInset - _mainPillSize.height;
+            pillY = isEdgeTab
+                ? (widget.viewportSize.height - _mainPillSize.height)
+                : (widget.viewportSize.height - bottomSafeInset - _mainPillSize.height);
             break;
           case ToolbarDockZone.floating:
             pillX = widget.leftSafeInset + (dockState.normalizedPosition.dx * usableW);
@@ -170,10 +181,12 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             break;
         }
 
-        final clampedPillPos = Offset(
-          pillX.clamp(widget.leftSafeInset, widget.leftSafeInset + usableW),
-          pillY.clamp(topSafeInset, topSafeInset + usableH),
-        );
+        final clampedPillPos = isEdgeTab
+            ? Offset(pillX, pillY)
+            : Offset(
+                pillX.clamp(widget.leftSafeInset, widget.leftSafeInset + usableW),
+                pillY.clamp(topSafeInset, topSafeInset + usableH),
+              );
         _currentPillPos = clampedPillPos;
 
         // Troca de lado em tempo real durante o arraste (Live Mid-Screen Flip)
@@ -187,11 +200,15 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         final bool isDockPositionChanged = _lastZone != dockState.zone ||
             _lastNormalizedPos != dockState.normalizedPosition ||
             _lastOrientation != dockState.orientation ||
+            _lastLeftSafeInset != widget.leftSafeInset ||
+            _lastRightSafeInset != widget.rightSafeInset ||
             isRotating;
 
         _lastZone = dockState.zone;
         _lastNormalizedPos = dockState.normalizedPosition;
         _lastOrientation = dockState.orientation;
+        _lastLeftSafeInset = widget.leftSafeInset;
+        _lastRightSafeInset = widget.rightSafeInset;
 
         return Stack(
           children: [
@@ -247,63 +264,67 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
     required bool flipSubBar,
     required bool naturalFlip,
   }) {
-    final toolbarWidget = Container(
+    final bool isEdgeTab = dockState.isMinimized && dockState.zone != ToolbarDockZone.floating;
+
+    final Widget toolbarWidget = Container(
       key: _mainPillKey,
-      child: widget.toolbarBuilder(
-        context,
-        dockState.axis,
-        dockState.isMinimized,
-        (details) {
-          _dragInitialFlip = naturalFlip;
-          setState(() => _isDragging = true);
-          widget.dockController.startDrag(
-            _currentPillPos,
-            widget.viewportSize,
-            _mainPillSize,
-            leftSafeInset: widget.leftSafeInset,
-            rightSafeInset: widget.rightSafeInset,
-          );
-        },
-        (details) {
-          widget.dockController.updateDrag(
-            details.delta,
-            widget.viewportSize,
-            _mainPillSize,
-            leftSafeInset: widget.leftSafeInset,
-            rightSafeInset: widget.rightSafeInset,
-          );
-        },
-        (details) {
-          setState(() => _isDragging = false);
-          widget.dockController.endDrag();
-        },
-        ([gripCenter]) {
-          widget.dockController.toggleAxis(
-            gripCenterGlobal: gripCenter,
-            viewportSize: widget.viewportSize,
-            currentBarSize: _mainPillSize,
-            leftSafeInset: widget.leftSafeInset,
-            rightSafeInset: widget.rightSafeInset,
-          );
-        },
-        widget.dockController.toggleMinimized,
-        widget.dockController.resetToDefault,
-        onRotate: (clockwise, [gripCenter]) {
-          widget.dockController.rotate(
-            clockwise: clockwise,
-            gripCenterGlobal: gripCenter,
-            viewportSize: widget.viewportSize,
-            currentBarSize: _mainPillSize,
-            leftSafeInset: widget.leftSafeInset,
-            rightSafeInset: widget.rightSafeInset,
-          );
-        },
-        orientation: dockState.orientation,
-      ),
+      child: isEdgeTab
+          ? _buildEdgeTabHandle(dockState.zone)
+          : widget.toolbarBuilder(
+              context,
+              dockState.axis,
+              dockState.isMinimized,
+              (details) {
+                _dragInitialFlip = naturalFlip;
+                setState(() => _isDragging = true);
+                widget.dockController.startDrag(
+                  _currentPillPos,
+                  widget.viewportSize,
+                  _mainPillSize,
+                  leftSafeInset: widget.leftSafeInset,
+                  rightSafeInset: widget.rightSafeInset,
+                );
+              },
+              (details) {
+                widget.dockController.updateDrag(
+                  details.delta,
+                  widget.viewportSize,
+                  _mainPillSize,
+                  leftSafeInset: widget.leftSafeInset,
+                  rightSafeInset: widget.rightSafeInset,
+                );
+              },
+              (details) {
+                setState(() => _isDragging = false);
+                widget.dockController.endDrag();
+              },
+              ([gripCenter]) {
+                widget.dockController.toggleAxis(
+                  gripCenterGlobal: gripCenter,
+                  viewportSize: widget.viewportSize,
+                  currentBarSize: _mainPillSize,
+                  leftSafeInset: widget.leftSafeInset,
+                  rightSafeInset: widget.rightSafeInset,
+                );
+              },
+              widget.dockController.toggleMinimized,
+              widget.dockController.resetToDefault,
+              onRotate: (clockwise, [gripCenter]) {
+                widget.dockController.rotate(
+                  clockwise: clockwise,
+                  gripCenterGlobal: gripCenter,
+                  viewportSize: widget.viewportSize,
+                  currentBarSize: _mainPillSize,
+                  leftSafeInset: widget.leftSafeInset,
+                  rightSafeInset: widget.rightSafeInset,
+                );
+              },
+              orientation: dockState.orientation,
+            ),
     );
 
     Widget? subBarWidget;
-    if (widget.isSubBarVisible && widget.subBarBuilder != null) {
+    if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
       subBarWidget = KeyedSubtree(
         key: const ValueKey('cluster_sub_bar'),
         child: widget.subBarBuilder!(context, dockState.axis, dockState.orientation),
@@ -311,7 +332,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
     }
 
     Widget? gridWidget;
-    if (widget.isGridMenuOpen && widget.gridMenuBuilder != null) {
+    if (!isEdgeTab && widget.isGridMenuOpen && widget.gridMenuBuilder != null) {
       gridWidget = KeyedSubtree(
         key: const ValueKey('cluster_grid_menu'),
         child: widget.gridMenuBuilder!(context, dockState.axis),
@@ -391,7 +412,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         final theme = MoscaroThemeController.instance.currentTheme;
         final previewColor = theme.accentPrimary;
 
-        const double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
+        final double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
         const double bottomSafeInset = FloatingBarsSpatialCoordinator.bottomSafeInset;
 
         final double majorDim = math.max(_mainPillSize.width, _mainPillSize.height);
@@ -521,6 +542,82 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildEdgeTabHandle(ToolbarDockZone zone) {
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final isHorizontal = zone == ToolbarDockZone.bottomCenter;
+    final width = isHorizontal ? 68.0 : 12.0;
+    final height = isHorizontal ? 12.0 : 68.0;
+
+    BorderRadius borderRadius;
+    switch (zone) {
+      case ToolbarDockZone.leftCenter:
+        borderRadius = const BorderRadius.only(
+          topRight: Radius.circular(8),
+          bottomRight: Radius.circular(8),
+        );
+        break;
+      case ToolbarDockZone.rightCenter:
+        borderRadius = const BorderRadius.only(
+          topLeft: Radius.circular(8),
+          bottomLeft: Radius.circular(8),
+        );
+        break;
+      case ToolbarDockZone.bottomCenter:
+        borderRadius = const BorderRadius.only(
+          topLeft: Radius.circular(8),
+          topRight: Radius.circular(8),
+        );
+        break;
+      case ToolbarDockZone.floating:
+        borderRadius = BorderRadius.circular(MoscaroTokens.radiusPill);
+        break;
+    }
+
+    return Tooltip(
+      message: 'Expandir Barra de Ferramentas',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.dockController.toggleMinimized,
+          child: Padding(
+            padding: EdgeInsets.only(
+              right: zone == ToolbarDockZone.leftCenter ? 24.0 : 0.0,
+              left: zone == ToolbarDockZone.rightCenter ? 24.0 : 0.0,
+              top: zone == ToolbarDockZone.bottomCenter ? 24.0 : 0.0,
+            ),
+            child: Container(
+              width: width,
+              height: height,
+              decoration: BoxDecoration(
+                color: theme.glassColor,
+                borderRadius: borderRadius,
+                border: Border.all(
+                  color: theme.accentPrimary.withValues(alpha: 0.7),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: theme.accentPrimary.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Center(
+                child: SvgIcon(
+                  name: 'drag_grip',
+                  size: isHorizontal ? 10 : 8,
+                  color: theme.accentPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/bar_orientation.dart';
+import '../widgets/moscaro_window_title_bar.dart';
 
 /// Zonas magnéticas de ancoragem para as barras contextuais.
 enum ContextualDockZone {
@@ -53,7 +54,8 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   Size _viewportSize = const Size(1280, 800);
   double _leftSafeInset = 12.0;
   double _rightSafeInset = 12.0;
-  static const double topSafeInset = 98.0; // Abaixo da NoteTabBar e ZoomHudPill (top: 48 + 38 + 12px de folga)
+  static double get topSafeInset =>
+      MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar ? 64.0 : 98.0;
   static const double bottomSafeInset = 16.0;
 
   // Memória de sessão por categoria ('text_card', 'pdf_card', 'media_card', 'stroke_selection')

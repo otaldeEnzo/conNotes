@@ -36,6 +36,7 @@ class SelectionInputHandler {
     required double zoomScale,
     required NoteDocument? currentNote,
     required Function(SelectionState) onUpdateState,
+    bool isTouch = false,
   }) {
     onInteracting();
     selectionStartCanvasPoint = canvasPoint;
@@ -47,6 +48,7 @@ class SelectionInputHandler {
         bounds,
         zoomScale,
         rotation: selectionState.rotationAngle,
+        isTouch: isTouch,
       );
 
       if (handle != SelectionHandleType.none) {

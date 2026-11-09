@@ -341,6 +341,7 @@ class SelectionGeometry {
     double zoomScale, {
     double rotation = 0.0,
     Offset? pivot,
+    bool isTouch = false,
   }) {
     final center = pivot ?? bounds.center;
     final inflated = bounds.inflate(6.0 / zoomScale);
@@ -357,7 +358,7 @@ class SelectionGeometry {
       unrotatedPoint = point;
     }
 
-    final cornerTolerance = 18.0 / zoomScale;
+    final cornerTolerance = (isTouch ? 32.0 : 18.0) / zoomScale;
     final cornerToleranceSq = cornerTolerance * cornerTolerance;
 
     // 1. Hit testing prioritário dos 4 cantos
@@ -374,8 +375,8 @@ class SelectionGeometry {
       return SelectionHandleType.bottomRight;
     }
 
-    // 2. Hit testing das 4 arestas completas (espessura de ~14px)
-    final edgeThickness = 14.0 / zoomScale;
+    // 2. Hit testing das 4 arestas completas (espessura de ~14px em mouse, ~28px em touch)
+    final edgeThickness = (isTouch ? 28.0 : 14.0) / zoomScale;
     final halfThick = edgeThickness / 2.0;
 
     // Aresta Superior (Top Edge)

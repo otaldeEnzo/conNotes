@@ -159,7 +159,13 @@ class _ToolbarPillState extends State<ToolbarPill> {
 
   @override
   Widget build(BuildContext context) {
-    const double iconSize = 20.0;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final double barScaleFactor = screenW > 1024 ? 1.0 : (screenW >= 600 ? 0.88 : 0.78);
+    final double iconSize = (20.0 * barScaleFactor).clamp(14.0, 20.0);
+    final double undoRedoIconSize = (18.0 * barScaleFactor).clamp(13.0, 18.0);
+    final double dragGripSize = (14.0 * barScaleFactor).clamp(10.0, 14.0);
+
     final isLight = MoscaroTokens.isLight;
     final theme = MoscaroThemeController.instance.currentTheme;
     final dividerColor = isLight ? Colors.black12 : Colors.white24;
@@ -181,9 +187,10 @@ class _ToolbarPillState extends State<ToolbarPill> {
     }
 
     Widget buildGap(double size) {
+      final scaled = (size * barScaleFactor).clamp(2.0, size);
       return SizedBox(
-        width: isHorizontal ? size : 0,
-        height: isHorizontal ? 0 : size,
+        width: isHorizontal ? scaled : 0,
+        height: isHorizontal ? 0 : scaled,
       );
     }
 
@@ -201,8 +208,11 @@ class _ToolbarPillState extends State<ToolbarPill> {
           onPanUpdate: widget.onDragUpdate,
           onPanEnd: widget.onDragEnd,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 5.0, vertical: 5.0),
-            child: SvgIcon(name: 'drag_grip', size: 14, color: MoscaroTokens.iconInactive),
+            padding: EdgeInsets.symmetric(
+              horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0),
+              vertical: (5.0 * barScaleFactor).clamp(3.0, 5.0),
+            ),
+            child: SvgIcon(name: 'drag_grip', size: dragGripSize, color: MoscaroTokens.iconInactive),
           ),
         ),
       ),
@@ -320,8 +330,8 @@ class _ToolbarPillState extends State<ToolbarPill> {
 
     final actionPod = Container(
       padding: isHorizontal
-          ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
-          : const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+          ? EdgeInsets.symmetric(horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0), vertical: 2)
+          : EdgeInsets.symmetric(horizontal: 2, vertical: (5.0 * barScaleFactor).clamp(3.0, 5.0)),
       decoration: BoxDecoration(
         color: isLight
             ? Colors.black.withValues(alpha: 0.035)
@@ -334,117 +344,126 @@ class _ToolbarPillState extends State<ToolbarPill> {
           width: 0.8,
         ),
       ),
-      child: Flex(
-        direction: orientation.axis,
-        textDirection: textDirection,
-        verticalDirection: verticalDirection,
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // 1. Desfazer (Undo)
-          _ToolbarActionButton(
-            assetName: 'undo',
-            tooltip: 'Desfazer (Ctrl + Z)',
-            onPressed: widget.onUndo,
-            isEnabled: widget.canUndo,
-            iconSize: 18,
+      child: ConstrainedBox(
+        constraints: isHorizontal
+            ? BoxConstraints(maxWidth: (screenW - 56.0).clamp(180.0, 680.0))
+            : BoxConstraints(maxHeight: (screenH - 120.0).clamp(180.0, 680.0)),
+        child: SingleChildScrollView(
+          scrollDirection: orientation.axis,
+          physics: const BouncingScrollPhysics(),
+          child: Flex(
+            direction: orientation.axis,
+            textDirection: textDirection,
+            verticalDirection: verticalDirection,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // 1. Desfazer (Undo)
+              _ToolbarActionButton(
+                assetName: 'undo',
+                tooltip: 'Desfazer (Ctrl + Z)',
+                onPressed: widget.onUndo,
+                isEnabled: widget.canUndo,
+                iconSize: undoRedoIconSize,
+              ),
+              buildGap(2),
+
+              // 2. Refazer (Redo)
+              _ToolbarActionButton(
+                assetName: 'redo',
+                tooltip: 'Refazer (Ctrl + Y)',
+                onPressed: widget.onRedo,
+                isEnabled: widget.canRedo,
+                iconSize: undoRedoIconSize,
+              ),
+              buildGap(4),
+              buildDivider(),
+              buildGap(6),
+
+              // 3. Caneta STEM com Scrubbing
+              penButton,
+              buildGap(4),
+
+              // 4. Borracha Inteligente com Scrubbing
+              eraserButton,
+              buildGap(4),
+
+              // 4.1 Formas Geométricas (SVG)
+              _ToolbarActionButton(
+                assetName: 'shapes',
+                tooltip: 'Formas Inteligentes',
+                onPressed: widget.onSelectShapes,
+                iconSize: iconSize,
+                customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
+              ),
+              buildGap(4),
+
+              // 4.2 Seleção e Transformação (SVG)
+              _ToolbarActionButton(
+                assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
+                tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
+                onPressed: widget.onSelectTool,
+                iconSize: iconSize,
+                customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
+              ),
+              buildGap(4),
+
+              // 4.3 Ponteiro Laser STEM (SVG)
+              _ToolbarActionButton(
+                assetName: 'laser',
+                tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
+                onPressed: widget.onSelectLaser,
+                iconSize: iconSize,
+                customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
+              ),
+              buildGap(4),
+
+              // 5. Régua & Transferidor STEM (SVG)
+              _ToolbarActionButton(
+                assetName: 'ruler',
+                tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
+                onPressed: widget.onToggleRuler,
+                iconSize: iconSize,
+                customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
+              ),
+              buildGap(4),
+
+              // 5.1 Inserir Cards no Canvas (Card STEM)
+              _ToolbarActionButton(
+                assetName: 'card',
+                tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
+                onPressed: widget.onToggleCards,
+                iconSize: iconSize,
+                customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
+              ),
+              buildGap(4),
+              buildDivider(),
+              buildGap(6),
+
+              // 6. Grid / Fundo (SVG)
+              _ToolbarActionButton(
+                assetName: 'grid',
+                tooltip: 'Fundo do Canvas',
+                onPressed: widget.onToggleGridMenu,
+                iconSize: iconSize,
+                customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
+                rotateWhenActive: true,
+              ),
+              buildGap(4),
+              buildDivider(),
+              buildGap(6),
+
+              // 7. Botão IA (SVG)
+              _ToolbarActionButton(
+                assetName: 'ai',
+                tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
+                onPressed: widget.onToggleAI,
+                iconSize: iconSize,
+                customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+              ),
+            ],
           ),
-          buildGap(2),
-
-          // 2. Refazer (Redo)
-          _ToolbarActionButton(
-            assetName: 'redo',
-            tooltip: 'Refazer (Ctrl + Y)',
-            onPressed: widget.onRedo,
-            isEnabled: widget.canRedo,
-            iconSize: 18,
-          ),
-          buildGap(4),
-          buildDivider(),
-          buildGap(6),
-
-          // 3. Caneta STEM com Scrubbing
-          penButton,
-          buildGap(4),
-
-          // 4. Borracha Inteligente com Scrubbing
-          eraserButton,
-          buildGap(4),
-
-          // 4.1 Formas Geométricas (SVG)
-          _ToolbarActionButton(
-            assetName: 'shapes',
-            tooltip: 'Formas Inteligentes',
-            onPressed: widget.onSelectShapes,
-            iconSize: iconSize,
-            customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
-          ),
-          buildGap(4),
-
-          // 4.2 Seleção e Transformação (SVG)
-          _ToolbarActionButton(
-            assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
-            tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
-            onPressed: widget.onSelectTool,
-            iconSize: iconSize,
-            customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
-          ),
-          buildGap(4),
-
-          // 4.3 Ponteiro Laser STEM (SVG)
-          _ToolbarActionButton(
-            assetName: 'laser',
-            tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
-            onPressed: widget.onSelectLaser,
-            iconSize: iconSize,
-            customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
-          ),
-          buildGap(4),
-
-          // 5. Régua & Transferidor STEM (SVG)
-          _ToolbarActionButton(
-            assetName: 'ruler',
-            tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
-            onPressed: widget.onToggleRuler,
-            iconSize: iconSize,
-            customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
-          ),
-          buildGap(4),
-
-          // 5.1 Inserir Cards no Canvas (Card STEM)
-          _ToolbarActionButton(
-            assetName: 'card',
-            tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
-            onPressed: widget.onToggleCards,
-            iconSize: iconSize,
-            customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
-          ),
-          buildGap(4),
-          buildDivider(),
-          buildGap(6),
-
-          // 6. Grid / Fundo (SVG)
-          _ToolbarActionButton(
-            assetName: 'grid',
-            tooltip: 'Fundo do Canvas',
-            onPressed: widget.onToggleGridMenu,
-            iconSize: iconSize,
-            customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
-            rotateWhenActive: true,
-          ),
-          buildGap(4),
-          buildDivider(),
-          buildGap(6),
-
-          // 7. Botão IA (SVG)
-          _ToolbarActionButton(
-            assetName: 'ai',
-            tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
-            onPressed: widget.onToggleAI,
-            iconSize: iconSize,
-            customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
-          ),
-        ],
+        ),
       ),
     );
 
@@ -463,7 +482,10 @@ class _ToolbarPillState extends State<ToolbarPill> {
       ],
     ).moscaroV2(
       borderRadius: MoscaroTokens.radiusPill,
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      padding: EdgeInsets.symmetric(
+        horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0),
+        vertical: (3.0 * barScaleFactor).clamp(2.0, 3.0),
+      ),
     );
   }
 }
@@ -551,7 +573,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 80),
                 curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.all(7),
+                padding: EdgeInsets.all((6.5 * (widget.iconSize / 20.0)).clamp(3.5, 7.0)),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isActive

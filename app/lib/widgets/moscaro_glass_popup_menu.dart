@@ -48,6 +48,91 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
     this.tooltip,
   });
 
+  /// Exibe o menu glass flutuante diretamente em coordenadas de tela arbitrárias (Long-Press)
+  static void showAtPosition<T>({
+    required BuildContext context,
+    required Offset position,
+    required List<MoscaroGlassMenuItem<T>> items,
+    required ValueChanged<T> onSelected,
+  }) {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'MoscaroGlassMenu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (ctx, anim1, anim2) {
+        return ListenableBuilder(
+          listenable: MoscaroThemeController.instance,
+          builder: (context, _) {
+            final activeTheme = MoscaroThemeController.instance.currentTheme;
+            final activeAccent = activeTheme.accentPrimary;
+            final isBlurEnabled = activeTheme.enableModalsBlur;
+            final effectiveBlur = isBlurEnabled ? activeTheme.blurSigma : 0.0;
+            final screenWidth = MediaQuery.of(context).size.width;
+            final screenHeight = MediaQuery.of(context).size.height;
+
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(ctx).pop(),
+                  ),
+                ),
+                Positioned(
+                  left: position.dx.clamp(16.0, screenWidth - 195.0),
+                  top: position.dy.clamp(16.0, screenHeight - 260.0),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: Container(
+                      width: 180,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: items.map((item) {
+                          if (item.isDivider) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                              child: Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: Colors.white.withValues(alpha: 0.08),
+                              ),
+                            );
+                          }
+                          return _GlassMenuItemWidget<T>(
+                            item: item,
+                            accentColor: activeAccent,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              onSelected(item.value);
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ).moscaroV2(
+                      borderRadius: 16,
+                      blurSigma: effectiveBlur,
+                      enableBlur: isBlurEnabled && effectiveBlur > 0,
+                      backgroundColor: MoscaroTokens.glassTint,
+                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                      borderColor: MoscaroTokens.isLight
+                          ? MoscaroTokens.borderSubtle
+                          : activeAccent.withValues(alpha: 0.28),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showMenu(BuildContext context) {
     final renderBox = context.findRenderObject() as RenderBox?;
     if (renderBox == null) return;

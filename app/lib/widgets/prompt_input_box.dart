@@ -10,6 +10,7 @@ import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'aurora_border_painter.dart';
 import 'svg_icon.dart';
+import 'modals/media_source_picker_sheet.dart';
 
 /// Caixa de Prompt de IA com suporte a Anexo de Imagens, Seleção de Área do Canvas, Menções @notas, Borda Aurora e Moscaro v2
 class PromptInputBox extends StatefulWidget {
@@ -203,32 +204,15 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
 
   Future<void> _pickImage() async {
     try {
-      final files = await FilePicker.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'],
-        allowMultiple: true,
-      );
-
-      if (files.isNotEmpty) {
-        for (final file in files) {
-          Uint8List? bytes;
-          final path = file.path;
-          if (path != null && path.isNotEmpty) {
-            final f = File(path);
-            if (await f.exists()) {
-              bytes = await f.readAsBytes();
-            }
-          }
-          if (bytes == null) {
-            try {
-              bytes = await file.readAsBytes();
-            } catch (_) {}
-          }
-
-          if (bytes != null && bytes.isNotEmpty) {
+      final path = await MediaSourcePickerSheet.show(context, title: 'Anexar Imagem para a IA');
+      if (path != null && path.isNotEmpty) {
+        final f = File(path);
+        if (await f.exists()) {
+          final bytes = await f.readAsBytes();
+          if (bytes.isNotEmpty) {
             setState(() {
               _attachedImages.add((
-                bytes: bytes!,
+                bytes: bytes,
                 base64: base64Encode(bytes),
               ));
             });

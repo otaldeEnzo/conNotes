@@ -97,6 +97,12 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
       onPause: () {
         WorkspaceStorageService.instance.flushPendingSaves();
       },
+      onInactive: () {
+        WorkspaceStorageService.instance.flushPendingSaves();
+      },
+      onDetach: () {
+        WorkspaceStorageService.instance.flushPendingSaves();
+      },
     );
   }
 
