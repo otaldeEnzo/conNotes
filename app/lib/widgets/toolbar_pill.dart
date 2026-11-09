@@ -160,6 +160,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
   @override
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
+    final screenH = MediaQuery.sizeOf(context).height;
     final bool isMobile = screenW < 600;
     final double barScaleFactor = screenW > 1024 ? 1.0 : (screenW >= 600 ? 0.88 : 0.74);
     final double iconSize = isMobile ? 16.0 : (20.0 * barScaleFactor).clamp(14.0, 20.0);
@@ -187,7 +188,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
     }
 
     Widget buildGap(double size) {
-      final scaled = isMobile ? math.min(size, 2.5) : (size * barScaleFactor).clamp(2.0, size);
+      final scaled = isMobile ? (size > 2.5 ? 2.5 : size) : (size * barScaleFactor).clamp(2.0, size);
       return SizedBox(
         width: isHorizontal ? scaled : 0,
         height: isHorizontal ? 0 : scaled,
