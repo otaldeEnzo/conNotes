@@ -131,7 +131,6 @@
   "154": "pdf_card_floating_pill.dart",
   "156": "pdf_object_detection_service.dart",
   "157": "vm_service_client.dart",
-  "159": "app_session_service.dart",
   "160": "home_note_hover_preview.dart",
   "161": "theme_blur_toggles_card.dart",
   "163": "inject-brand-context.cjs",
@@ -268,8 +267,6 @@
   "471": "Regras de Desenvolvimento do Projeto (conNotes)",
   "485": "Project Behavioral & Design Rules",
   "504": "NativeStrokePoint",
-  "505": "AiSidebarState",
-  "506": "_MoscaroScrollToBottomButton",
   "549": "idea-refine.sh",
   "569": "Size"
 }

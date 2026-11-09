@@ -47,43 +47,66 @@ class MediaSourcePickerSheet extends StatelessWidget {
   }
 
   Future<void> _handlePick(BuildContext context, MediaSourceType type) async {
-    final picker = ImagePicker();
     String? pickedPath;
 
     try {
-      switch (type) {
-        case MediaSourceType.camera:
-          final XFile? photo = await picker.pickImage(
-            source: ImageSource.camera,
-            imageQuality: 100,
-          );
-          if (photo != null) {
-            pickedPath = photo.path;
-          }
-          break;
+      final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
-        case MediaSourceType.gallery:
-          final XFile? image = await picker.pickImage(
-            source: ImageSource.gallery,
-            imageQuality: 100,
-          );
-          if (image != null) {
-            pickedPath = image.path;
-          }
-          break;
+      if (isDesktop && type == MediaSourceType.camera) {
+        // Câmera nativa em desktop usa o seletor de arquivos de imagem como fallback limpo
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'],
+        );
+        if (result != null && result.files.isNotEmpty) {
+          pickedPath = result.files.first.path;
+        }
+      } else {
+        switch (type) {
+          case MediaSourceType.camera:
+            final picker = ImagePicker();
+            final XFile? photo = await picker.pickImage(
+              source: ImageSource.camera,
+              imageQuality: 100,
+            );
+            if (photo != null) {
+              pickedPath = photo.path;
+            }
+            break;
 
-        case MediaSourceType.files:
-          final result = await FilePickerPlatform.instance.pickFiles(
-            type: FileType.custom,
-            allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
-          );
-          if (result != null && result.isNotEmpty) {
-            pickedPath = result.first.path;
-          }
-          break;
+          case MediaSourceType.gallery:
+            final picker = ImagePicker();
+            final XFile? image = await picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 100,
+            );
+            if (image != null) {
+              pickedPath = image.path;
+            }
+            break;
+
+          case MediaSourceType.files:
+            final result = await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
+            );
+            if (result != null && result.files.isNotEmpty) {
+              pickedPath = result.files.first.path;
+            }
+            break;
+        }
       }
     } catch (e) {
       debugPrint('[MediaSourcePickerSheet] Erro ao selecionar mídia: $e');
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
+        );
+        if (result != null && result.files.isNotEmpty) {
+          pickedPath = result.files.first.path;
+        }
+      } catch (_) {}
     }
 
     if (context.mounted) {

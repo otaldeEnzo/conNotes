@@ -370,6 +370,7 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
           currentHeight = math.max(targetHeight, effectiveMinHeight);
         }
 
+        final showHandles = widget.isSelected && !widget.card.isPinned && !widget.card.isCollapsed;
         final isTouch = Theme.of(context).platform == TargetPlatform.android ||
             Theme.of(context).platform == TargetPlatform.iOS ||
             (MediaQuery.sizeOf(context).width < 800);

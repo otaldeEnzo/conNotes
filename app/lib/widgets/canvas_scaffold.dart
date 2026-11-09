@@ -1150,6 +1150,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     );
   }
 
+  void _cut() {
+    _copy();
+    _deleteSelection();
+  }
+
+  void _duplicate() {
+    _copy();
+    _paste();
+  }
+
   Future<bool> _tryPasteMediaIntoSelectedTextCard(NoteDocument note) async {
     if (_selectedCardId == null || _selectionState.hasSelection) return false;
     if (CanvasClipboardService.instance.hasInternalClipboard) return false;
@@ -4455,7 +4465,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
             _duplicate();
             break;
           case 'insert_text':
-            _insertCardAtPosition(canvasPoint, preset: CardTypePreset.text);
+            _insertCardAtPosition(canvasPoint, preset: CardTypePreset.generalMarkdownLatex);
             break;
           case 'insert_media':
             _insertCardAtPosition(canvasPoint, preset: CardTypePreset.media);
