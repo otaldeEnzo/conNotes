@@ -218,8 +218,6 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         _lastLeftSafeInset = widget.leftSafeInset;
         _lastRightSafeInset = widget.rightSafeInset;
 
-        final bool isEdgeTab = dockState.isMinimized && dockState.zone != ToolbarDockZone.floating;
-
         final Widget toolbarWidget = Container(
           key: _mainPillKey,
           child: isEdgeTab
