@@ -70,17 +70,40 @@ class PanZoomInputHandler {
   }
 
   /// Processa simultaneamente a translação focal e a variação de escala da pinça multi-toque
+  /// de forma atômica e matematicamente acoplada, evitando jitter e notificações duplicadas.
   void handleMultiTouchTransform({
-    required Offset focalPointDelta,
-    required double scaleDelta,
-    required Offset focalPoint,
+    required Offset previousCentroid,
+    required Offset currentCentroid,
+    required double scaleRatio,
   }) {
     onInteracting();
-    if (focalPointDelta != Offset.zero) {
-      handlePanDelta(focalPointDelta);
+
+    final double currentZoom = zoomNotifier.value;
+    final Offset currentPan = panNotifier.value;
+
+    // 1. Calcula o novo zoom clampado aos limites da arquitetura (0.25 a 4.0)
+    final double targetZoom = (currentZoom * scaleRatio).clamp(0.25, 4.0);
+
+    // 2. Projeta o centróide anterior nas coordenadas do canvas (ponto focal invariante)
+    final Offset focalInCanvas = (previousCentroid - currentPan) / currentZoom;
+
+    // 3. Calcula o novo pan para que o ponto focal acompanhe exatamente o deslocamento dos dedos
+    final Offset rawPan = currentCentroid - (focalInCanvas * targetZoom);
+
+    // 4. Aplica resistência elástica consistente (rubberband) caso ultrapasse o 4º quadrante (0, 0)
+    double newX = rawPan.dx;
+    double newY = rawPan.dy;
+    if (newX > 0) {
+      newX = newX * 0.12;
     }
-    if (scaleDelta.abs() > 0.0001) {
-      handleZoomDelta(scaleDelta, focalPoint);
+    if (newY > 0) {
+      newY = newY * 0.12;
     }
+
+    // 5. Atribuição atômica sem notificações intermediárias conflitantes
+    if ((targetZoom - currentZoom).abs() > 0.0001) {
+      zoomNotifier.value = targetZoom;
+    }
+    panNotifier.value = Offset(newX, newY);
   }
 }

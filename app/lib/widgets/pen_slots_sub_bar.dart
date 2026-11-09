@@ -174,11 +174,11 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
         duration: const Duration(milliseconds: 100),
         opacity: widget.isVisible ? 1.0 : 0.0,
         child: Container(
-              height: widget.direction == Axis.horizontal ? 44 : null,
-              width: widget.direction == Axis.horizontal ? null : 44,
+              height: widget.direction == Axis.horizontal ? 32 : null,
+              width: widget.direction == Axis.horizontal ? null : 32,
               padding: widget.direction == Axis.horizontal
-                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
-                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
               constraints: BoxConstraints(
                 maxWidth: widget.direction == Axis.horizontal ? 520 : 64,
                 maxHeight: widget.direction == Axis.horizontal ? 64 : 520,
@@ -258,11 +258,11 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                   ),
                   // Botão Adicionar Novo Slot
                   IconButton(
-                    icon: SvgIcon(name: 'plus', size: 16, color: MoscaroTokens.auroraBlue),
+                    icon: SvgIcon(name: 'plus', size: 14, color: MoscaroTokens.auroraBlue),
                     onPressed: widget.onAddNewSlot,
                     tooltip: 'Novo Slot de Caneta',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                   ),
                 ],
               ),
@@ -293,10 +293,10 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             }
           },
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
             padding: widget.direction == Axis.horizontal
-                ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-                : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
             decoration: BoxDecoration(
               color: isSelected
                   ? (isLight ? displayColor.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.08))

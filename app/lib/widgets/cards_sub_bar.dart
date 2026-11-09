@@ -64,11 +64,11 @@ class CardsSubBar extends StatelessWidget {
         final isHorizontal = direction == Axis.horizontal;
 
         Widget content = Container(
-          height: isHorizontal ? 46 : null,
-          width: isHorizontal ? null : 46,
+          height: isHorizontal ? 32 : null,
+          width: isHorizontal ? null : 32,
           padding: isHorizontal
-              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 4)
-              : const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+              : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
           decoration: BoxDecoration(
             color: isLight
                 ? const Color(0xFFF8FAFC).withValues(alpha: 0.92)
@@ -97,21 +97,22 @@ class CardsSubBar extends StatelessWidget {
                     builder: (ctx) {
                       final preset = item['preset'] as CardTypePreset;
                       final isSel = activePreset == preset;
+                      final isMobile = MediaQuery.sizeOf(ctx).width < 600;
 
                       return Tooltip(
                         message: '${item['label']}\n${item['desc']}\nClique no canvas para inserir.',
                         child: InkWell(
                           onTap: () => onSelectPreset(preset),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
                           child: Container(
                             padding: isHorizontal
-                                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
-                                : const EdgeInsets.all(6),
+                                ? EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: 2)
+                                : const EdgeInsets.all(4),
                             decoration: BoxDecoration(
                               color: isSel
                                   ? themeAccent.withValues(alpha: 0.18)
                                   : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: isSel ? themeAccent : Colors.transparent,
                                 width: 1.0,
@@ -122,16 +123,18 @@ class CardsSubBar extends StatelessWidget {
                               children: [
                                 SvgIcon(
                                   name: item['icon'] as String,
-                                  size: 16,
+                                  size: 14,
                                   color: isSel ? themeAccent : textPrimary,
                                 ),
                                 if (isHorizontal) ...[
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 4),
                                   Text(
-                                    item['label'] as String,
+                                    isMobile
+                                        ? (item['label'] as String).replaceAll('Card de ', '').replaceAll('Card ', '')
+                                        : item['label'] as String,
                                     style: TextStyle(
                                       color: isSel ? themeAccent : textPrimary,
-                                      fontSize: 12,
+                                      fontSize: isMobile ? 10 : 11,
                                       fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
                                     ),
                                   ),

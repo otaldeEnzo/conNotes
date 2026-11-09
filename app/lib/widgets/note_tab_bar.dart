@@ -143,16 +143,19 @@ class _NoteTabBarState extends State<NoteTabBar> {
       ]),
       builder: (context, _) {
         final screenWidth = MediaQuery.of(context).size.width;
-        final double absoluteMaxWidth = (screenWidth * 0.85).clamp(320.0, 950.0);
+        final isMobile = screenWidth < 600;
+        final double absoluteMaxWidth = isMobile
+            ? (screenWidth - 32.0).clamp(160.0, screenWidth)
+            : (screenWidth * 0.85).clamp(240.0, 950.0);
 
         // Largura uniforme e padronizada para todas as abas (136px + 6px gap)
         final double tabsWidth = widget.activeNoteIds.isEmpty
-            ? 130.0
+            ? 120.0
             : widget.activeNoteIds.length * (NoteTabBar.tabItemWidth + 6.0);
 
         final double homeExtraWidth = widget.onBackToHome != null ? 28.0 : 0.0;
         final double desiredWidth = 120.0 + homeExtraWidth + tabsWidth;
-        final double targetWidth = desiredWidth.clamp(170.0, absoluteMaxWidth);
+        final double targetWidth = desiredWidth.clamp(160.0, absoluteMaxWidth);
 
         final theme = MoscaroThemeController.instance.currentTheme;
         final accent = theme.accentPrimary;
@@ -233,7 +236,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                       child: SingleChildScrollView(
                                         controller: _scrollController,
                                         scrollDirection: Axis.horizontal,
-                                        physics: const ClampingScrollPhysics(),
+                                        physics: const BouncingScrollPhysics(),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: widget.activeNoteIds.map((noteId) {

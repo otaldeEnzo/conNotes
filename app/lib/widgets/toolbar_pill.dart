@@ -160,11 +160,11 @@ class _ToolbarPillState extends State<ToolbarPill> {
   @override
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
-    final screenH = MediaQuery.sizeOf(context).height;
-    final double barScaleFactor = screenW > 1024 ? 1.0 : (screenW >= 600 ? 0.88 : 0.78);
-    final double iconSize = (20.0 * barScaleFactor).clamp(14.0, 20.0);
-    final double undoRedoIconSize = (18.0 * barScaleFactor).clamp(13.0, 18.0);
-    final double dragGripSize = (14.0 * barScaleFactor).clamp(10.0, 14.0);
+    final bool isMobile = screenW < 600;
+    final double barScaleFactor = screenW > 1024 ? 1.0 : (screenW >= 600 ? 0.88 : 0.74);
+    final double iconSize = isMobile ? 16.0 : (20.0 * barScaleFactor).clamp(14.0, 20.0);
+    final double undoRedoIconSize = isMobile ? 15.0 : (18.0 * barScaleFactor).clamp(13.0, 18.0);
+    final double dragGripSize = isMobile ? 12.0 : (14.0 * barScaleFactor).clamp(10.0, 14.0);
 
     final isLight = MoscaroTokens.isLight;
     final theme = MoscaroThemeController.instance.currentTheme;
@@ -187,7 +187,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
     }
 
     Widget buildGap(double size) {
-      final scaled = (size * barScaleFactor).clamp(2.0, size);
+      final scaled = isMobile ? math.min(size, 2.5) : (size * barScaleFactor).clamp(2.0, size);
       return SizedBox(
         width: isHorizontal ? scaled : 0,
         height: isHorizontal ? 0 : scaled,
@@ -209,8 +209,8 @@ class _ToolbarPillState extends State<ToolbarPill> {
           onPanEnd: widget.onDragEnd,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0),
-              vertical: (5.0 * barScaleFactor).clamp(3.0, 5.0),
+              horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0),
+              vertical: isMobile ? 2.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0),
             ),
             child: SvgIcon(name: 'drag_grip', size: dragGripSize, color: MoscaroTokens.iconInactive),
           ),
@@ -330,8 +330,8 @@ class _ToolbarPillState extends State<ToolbarPill> {
 
     final actionPod = Container(
       padding: isHorizontal
-          ? EdgeInsets.symmetric(horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0), vertical: 2)
-          : EdgeInsets.symmetric(horizontal: 2, vertical: (5.0 * barScaleFactor).clamp(3.0, 5.0)),
+          ? EdgeInsets.symmetric(horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0), vertical: isMobile ? 1.5 : 2.0)
+          : EdgeInsets.symmetric(horizontal: isMobile ? 1.5 : 2.0, vertical: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0)),
       decoration: BoxDecoration(
         color: isLight
             ? Colors.black.withValues(alpha: 0.035)
@@ -454,12 +454,15 @@ class _ToolbarPillState extends State<ToolbarPill> {
               buildGap(6),
 
               // 7. Botão IA (SVG)
-              _ToolbarActionButton(
-                assetName: 'ai',
-                tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
-                onPressed: widget.onToggleAI,
-                iconSize: iconSize,
-                customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+              TapRegion(
+                groupId: 'ai_sidebar_region',
+                child: _ToolbarActionButton(
+                  assetName: 'ai',
+                  tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
+                  onPressed: widget.onToggleAI,
+                  iconSize: iconSize,
+                  customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+                ),
               ),
             ],
           ),
@@ -483,8 +486,8 @@ class _ToolbarPillState extends State<ToolbarPill> {
     ).moscaroV2(
       borderRadius: MoscaroTokens.radiusPill,
       padding: EdgeInsets.symmetric(
-        horizontal: (5.0 * barScaleFactor).clamp(3.0, 5.0),
-        vertical: (3.0 * barScaleFactor).clamp(2.0, 3.0),
+        horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0),
+        vertical: isMobile ? 2.0 : (3.0 * barScaleFactor).clamp(2.0, 3.0),
       ),
     );
   }
@@ -522,6 +525,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
   @override
   Widget build(BuildContext context) {
     final isLight = MoscaroTokens.isLight;
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
     final bool isActive = widget.customActiveColor != null;
     final Color activeColor = widget.customActiveColor ?? MoscaroTokens.auroraBlue;
     final Color defaultColor = isLight ? MoscaroTokens.iconInactive : Colors.white70;
@@ -573,7 +577,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 80),
                 curve: Curves.easeOutCubic,
-                padding: EdgeInsets.all((6.5 * (widget.iconSize / 20.0)).clamp(3.5, 7.0)),
+                padding: EdgeInsets.all(isMobile ? 3.0 : (6.5 * (widget.iconSize / 20.0)).clamp(3.5, 7.0)),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isActive

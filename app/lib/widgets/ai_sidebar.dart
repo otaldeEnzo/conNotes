@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../models/ai_message_model.dart';
@@ -10,6 +11,7 @@ import '../theme/moscaro_theme_controller.dart';
 import 'ai_message_bubble_view.dart';
 import 'ai_model_selector_pill.dart';
 import 'ai_scope_selector_pill.dart';
+import 'moscaro_window_title_bar.dart';
 import 'prompt_input_box.dart';
 import 'settings_models.dart';
 import 'svg_icon.dart';
@@ -54,6 +56,28 @@ class AiSidebar extends StatefulWidget {
     this.onWidthChanged,
     this.onResizingChanged,
   });
+
+  /// Calcula a largura responsiva da sidebar conforme dimensões e orientação da tela.
+  static double calculateSidebarWidth(BuildContext context, double userWidth) {
+    final media = MediaQuery.sizeOf(context);
+    final screenWidth = media.width;
+    final screenHeight = media.height;
+    final isPortrait = screenHeight >= screenWidth;
+
+    if (screenWidth < 600 || (isPortrait && screenWidth < 700)) {
+      // Mobile Portrait: 82% of screen width
+      return screenWidth * 0.82;
+    } else if (!isPortrait && screenHeight < 600) {
+      // Mobile Landscape: min(320.0, screenWidth * 0.42)
+      return math.min(320.0, screenWidth * 0.42);
+    } else if (screenWidth < 900) {
+      // Intermediate
+      return math.min(userWidth, screenWidth * 0.45);
+    } else {
+      // Desktop / Tablet
+      return userWidth.clamp(320.0, screenWidth * 0.60);
+    }
+  }
 
   @override
   State<AiSidebar> createState() => AiSidebarState();
@@ -203,28 +227,48 @@ class AiSidebarState extends State<AiSidebar> {
     });
   }
 
+  double _calculateSidebarWidth(BuildContext context, double userWidth) =>
+      AiSidebar.calculateSidebarWidth(context, userWidth);
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<double>(
       valueListenable: _widthNotifier,
-      builder: (context, currentWidth, _) {
+      builder: (context, userWidth, _) {
+        final media = MediaQuery.sizeOf(context);
+        final isMobile = media.width < 600 || media.height < 600;
+        final effectiveWidth = _calculateSidebarWidth(context, userWidth);
+        final rightMargin = isMobile ? 12.0 : 24.0;
+        final topMargin = MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
+            ? math.max(12.0, MediaQuery.paddingOf(context).top + 6.0)
+            : (isMobile ? 14.0 : 48.0);
+        final bottomMargin = isMobile ? 14.0 : 24.0;
+
         return AnimatedPositioned(
           duration: _isResizing ? Duration.zero : const Duration(milliseconds: 260),
           curve: Curves.easeInOutCubic,
-          right: widget.isOpen ? 24 : -(currentWidth + 60),
-          top: 48,
-          bottom: 24,
+          right: widget.isOpen ? rightMargin : -(effectiveWidth + 60.0),
+          top: topMargin,
+          bottom: bottomMargin,
           child: IgnorePointer(
             ignoring: !widget.isOpen,
             child: RepaintBoundary(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  MoscaroThemeController.instance,
-                  SettingsService.instance,
-                ]),
-                builder: (context, _) {
-                  return _buildSidebarContainer(currentWidth);
+              child: TapRegion(
+                groupId: 'ai_sidebar_region',
+                onTapOutside: (_) {
+                  if (widget.isOpen) {
+                    widget.onClose();
+                  }
                 },
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    MoscaroThemeController.instance,
+                    SettingsService.instance,
+                  ]),
+                  builder: (context, _) {
+                    return _buildSidebarContainer(effectiveWidth, isMobile: isMobile);
+                  },
+                ),
               ),
             ),
           ),
@@ -233,7 +277,7 @@ class AiSidebarState extends State<AiSidebar> {
     );
   }
 
-  Widget _buildSidebarContainer(double currentWidth) {
+  Widget _buildSidebarContainer(double currentWidth, {bool isMobile = false}) {
     final settings = SettingsService.instance.settings;
     final currentFontSize = _customFontSize ?? settings.aiSidebarFontSize;
     final availableModels = AiServiceBridge.instance.getAvailableModels(settings);
@@ -295,22 +339,25 @@ class AiSidebarState extends State<AiSidebar> {
                             const SizedBox(width: 4),
 
                             // Botao Alternar Modo Expandido / Padrao
-                            IconButton(
-                              tooltip: isExpanded ? 'Modo Padrao (480px)' : 'Modo Estudo Amplo (700px)',
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-                              icon: Icon(
-                                isExpanded ? Icons.view_sidebar_rounded : Icons.open_in_full_rounded,
-                                color: isExpanded ? accent : textSecondary,
-                                size: 15,
+                            if (!isMobile) ...[
+                              IconButton(
+                                tooltip: isExpanded ? 'Modo Padrao (480px)' : 'Modo Estudo Amplo (700px)',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                                icon: Icon(
+                                  isExpanded ? Icons.view_sidebar_rounded : Icons.open_in_full_rounded,
+                                  color: isExpanded ? accent : textSecondary,
+                                  size: 15,
+                                ),
+                                onPressed: () {
+                                  final targetWidth = isExpanded ? 480.0 : 700.0;
+                                  _widthNotifier.value = targetWidth;
+                                  widget.onWidthChanged?.call(targetWidth);
+                                  SettingsService.instance.updateSettings(settings.copyWith(aiSidebarWidth: targetWidth));
+                                },
                               ),
-                              onPressed: () {
-                                final targetWidth = isExpanded ? 480.0 : 700.0;
-                                _widthNotifier.value = targetWidth;
-                                widget.onWidthChanged?.call(targetWidth);
-                                SettingsService.instance.updateSettings(settings.copyWith(aiSidebarWidth: targetWidth));
-                              },
-                            ),
+                              const SizedBox(width: 4),
+                            ],
 
                             if (widget.messages.isNotEmpty)
                               IconButton(
@@ -515,8 +562,9 @@ class AiSidebarState extends State<AiSidebar> {
     ),
 
     // 2. Alca Arrastavel na Borda Externa Esquerda da Sidebar
-    Positioned(
-      left: -7,
+    if (!isMobile)
+      Positioned(
+        left: -7,
       top: 0,
       bottom: 0,
       width: 14,

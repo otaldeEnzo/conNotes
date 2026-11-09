@@ -56,11 +56,11 @@ class EraserSubBar extends StatelessWidget {
         duration: const Duration(milliseconds: 100),
         opacity: isVisible ? 1.0 : 0.0,
         child: Container(
-              height: isHorizontal ? 44 : null,
-              width: isHorizontal ? null : 44,
+              height: isHorizontal ? 32 : null,
+              width: isHorizontal ? null : 32,
               padding: isHorizontal
-                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 6)
-                  : const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
               child: Flex(
                 direction: direction,
                 mainAxisSize: MainAxisSize.min,
@@ -68,7 +68,7 @@ class EraserSubBar extends StatelessWidget {
                   // 1. Botão: Borracha de Traço Inteiro
                   _buildModeButton(
                     mode: EraserMode.stroke,
-                    label: 'Traço Inteiro',
+                    label: 'Traço',
                     assetName: 'eraser',
                     isSelected: activeMode == EraserMode.stroke,
                     isHorizontal: isHorizontal,
@@ -101,8 +101,8 @@ class EraserSubBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                           onTap: () => onChangeRadius(preset),
                           child: Container(
-                            width: 24,
-                            height: 24,
+                            width: 20,
+                            height: 20,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: (radius - preset).abs() < 3.0
@@ -117,8 +117,8 @@ class EraserSubBar extends StatelessWidget {
                             ),
                             alignment: Alignment.center,
                             child: Container(
-                              width: (preset / 96.0 * 12.0).clamp(3.5, 12.0),
-                              height: (preset / 96.0 * 12.0).clamp(3.5, 12.0),
+                              width: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
+                              height: (preset / 96.0 * 10.0).clamp(3.0, 10.0),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: (radius - preset).abs() < 3.0
@@ -135,7 +135,7 @@ class EraserSubBar extends StatelessWidget {
                     buildGap(4),
                     // 4. Slider Contínuo com Snap Magnético (Horizontal)
                     SizedBox(
-                      width: 150,
+                      width: (MediaQuery.sizeOf(context).width * 0.20).clamp(70.0, 120.0),
                       child: SliderTheme(
                         data: SliderTheme.of(context).copyWith(
                           trackHeight: 3.5,
@@ -318,8 +318,8 @@ class EraserSubBar extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: isHorizontal
-                ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
-                : const EdgeInsets.all(5),
+                ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
+                : const EdgeInsets.all(3),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(18),
               color: isSelected
@@ -343,16 +343,16 @@ class EraserSubBar extends StatelessWidget {
               children: [
                 SvgIcon(
                   name: assetName,
-                  size: 14,
+                  size: 13,
                   color: isSelected ? MoscaroTokens.auroraBlue : textSecondary,
                 ),
                 if (isHorizontal) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 3),
                   Text(
                     label,
                     style: TextStyle(
                       color: isSelected ? textPrimary : textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 10.5,
                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                     ),
                   ),

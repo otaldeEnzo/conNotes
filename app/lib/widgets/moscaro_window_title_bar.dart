@@ -37,8 +37,7 @@ class MoscaroWindowTitleBar extends StatelessWidget {
   /// Define se a plataforma atual utiliza a barra de janelas nativa do SO (eliminando barra Flutter falsa)
   static bool get isPlatformUsingNativeTitleBar =>
       defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS ||
-      defaultTargetPlatform == TargetPlatform.windows;
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   Widget build(BuildContext context) {

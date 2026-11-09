@@ -679,8 +679,8 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             });
           }
 
-          // Modo Caneta Desenha / Dedo Move (Stylus-Only Mode)
-          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing || _hasSeenStylusInSession;
+          // Modo Caneta Desenha / Dedo Move (Stylus-Only Mode por Padrão)
+          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing;
           if (event.kind == PointerDeviceKind.touch &&
               isStylusOnlyMode &&
               !isTouchingCard &&
@@ -772,6 +772,14 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
 
           // 4. Toque / Clique Primário / Stylus Drawing
+          final bool isTouch = event.kind == PointerDeviceKind.touch;
+          final bool canTouchDraw = !isStylusOnlyMode;
+
+          if (isTouch && !canTouchDraw && !isTouchingCard) {
+            // Rejeição estrita: dedo nunca desenha no modo Stylus-Only
+            return;
+          }
+
           if (event.buttons == 1 || (event.buttons & kPrimaryMouseButton != 0) || (event.kind == PointerDeviceKind.stylus && effectiveAction == StylusBarrelAction.disabled)) {
             ctx.hideUIElementsOnInteraction();
 
@@ -940,21 +948,36 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             if (_activeTouchPointers.length == 2 && _lastPinchCentroid != null && _lastPinchDistance != null) {
               final p1 = _activeTouchPointers.values.elementAt(0);
               final p2 = _activeTouchPointers.values.elementAt(1);
-              final currentCentroid = (p1 + p2) / 2.0;
-              final currentDist = math.max(10.0, (p1 - p2).distance);
+              final rawCentroid = (p1 + p2) / 2.0;
+              final rawDist = math.max(10.0, (p1 - p2).distance);
 
-              final focalDelta = currentCentroid - _lastPinchCentroid!;
-              final scaleRatio = currentDist / _lastPinchDistance!;
-              final zoomDelta = (scaleRatio - 1.0) * ctx.zoomScale;
+              final prevDist = _lastPinchDistance!;
+              final prevCentroid = _lastPinchCentroid!;
+
+              // Filtro anti-jitter: Deadband capacitivo e suavização exponencial (EMA)
+              final distDelta = rawDist - prevDist;
+              double effectiveDist = prevDist;
+              if (distDelta.abs() >= 1.2) {
+                // Suavização EMA com fator 0.85 para eliminar oscilação de 120Hz/240Hz
+                effectiveDist = prevDist + distDelta * 0.85;
+              }
+
+              final centroidDelta = rawCentroid - prevCentroid;
+              Offset effectiveCentroid = prevCentroid;
+              if (centroidDelta.distance >= 0.4) {
+                effectiveCentroid = rawCentroid;
+              }
+
+              final scaleRatio = effectiveDist / prevDist;
 
               _panZoomHandler.handleMultiTouchTransform(
-                focalPointDelta: focalDelta,
-                scaleDelta: zoomDelta,
-                focalPoint: currentCentroid,
+                previousCentroid: prevCentroid,
+                currentCentroid: effectiveCentroid,
+                scaleRatio: scaleRatio,
               );
 
-              _lastPinchCentroid = currentCentroid;
-              _lastPinchDistance = currentDist;
+              _lastPinchCentroid = effectiveCentroid;
+              _lastPinchDistance = effectiveDist;
               return;
             } else if (_activeTouchPointers.length >= 3) {
               final startPos = _touchPointerStartPositions[event.pointer];
@@ -1051,6 +1074,18 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               case StylusBarrelAction.disabled:
                 break;
             }
+          }
+
+          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing;
+          final bool isTouch = event.kind == PointerDeviceKind.touch;
+          final bool canTouchDraw = !isStylusOnlyMode;
+
+          if (isTouch && !canTouchDraw) {
+            // Dedo em movimento no modo Stylus-Only atua estritamente no Pan
+            if (_currentActiveAction == StylusBarrelAction.pan) {
+              _panZoomHandler.handlePanDelta(event.delta);
+            }
+            return;
           }
 
           final isStylusDrawingMove = event.kind == PointerDeviceKind.stylus &&
@@ -1184,10 +1219,14 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             final wasMultiTouch = _isMultiTouching;
             _activeTouchPointers.remove(event.pointer);
 
-            if (_activeTouchPointers.isEmpty) {
-              _isMultiTouching = false;
+            // Se menos de 2 dedos permanecerem na tela, encerra imediatamente o estado do pinch
+            if (_activeTouchPointers.length < 2) {
               _lastPinchCentroid = null;
               _lastPinchDistance = null;
+            }
+
+            if (_activeTouchPointers.isEmpty) {
+              _isMultiTouching = false;
               _hasTriggeredTripleSwipe = false;
 
               final now = DateTime.now().millisecondsSinceEpoch;
@@ -1370,10 +1409,12 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _activeTouchPointers.remove(event.pointer);
           _touchPointerStartTimes.remove(event.pointer);
           _touchPointerStartPositions.remove(event.pointer);
-          if (_activeTouchPointers.isEmpty) {
-            _isMultiTouching = false;
+          if (_activeTouchPointers.length < 2) {
             _lastPinchCentroid = null;
             _lastPinchDistance = null;
+          }
+          if (_activeTouchPointers.isEmpty) {
+            _isMultiTouching = false;
           }
           _activeDrawOverCardId = null;
           _activePalmPointerIds.remove(event.pointer);

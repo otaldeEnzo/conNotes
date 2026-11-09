@@ -21,18 +21,25 @@ class MediaSourcePickerSheet extends StatelessWidget {
 
   /// Exibe o seletor de mídia de forma adaptativa (Bottom Sheet em celular ou Modal Glass em desktop/tablet)
   /// e retorna o caminho absoluto do arquivo capturado ou selecionado.
+  static const double defaultMaxImageDimension = 2048.0;
+  static const int defaultImageQuality = 85;
+
+  /// Exibe o seletor de mídia de forma adaptativa e segura contra '!_debugLocked'.
+  /// Fecha o modal imediatamente após o toque e executa a captura fora da pilha de rotas.
   static Future<String?> show(BuildContext context, {String title = 'Origem da Imagem'}) async {
     final isCompact = MediaQuery.of(context).size.width < 600;
 
+    // 1. O modal retorna apenas a opção escolhida (MediaSourceType) ou null se cancelado
+    final MediaSourceType? chosenSource;
     if (isCompact) {
-      return await showModalBottomSheet<String>(
+      chosenSource = await showModalBottomSheet<MediaSourceType>(
         context: context,
         backgroundColor: Colors.transparent,
         isScrollControlled: true,
         builder: (ctx) => MediaSourcePickerSheet(title: title),
       );
     } else {
-      return await showDialog<String>(
+      chosenSource = await showDialog<MediaSourceType>(
         context: context,
         barrierDismissible: true,
         barrierColor: Colors.black.withValues(alpha: 0.55),
@@ -44,11 +51,27 @@ class MediaSourcePickerSheet extends StatelessWidget {
         ),
       );
     }
+
+    // Se o usuário cancelou ou tocou fora, retorna nulo sem abrir câmera
+    if (chosenSource == null) return null;
+
+    // 2. A rota do modal já foi desempilhada! Executa a captura/seleção
+    // com total imunidade à asserção '!_debugLocked' do Navigator.
+    return await acquireMediaFile(chosenSource);
   }
 
-  Future<void> _handlePick(BuildContext context, MediaSourceType type) async {
-    String? pickedPath;
+  /// Desempilha o modal de forma segura utilizando post-frame callback.
+  void selectSource(BuildContext context, MediaSourceType type) {
+    if (!context.mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(type);
+      }
+    });
+  }
 
+  /// Adquire o caminho do arquivo de imagem com downscale nativo de alta performance (2048px / 85%).
+  static Future<String?> acquireMediaFile(MediaSourceType type) async {
     try {
       final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
@@ -59,58 +82,54 @@ class MediaSourcePickerSheet extends StatelessWidget {
           allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'],
         );
         if (result != null && result.isNotEmpty && result.first.path != null) {
-          pickedPath = result.first.path;
+          return result.first.path;
         }
-      } else {
-        switch (type) {
-          case MediaSourceType.camera:
-            final picker = ImagePicker();
-            final XFile? photo = await picker.pickImage(
-              source: ImageSource.camera,
-              imageQuality: 100,
-            );
-            if (photo != null) {
-              pickedPath = photo.path;
-            }
-            break;
+        return null;
+      }
 
-          case MediaSourceType.gallery:
-            final picker = ImagePicker();
-            final XFile? image = await picker.pickImage(
-              source: ImageSource.gallery,
-              imageQuality: 100,
-            );
-            if (image != null) {
-              pickedPath = image.path;
-            }
-            break;
+      switch (type) {
+        case MediaSourceType.camera:
+          final picker = ImagePicker();
+          final XFile? photo = await picker.pickImage(
+            source: ImageSource.camera,
+            maxWidth: defaultMaxImageDimension,
+            maxHeight: defaultMaxImageDimension,
+            imageQuality: defaultImageQuality,
+          );
+          return photo?.path;
 
-          case MediaSourceType.files:
-            final result = await FilePickerPlatform.instance.pickFiles(
-              type: FileType.custom,
-              allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
-            );
-            if (result != null && result.isNotEmpty && result.first.path != null) {
-              pickedPath = result.first.path;
-            }
-            break;
-        }
+        case MediaSourceType.gallery:
+          final picker = ImagePicker();
+          final XFile? image = await picker.pickImage(
+            source: ImageSource.gallery,
+            maxWidth: defaultMaxImageDimension,
+            maxHeight: defaultMaxImageDimension,
+            imageQuality: defaultImageQuality,
+          );
+          return image?.path;
+
+        case MediaSourceType.files:
+          final result = await FilePickerPlatform.instance.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
+          );
+          if (result != null && result.isNotEmpty && result.first.path != null) {
+            return result.first.path;
+          }
+          return null;
       }
     } catch (e) {
-      debugPrint('[MediaSourcePickerSheet] Erro ao selecionar mídia: $e');
+      debugPrint('[MediaSourcePickerSheet] Falha na aquisição de mídia ($type): $e');
       try {
         final result = await FilePickerPlatform.instance.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
         );
         if (result != null && result.isNotEmpty && result.first.path != null) {
-          pickedPath = result.first.path;
+          return result.first.path;
         }
       } catch (_) {}
-    }
-
-    if (context.mounted) {
-      Navigator.of(context).pop(pickedPath);
+      return null;
     }
   }
 
@@ -169,7 +188,7 @@ class MediaSourcePickerSheet extends StatelessWidget {
                   title: 'Câmera',
                   subtitle: 'Tirar foto instantânea com app nativo',
                   accentColor: accent,
-                  onTap: () => _handlePick(context, MediaSourceType.camera),
+                  onTap: () => selectSource(context, MediaSourceType.camera),
                 ),
                 const SizedBox(height: 8),
 
@@ -179,7 +198,7 @@ class MediaSourcePickerSheet extends StatelessWidget {
                   title: 'Galeria de Fotos',
                   subtitle: 'Escolher da biblioteca do dispositivo',
                   accentColor: accent,
-                  onTap: () => _handlePick(context, MediaSourceType.gallery),
+                  onTap: () => selectSource(context, MediaSourceType.gallery),
                 ),
                 const SizedBox(height: 8),
 
@@ -189,7 +208,7 @@ class MediaSourcePickerSheet extends StatelessWidget {
                   title: 'Arquivos do Dispositivo',
                   subtitle: 'Navegar por pastas (PNG, SVG, PDF)',
                   accentColor: accent,
-                  onTap: () => _handlePick(context, MediaSourceType.files),
+                  onTap: () => selectSource(context, MediaSourceType.files),
                 ),
                 const SizedBox(height: 12),
 

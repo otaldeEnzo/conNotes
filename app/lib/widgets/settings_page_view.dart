@@ -1142,6 +1142,15 @@ class _SettingsPageViewState extends State<SettingsPageView> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          _buildInlineStylusToggle(
+            title: 'Modo Apenas Stylus (Rejeição de Dedo)',
+            description: 'Dedos atuam exclusivamente na navegação e pan do canvas. Apenas a caneta/stylus desenha traços de tinta.',
+            value: widget.settings.enableStylusOnlyDrawing,
+            onChanged: (val) => widget.onUpdateSettings(
+              widget.settings.copyWith(enableStylusOnlyDrawing: val),
+            ),
+          ),
         ],
       ),
     );

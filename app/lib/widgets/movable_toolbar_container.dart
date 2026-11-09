@@ -60,8 +60,8 @@ class MovableToolbarContainer extends StatefulWidget {
 class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   final GlobalKey _clusterKey = GlobalKey();
   final GlobalKey _mainPillKey = GlobalKey();
-  Size _mainPillSize = const Size(540, 48);
-  Size _clusterSize = const Size(540, 52);
+  Size _mainPillSize = const Size(380, 34);
+  Size _clusterSize = const Size(380, 38);
   Axis _previousAxis = Axis.horizontal;
   bool _isDragging = false;
   Offset _currentPillPos = Offset.zero;
@@ -350,8 +350,6 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             Positioned(
               left: 0,
               top: 0,
-              width: _mainPillSize.width,
-              height: _mainPillSize.height,
               child: toolbarWidget,
             ),
             if (subBarOrGrid != null)
@@ -380,8 +378,6 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             Positioned(
               left: 0,
               top: 0,
-              width: _mainPillSize.width,
-              height: _mainPillSize.height,
               child: toolbarWidget,
             ),
             if (subBarOrGrid != null)

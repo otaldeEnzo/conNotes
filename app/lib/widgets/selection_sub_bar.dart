@@ -30,11 +30,11 @@ class SelectionSubBar extends StatelessWidget {
         duration: const Duration(milliseconds: 100),
         opacity: isVisible ? 1.0 : 0.0,
         child: Container(
-                height: isHorizontal ? 44 : null,
-                width: isHorizontal ? null : 44,
+                height: isHorizontal ? 32 : null,
+                width: isHorizontal ? null : 32,
                 padding: isHorizontal
-                    ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
-                    : const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                    ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                    : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 child: Flex(
                   direction: direction,
                   mainAxisSize: MainAxisSize.min,
@@ -42,25 +42,25 @@ class SelectionSubBar extends StatelessWidget {
                     // 1. Botão Retângulo
                     _SelectionTypeButton(
                       type: SelectionType.rectangle,
-                      label: 'Área Retangular',
+                      label: 'Retângulo',
                       assetName: 'select_rect',
                       isSelected: activeType == SelectionType.rectangle,
                       isHorizontal: isHorizontal,
                       onTap: () => onSelectType(SelectionType.rectangle),
                     ),
-                    SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
+                    SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
 
                     Container(
-                      width: isHorizontal ? 1 : 18,
-                      height: isHorizontal ? 20 : 1,
+                      width: isHorizontal ? 1 : 16,
+                      height: isHorizontal ? 16 : 1,
                       color: Colors.white12,
                     ),
-                    SizedBox(width: isHorizontal ? 6 : 0, height: isHorizontal ? 0 : 6),
+                    SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
 
                     // 2. Botão Laço Livre
                     _SelectionTypeButton(
                       type: SelectionType.lasso,
-                      label: 'Laço Livre',
+                      label: 'Laço',
                       assetName: 'select_lasso',
                       isSelected: activeType == SelectionType.lasso,
                       isHorizontal: isHorizontal,
@@ -127,16 +127,16 @@ class _SelectionTypeButtonState extends State<_SelectionTypeButton> {
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               padding: widget.isHorizontal
-                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
-                  : const EdgeInsets.all(5),
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
+                  : const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
                 color: widget.isSelected
                     ? MoscaroTokens.auroraBlue.withValues(alpha: 0.18)
                     : (_isHovered ? Colors.white.withValues(alpha: 0.06) : Colors.transparent),
                 border: Border.all(
                   color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.transparent,
-                  width: 1.2,
+                  width: 1.0,
                 ),
                 boxShadow: widget.isSelected
                     ? [
@@ -152,16 +152,16 @@ class _SelectionTypeButtonState extends State<_SelectionTypeButton> {
                 children: [
                   SvgIcon(
                     assetName: widget.assetName,
-                    size: 16,
+                    size: 14,
                     color: widget.isSelected ? MoscaroTokens.auroraBlue : Colors.white70,
                   ),
                   if (widget.isHorizontal) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Text(
                       widget.label,
                       style: TextStyle(
                         color: widget.isSelected ? Colors.white : Colors.white60,
-                        fontSize: 12.5,
+                        fontSize: 11.5,
                         fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),

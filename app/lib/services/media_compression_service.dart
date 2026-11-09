@@ -31,8 +31,8 @@ class CompressedMediaResult {
 class MediaCompressionService {
   MediaCompressionService._();
 
-  static const int defaultMaxDimension = 1920;
-  static const int defaultQuality = 82;
+  static const int defaultMaxDimension = 2048;
+  static const int defaultQuality = 85;
 
   /// Processa bytes brutos da imagem em uma Isolate de segundo plano.
   /// Redimensiona bilinearmente se ultrapassar [maxDimension] e codifica

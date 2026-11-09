@@ -44,6 +44,7 @@ import '../services/workspace_storage_service.dart';
 import 'undo_commands.dart';
 import 'moscaro_glass_popup_menu.dart';
 import 'modals/media_source_picker_sheet.dart';
+import 'canvas_media_loading_pulse.dart';
 import '../dev_hub/dev_hub_server.dart';
 import '../models/canvas_card_model.dart';
 import 'card_format_floating_pill.dart';
@@ -150,6 +151,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final GlobalKey<AiSidebarState> _aiSidebarKey = GlobalKey<AiSidebarState>();
   final GlobalKey _canvasRepaintBoundaryKey = GlobalKey();
   bool _isSelectingAreaForAi = false;
+  Offset? _pendingMediaCanvasPoint;
 
   // Desenhos / Escrita Manual do traço ativo
   InkStroke? _activeStroke;
@@ -1778,9 +1780,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   Future<void> _insertMediaCardFromPath(String path, Offset canvasPoint) async {
     final note = _currentNote;
     if (note == null) return;
+    setState(() {
+      _pendingMediaCanvasPoint = canvasPoint;
+    });
     try {
       final bytes = await File(path).readAsBytes();
-      final compressed = await MediaCompressionService.compressImageBytes(bytes);
+      final compressed = await MediaCompressionService.compressImageBytes(
+        bytes,
+        maxDimension: 2048,
+        quality: 85,
+      );
       if (compressed != null) {
         final id = 'card_media_${DateTime.now().millisecondsSinceEpoch}';
         final visualDesiredWidth = 420.0;
@@ -1818,6 +1827,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       }
     } catch (e) {
       debugPrint('[_insertMediaCardFromPath] Erro ao carregar mídia: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pendingMediaCanvasPoint = null;
+        });
+      }
     }
   }
 
@@ -2592,8 +2607,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                 top: MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
                     ? math.max(10.0, MediaQuery.paddingOf(context).top + 6.0)
                     : 48.0,
-                left: _isSettingsOpen ? 8 : (_isSidebarOpen ? 348 : 0),
-                right: _isSettingsOpen ? 8 : (MediaQuery.sizeOf(context).width < 600 ? 16 : 140),
+                left: _isSettingsOpen ? 8 : (_isSidebarOpen && MediaQuery.sizeOf(context).width >= 900 ? 348 : 16),
+                right: _isSettingsOpen ? 8 : 16,
                 child: Center(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
@@ -2656,38 +2671,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               _addNewNote("Nova Nota ${_notes.length + 1}");
                             },
                             onToggleSidebar: () {
-                              _isSidebarOpen = !_isSidebarOpen;
+                              setState(() {
+                                _isSidebarOpen = !_isSidebarOpen;
+                                if (_isSidebarOpen && MediaQuery.sizeOf(context).width < 600) {
+                                  _isAIOpen = false;
+                                }
+                              });
                             },
                           ),
                   ),
                 ),
               ),
-
-              // 4.1 HUD de Zoom no Topo Superior Direito
-              if (!_isSettingsOpen && !_isAIOpen)
-                Positioned(
-                  top: 48,
-                  right: 24,
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _zoomNotifier,
-                    builder: (context, zoom, _) {
-                      return ZoomHudPill(
-                        zoomScale: zoom,
-                        onZoomIn: () {
-                          final center = Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2);
-                          _handleZoomDelta(0.15, center);
-                        },
-                        onZoomOut: () {
-                          final center = Offset(MediaQuery.of(context).size.width / 2, MediaQuery.of(context).size.height / 2);
-                          _handleZoomDelta(-0.15, center);
-                        },
-                        onResetZoom: () {
-                          _zoomNotifier.value = 1.0;
-                        },
-                      );
-                    },
-                  ),
-                ),
 
               // 4.5 Barreira transparente para fechar o Menu do Grid ao clicar fora
               if (_isGridMenuOpen)
@@ -2749,6 +2743,37 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
                     return Stack(
                       children: [
+                        // Indicador de Carregamento Assíncrono de Mídia (Moscaro Loading Pulse)
+                        if (_pendingMediaCanvasPoint != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: ValueListenableBuilder<Offset>(
+                                valueListenable: _panNotifier,
+                                builder: (context, pan, _) {
+                                  return ValueListenableBuilder<double>(
+                                    valueListenable: _zoomNotifier,
+                                    builder: (context, zoom, _) {
+                                      final screenPos = pan + _pendingMediaCanvasPoint! * zoom;
+                                      return Stack(
+                                        children: [
+                                          Positioned(
+                                            left: screenPos.dx,
+                                            top: screenPos.dy,
+                                            child: Transform.scale(
+                                              scale: zoom.clamp(0.6, 1.3),
+                                              alignment: Alignment.topLeft,
+                                              child: const CanvasMediaLoadingPulse(),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+
                         // Overlay de Diagnóstico Visual dos Cards (Pressione F2 para ocultar/exibir)
                         if (_currentNote != null && _isDebugCardsOverlayVisible)
                           Positioned.fill(
@@ -3094,7 +3119,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   _selectionUpdateNotifier.value++;
                                 },
                                 onToggleAI: () {
-                                  _isAIOpen = !_isAIOpen;
+                                  setState(() {
+                                    _isAIOpen = !_isAIOpen;
+                                    if (_isAIOpen && MediaQuery.sizeOf(context).width < 600) {
+                                      _isSidebarOpen = false;
+                                    }
+                                  });
                                 },
                               );
                             },
@@ -3117,6 +3147,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                 onSelectNote: (selectedNote) {
                   setState(() {
                     _switchToNote(selectedNote);
+                    if (MediaQuery.sizeOf(context).width < 600) {
+                      _isSidebarOpen = false;
+                    }
                   });
                 },
                 onAddNote: () async {

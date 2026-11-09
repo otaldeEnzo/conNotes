@@ -1,7 +1,10 @@
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_sleek_scrollbar.dart';
+import 'moscaro_window_title_bar.dart';
 import 'note_models.dart';
 import 'svg_icon.dart';
 import '../services/workspace_storage_service.dart';
@@ -25,6 +28,28 @@ class NoteSidebar extends StatefulWidget {
     this.onAddNote,
     this.onClose,
   });
+
+  /// Calcula a largura responsiva da sidebar conforme dimensões e orientação da tela.
+  static double calculateSidebarWidth(BuildContext context) {
+    final media = MediaQuery.sizeOf(context);
+    final screenWidth = media.width;
+    final screenHeight = media.height;
+    final isPortrait = screenHeight >= screenWidth;
+
+    if (screenWidth < 600 || (isPortrait && screenWidth < 700)) {
+      // Mobile Portrait: 82% of screen width (leaves visible backdrop for tap to dismiss)
+      return screenWidth * 0.82;
+    } else if (!isPortrait && screenHeight < 600) {
+      // Mobile Landscape: min(320.0, screenWidth * 0.42)
+      return math.min(320.0, screenWidth * 0.42);
+    } else if (screenWidth < 900) {
+      // Intermediate (small tablets / foldables)
+      return math.min(340.0, screenWidth * 0.45);
+    } else {
+      // Desktop / Large Tablet: Standard width
+      return 340.0;
+    }
+  }
 
   @override
   State<NoteSidebar> createState() => _NoteSidebarState();
@@ -146,6 +171,8 @@ class _NoteSidebarState extends State<NoteSidebar> {
     }
   }
 
+  double _calculateSidebarWidth(BuildContext context) => NoteSidebar.calculateSidebarWidth(context);
+
   @override
   Widget build(BuildContext context) {
     if (!widget.isOpen && !_keepMounted) {
@@ -167,12 +194,21 @@ class _NoteSidebarState extends State<NoteSidebar> {
         final glassTint = MoscaroTokens.glassTint;
         final blur = MoscaroTokens.blurSigma;
 
+        final sidebarWidth = _calculateSidebarWidth(context);
+        final media = MediaQuery.sizeOf(context);
+        final isMobile = media.width < 600 || media.height < 600;
+        final leftMargin = isMobile ? 12.0 : 24.0;
+        final topMargin = MoscaroWindowTitleBar.isPlatformUsingNativeTitleBar
+            ? math.max(12.0, MediaQuery.paddingOf(context).top + 6.0)
+            : (isMobile ? 14.0 : 48.0);
+        final bottomMargin = isMobile ? 14.0 : 24.0;
+
         return AnimatedPositioned(
           duration: const Duration(milliseconds: 350),
           curve: Curves.easeInOutCubic,
-          left: (widget.isOpen && _animateOpen) ? 24 : -390,
-          top: 48,
-          bottom: 24,
+          left: (widget.isOpen && _animateOpen) ? leftMargin : -(sidebarWidth + 60.0),
+          top: topMargin,
+          bottom: bottomMargin,
           onEnd: () {
             if (!widget.isOpen && mounted && _keepMounted) {
               setState(() => _keepMounted = false);
@@ -181,14 +217,14 @@ class _NoteSidebarState extends State<NoteSidebar> {
           child: RepaintBoundary(
             child: TapRegion(
               groupId: 'note_sidebar_region',
-            onTapOutside: (_) {
-              if (widget.isOpen) {
-                widget.onClose?.call();
-              }
-            },
-            child: SizedBox(
-              width: 340,
-              child: ClipRRect(
+              onTapOutside: (_) {
+                if (widget.isOpen) {
+                  widget.onClose?.call();
+                }
+              },
+              child: SizedBox(
+                width: sidebarWidth,
+                child: ClipRRect(
               borderRadius: BorderRadius.circular(MoscaroTokens.radiusPanel),
               child: BackdropFilter(
                 filter: ImageFilter.blur(
@@ -395,31 +431,34 @@ class _NoteSidebarState extends State<NoteSidebar> {
         });
       },
       builder: (context, candidateData, rejectedData) {
-        return ListView(
-          padding: EdgeInsets.zero,
-          children: [
-            // 1. Cadernos / Disciplinas
-            for (final notebook in filteredNotebooks)
-              _buildNotebookItem(notebook, storage),
+        return MoscaroSleekScrollbar(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            children: [
+              // 1. Cadernos / Disciplinas
+              for (final notebook in filteredNotebooks)
+                _buildNotebookItem(notebook, storage),
 
-            if (filteredRootNotes.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'NOTAS INDEPENDENTES',
-                  style: TextStyle(
-                    color: MoscaroTokens.textSecondary.withValues(alpha: 0.6),
-                    fontSize: 10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
+              if (filteredRootNotes.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(
+                    'NOTAS INDEPENDENTES',
+                    style: TextStyle(
+                      color: MoscaroTokens.textSecondary.withValues(alpha: 0.6),
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
                   ),
                 ),
-              ),
-              for (final note in filteredRootNotes)
-                _buildDraggableNoteItem(note, storage, indent: 0),
+                for (final note in filteredRootNotes)
+                  _buildDraggableNoteItem(note, storage, indent: 0),
+              ],
             ],
-          ],
+          ),
         );
       },
     );
@@ -646,8 +685,10 @@ class _NoteSidebarState extends State<NoteSidebar> {
             builder: (context, candidateData, rejectedData) {
               final isInsideDrop = isHoverTarget && _dropHoverZone == NoteDropZone.inside;
 
-              return Draggable<NoteDocument>(
+              return LongPressDraggable<NoteDocument>(
                 data: note,
+                delay: const Duration(milliseconds: 280),
+                hapticFeedbackOnStart: true,
                 onDragStarted: () {
                   _closeActiveMenu();
                   setState(() => _isDragging = true);
@@ -657,10 +698,15 @@ class _NoteSidebarState extends State<NoteSidebar> {
                   _dropHoverTargetId = null;
                   _dropHoverZone = null;
                 }),
+                onDraggableCanceled: (_, __) => setState(() {
+                  _isDragging = false;
+                  _dropHoverTargetId = null;
+                  _dropHoverZone = null;
+                }),
                 feedback: Material(
                   color: Colors.transparent,
                   child: SizedBox(
-                    width: 280,
+                    width: math.min(280.0, _calculateSidebarWidth(context) - 36),
                     child: _buildNotePill(note, storage, indent: 0, isGhost: true),
                   ),
                 ),
