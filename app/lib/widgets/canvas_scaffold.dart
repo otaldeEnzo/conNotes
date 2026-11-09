@@ -909,7 +909,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       WorkspaceStorageService.instance.flushPendingSaves();
       ScreenWakelockService.instance.releaseOnPause();
       _drawAndHoldTimer?.cancel();
-      _eraseCommitTimer?.cancel();
     } else if (state == AppLifecycleState.resumed) {
       ScreenWakelockService.instance.resumeOnAppResume();
     }

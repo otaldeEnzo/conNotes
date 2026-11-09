@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1794243232.8353736,
-    "seen": 1794243467.323888,
-    "ast_hash": "e879a36163c80cd75973fc7019c77a1b",
+    "mtime": 1794245076.391366,
+    "seen": 1794245092.0571668,
+    "ast_hash": "134b659d70ebfd39d4c0f85fc8731a2f",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -2880,9 +2880,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {
-    "mtime": 1794240357.6528986,
-    "seen": 1794241309.149493,
-    "ast_hash": "832a45e6a0005562ec29eaf5ed751965",
+    "mtime": 1794245080.945366,
+    "seen": 1794245092.05728,
+    "ast_hash": "d75c1567871a8d2f156d62ebf206d24d",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/qr_code_matrix_painter.dart": {
@@ -4137,6 +4137,12 @@
     "mtime": 1794244427.7643685,
     "seen": 1794244537.7032568,
     "ast_hash": "ec20789a1e81f1b3155cc82159bda817",
+    "semantic_hash": ""
+  },
+  "MOBILE_TOUCH_AUDIT_REPORT.md": {
+    "mtime": 1794234021.2105937,
+    "seen": 1794245092.0576944,
+    "ast_hash": "35a869b1a33684d9b4425812e3b61d70",
     "semantic_hash": ""
   }
 }

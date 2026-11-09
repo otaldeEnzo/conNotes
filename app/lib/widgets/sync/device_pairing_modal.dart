@@ -194,8 +194,8 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
-    final maxModalWidth = math.min(screenSize.width * 0.92, 440.0);
-    final maxModalHeight = math.max(250.0, screenSize.height - 40.0);
+    final maxModalWidth = screenSize.width * 0.92 < 440.0 ? screenSize.width * 0.92 : 440.0;
+    final maxModalHeight = screenSize.height - 40.0 < 250.0 ? 250.0 : screenSize.height - 40.0;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
