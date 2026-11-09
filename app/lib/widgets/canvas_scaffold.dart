@@ -43,6 +43,7 @@ import 'settings_tab_bar.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../services/settings_service.dart';
 import '../services/workspace_storage_service.dart';
+import '../services/app_session_service.dart';
 import 'undo_commands.dart';
 import 'moscaro_glass_popup_menu.dart';
 import 'modals/media_source_picker_sheet.dart';
@@ -691,6 +692,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _selectionUpdateNotifier.value++;
     _undoManager.clear();
 
+    AppSessionService.instance.saveSession(
+      activeScreen: 'canvas',
+      lastActiveNoteId: targetNote.id,
+      selectedTabNoteId: targetNote.id,
+      openTabNoteIds: List<String>.from(_activeNoteIds),
+    );
+
     FamilySyncController.instance.broadcastHandoffState(
       noteId: targetNote.id,
       noteTitle: targetNote.title,
@@ -910,7 +918,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
+      AppSessionService.instance.saveSession(
+        activeScreen: 'canvas',
+        lastActiveNoteId: _selectedNoteId,
+        selectedTabNoteId: _selectedNoteId,
+        openTabNoteIds: List<String>.from(_activeNoteIds),
+      );
       WorkspaceStorageService.instance.flushPendingSaves();
       ScreenWakelockService.instance.releaseOnPause();
       _drawAndHoldTimer?.cancel();
@@ -1096,17 +1110,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   Future<void> _addNewNote(String title) async {
     final doc = await WorkspaceStorageService.instance.createNote(title: title);
     setState(() {
-      if (!_notes.any((n) => n.id == doc.id)) {
-        _notes.add(doc);
-      }
-      if (!_activeNoteIds.contains(doc.id)) {
-        _activeNoteIds.add(doc.id);
-      }
-      _selectedNoteId = doc.id;
-      _panNotifier.value = Offset(doc.panX, doc.panY);
-      _zoomNotifier.value = doc.zoomScale;
-      _strokesVersion++;
-      _committedStrokesNotifier.value++;
+      _switchToNote(doc);
     });
   }
 
@@ -2778,6 +2782,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 }
                                 _selectionState = SelectionState.empty();
                               });
+                              AppSessionService.instance.saveSession(
+                                activeScreen: 'canvas',
+                                lastActiveNoteId: _selectedNoteId,
+                                selectedTabNoteId: _selectedNoteId,
+                                openTabNoteIds: List<String>.from(_activeNoteIds),
+                              );
                               if (_activeNoteIds.isEmpty) {
                                 widget.onBackToHome?.call(_activeNoteIds);
                               }
@@ -3276,9 +3286,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     title: "Nova Nota ${_notes.length + 1}",
                   );
                   setState(() {
-                    _notes.add(note);
-                    _activeNoteIds.add(note.id);
-                    _selectedNoteId = note.id;
+                    _switchToNote(note);
                   });
                 },
               ),

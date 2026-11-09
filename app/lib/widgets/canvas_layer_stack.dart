@@ -336,8 +336,8 @@ class CanvasLayerStack extends StatelessWidget {
 
         if (note != null)
           CanvasCardsLayer(
-            cards: note!.cards,
-            getAttachedStrokes: (ids) => ids.map((id) => note!.getStroke(id)).whereType<InkStroke>().toList(),
+            cards: note?.cards ?? const [],
+            getAttachedStrokes: (ids) => ids.map((id) => note?.getStroke(id)).whereType<InkStroke>().toList(),
             activeTool: activeTool,
             selectedCardId: selectedCardId,
             selectionState: selectionState,

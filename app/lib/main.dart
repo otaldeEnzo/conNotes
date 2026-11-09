@@ -88,19 +88,59 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     _restoreStartupSession();
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
+        if (_isShowingCanvas) {
+          await AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
         await WorkspaceStorageService.instance.flushPendingSaves();
         return AppExitResponse.exit;
       },
       onHide: () {
+        if (_isShowingCanvas) {
+          AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
         WorkspaceStorageService.instance.flushPendingSaves();
       },
       onPause: () {
+        if (_isShowingCanvas) {
+          AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
         WorkspaceStorageService.instance.flushPendingSaves();
       },
       onInactive: () {
+        if (_isShowingCanvas) {
+          AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
         WorkspaceStorageService.instance.flushPendingSaves();
       },
       onDetach: () {
+        if (_isShowingCanvas) {
+          AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
         WorkspaceStorageService.instance.flushPendingSaves();
       },
     );
