@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-09)
 
 ## Corpus Check
-- 625 files · ~662,108 words
+- 625 files · ~662,099 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 112 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `340b5c1b`
+- Built from commit: `ed5944cc`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2220,24 +2220,24 @@ Cohesion: 0.67
 Nodes (3): secondary-foreground, $type, $value
 
 ## Knowledge Gaps
-- **5073 isolated node(s):** `isOpen`, `onClose`, `messages`, `isStreaming`, `activeModel` (+5068 more)
+- **5073 isolated node(s):** `MovableToolbarBuilder`, `dockController`, `toolbarBuilder`, `isSubBarVisible`, `isGridMenuOpen` (+5068 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8036 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **260 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Win32Window` connect `Win32Window` to `flutter_window.cpp`, `String?`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
-- **What connects `isOpen`, `onClose`, `messages` to the rest of the system?**
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
+  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+- **What connects `MovableToolbarBuilder`, `dockController`, `toolbarBuilder` to the rest of the system?**
   _5073 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008849557522123894 - nodes in this community are weakly interconnected._
-- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `design_system.py`, `test_design_system_mode.py`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `Document` connect `Document` to `ffi.rs`, `UndoManager`, `TileManager`, `SpatialHashGrid`, `lib.rs`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.02040816326530612 - nodes in this community are weakly interconnected._
-- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
+- **Why does `SpatialHashGrid` connect `SpatialHashGrid` to `Document`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.025 - nodes in this community are weakly interconnected._

@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/movable_toolbar_container.dart": {
-    "mtime": 1794249835.672351,
-    "seen": 1794249937.3295872,
-    "ast_hash": "8ff1400ec391bb62698c210a3a51b6f9",
+    "mtime": 1794250357.264349,
+    "seen": 1794250378.4986475,
+    "ast_hash": "e324ed231d930aaa576c27763136bf93",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_contextual_bar_shell.dart": {
