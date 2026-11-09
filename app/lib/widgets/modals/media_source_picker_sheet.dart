@@ -54,12 +54,12 @@ class MediaSourcePickerSheet extends StatelessWidget {
 
       if (isDesktop && type == MediaSourceType.camera) {
         // Câmera nativa em desktop usa o seletor de arquivos de imagem como fallback limpo
-        final result = await FilePicker.platform.pickFiles(
+        final result = await FilePickerPlatform.instance.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'svg'],
         );
-        if (result != null && result.files.isNotEmpty) {
-          pickedPath = result.files.first.path;
+        if (result != null && result.isNotEmpty && result.first.path != null) {
+          pickedPath = result.first.path;
         }
       } else {
         switch (type) {
@@ -86,12 +86,12 @@ class MediaSourcePickerSheet extends StatelessWidget {
             break;
 
           case MediaSourceType.files:
-            final result = await FilePicker.platform.pickFiles(
+            final result = await FilePickerPlatform.instance.pickFiles(
               type: FileType.custom,
               allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
             );
-            if (result != null && result.files.isNotEmpty) {
-              pickedPath = result.files.first.path;
+            if (result != null && result.isNotEmpty && result.first.path != null) {
+              pickedPath = result.first.path;
             }
             break;
         }
@@ -99,12 +99,12 @@ class MediaSourcePickerSheet extends StatelessWidget {
     } catch (e) {
       debugPrint('[MediaSourcePickerSheet] Erro ao selecionar mídia: $e');
       try {
-        final result = await FilePicker.platform.pickFiles(
+        final result = await FilePickerPlatform.instance.pickFiles(
           type: FileType.custom,
           allowedExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'pdf'],
         );
-        if (result != null && result.files.isNotEmpty) {
-          pickedPath = result.files.first.path;
+        if (result != null && result.isNotEmpty && result.first.path != null) {
+          pickedPath = result.first.path;
         }
       } catch (_) {}
     }
