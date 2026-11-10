@@ -66,15 +66,20 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
       }
     }
 
-    _pairedSub = FamilyPairingService.instance.onDevicePaired.listen((deviceName) {
+        _pairedSub = FamilyPairingService.instance.onDevicePaired.listen((deviceName) {
       if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Dispositivo "$deviceName" conectado à Família com sucesso!'),
-          backgroundColor: const Color(0xFF10B981),
-        ),
-      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Dispositivo "$deviceName" conectado à Família com sucesso!'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      });
     });
 
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -134,15 +139,21 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
 
       if (!mounted) return;
 
-      if (success) {
-        Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Dispositivo pareado com sucesso na Família!'),
-            backgroundColor: Color(0xFF10B981),
-          ),
-        );
+            if (success) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Dispositivo pareado com sucesso na Família!'),
+              backgroundColor: Color(0xFF10B981),
+            ),
+          );
+        });
       } else {
+
         setState(() {
           _isConnecting = false;
           _errorMessage =
@@ -175,15 +186,21 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
     final success = await FamilySyncController.instance.importFamilyToken(token);
     if (!mounted) return;
 
-    if (success) {
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Dispositivo conectado com sucesso à Família!'),
-          backgroundColor: Color(0xFF10B981),
-        ),
-      );
+        if (success) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Dispositivo conectado com sucesso à Família!'),
+            backgroundColor: Color(0xFF10B981),
+          ),
+        );
+      });
     } else {
+
       setState(() {
         _isConnectingWithToken = false;
         _errorMessage = 'Chave da Família inválida ou expirada.';
@@ -312,18 +329,18 @@ class _DevicePairingModalState extends State<DevicePairingModal> {
   Widget _buildShowPinTab() {
     final hasFamily = FamilySyncController.instance.familyId != null;
     if (!hasFamily) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 24),
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
         child: Column(
           children: [
-            const SvgIcon(name: 'network', size: 36, color: Colors.white38),
-            const SizedBox(height: 14),
-            const Text(
+            SvgIcon(name: 'network', size: 36, color: Colors.white38),
+            SizedBox(height: 14),
+            Text(
               'Nenhuma Família criada neste dispositivo',
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
             ),
-            const SizedBox(height: 8),
-            const Text(
+            SizedBox(height: 8),
+            Text(
               'Crie uma Família nas configurações deste aparelho para compartilhar o código com seus outros dispositivos.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),

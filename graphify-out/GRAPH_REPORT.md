@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-09)
 
 ## Corpus Check
-- 627 files · ~662,237 words
+- 627 files · ~662,262 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 114 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `fa7c74e7`
+- Built from commit: `e888f126`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -566,14 +566,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `TestShadcnInstaller` --uses--> `ShadcnInstaller`  [INFERRED]
   .agents/skills/ui-styling/scripts/tests/test_shadcn_add.py → .agents/skills/ui-styling/scripts/shadcn_add.py
-- `TestBm25CoreBehavior` --uses--> `BM25`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
-- `TestTokenizer` --uses--> `BM25`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
 - `TestEndToEndCoherence` --uses--> `DesignSystemGenerator`  [INFERRED]
   .agents/skills/ui-ux-pro-max/scripts/tests/test_design_system_mode.py → .agents/skills/ui-ux-pro-max/scripts/design_system.py
 - `TestGeneratedConfigIsValidJs` --uses--> `TailwindConfigGenerator`  [INFERRED]
   .agents/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
+- `TestTailwindConfigGenerator` --uses--> `TailwindConfigGenerator`  [INFERRED]
+  .agents/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
+- `TestBm25CoreBehavior` --uses--> `BM25`  [INFERRED]
+  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
 
 ## Import Cycles
 - None detected.
@@ -2229,24 +2229,24 @@ Cohesion: 0.67
 Nodes (3): secondary-foreground, $type, $value
 
 ## Knowledge Gaps
-- **5074 isolated node(s):** `rootKeyNotifier`, `performanceOverlayNotifier`, `isRustReady`, `savedSettings`, `_currentCanvasNote` (+5069 more)
+- **5074 isolated node(s):** `_activeTab`, `_generatedPin`, `_secondsRemaining`, `_countdownTimer`, `_pairedSub` (+5069 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8006 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **219 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `ShadcnInstaller` connect `ShadcnInstaller` to `.test_add_components_no_components`, `.test_init_dry_run`, `.test_get_installed_components_empty`, `.test_get_installed_components_with_files`, `.test_init_default_project_root`, `patch`, `.__init__`, `.check_shadcn_config`, `pdf_text_selection_painter.dart`, `.test_check_shadcn_config_exists`, `TestShadcnInstaller`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
-- **What connects `rootKeyNotifier`, `performanceOverlayNotifier`, `isRustReady` to the rest of the system?**
+- **Why does `FlutterWindow` connect `Win32Window` to `flutter_window.cpp`, `GeneratedPluginRegistrant.swift`, `utils.cpp`?**
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
+- **What connects `_activeTab`, `_generatedPin`, `_secondsRemaining` to the rest of the system?**
   _5074 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008849557522123894 - nodes in this community are weakly interconnected._
 - **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `BM25`, `scripts/core.py`, `detect_domain`?**
-  _High betweenness centrality (0.024) - this node is a cross-community bridge._
+  _High betweenness centrality (0.017) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.02040816326530612 - nodes in this community are weakly interconnected._
-- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `BM25`, `design_system.py`, `_select_palette_for_mode`?**
-  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Why does `Win32Window::GetClientArea()` connect `win32_window.cpp` to `Win32Window`, `selection_models.dart`?**
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.025 - nodes in this community are weakly interconnected._

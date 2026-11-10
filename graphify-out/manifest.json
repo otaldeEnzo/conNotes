@@ -2808,9 +2808,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {
-    "mtime": 1794245281.2215405,
-    "seen": 1794252689.3210163,
-    "ast_hash": "d75c1567871a8d2f156d62ebf206d24d",
+    "mtime": 1794276875.3159862,
+    "seen": 1794276915.6672144,
+    "ast_hash": "e747a26aaf7146b81fe88d20de082f7e",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/qr_code_matrix_painter.dart": {
@@ -4074,15 +4074,15 @@
     "semantic_hash": ""
   },
   ".sync/device_identity.json": {
-    "mtime": 1794256679.1205306,
-    "seen": 1794266127.0216992,
+    "mtime": 1794276449.7327802,
+    "seen": 1794276915.6668825,
     "ast_hash": "2d4f6e3033ed0843105d0b989f065251",
     "semantic_hash": ""
   },
   ".sync/family_passport.json": {
-    "mtime": 1794256681.0130012,
-    "seen": 1794266127.0217009,
-    "ast_hash": "37f2450beec77049d8ee2648a72400e7",
+    "mtime": 1794276449.7743492,
+    "seen": 1794276915.666885,
+    "ast_hash": "764f86d2926e7a28db12ee85668a0d36",
     "semantic_hash": ""
   },
   "app/linux/CMakeLists.txt": {
