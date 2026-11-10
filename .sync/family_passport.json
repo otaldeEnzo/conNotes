@@ -1,0 +1,1 @@
+{"family_epoch":6,"family_id":"28f1cfae-b02b-4515-b5b5-52c332fe81ac","family_secret_key_hex":"25f73bbcf39fe469739633ed14599eb487e93bc3cb2718209cbcc8f35eb31391","members":[{"device_id":"508b2b87a22f15fee0045cf7eb7e51c2","device_name":"Smartphone","form_factor":"smartphone","transport_type":"lan","added_at_epoch":6,"ed25519_public_hex":"","tcp_port":49182}]}
