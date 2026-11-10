@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-10)
 
 ## Corpus Check
-- 630 files · ~663,256 words
+- 630 files · ~663,284 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 114 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `96f6eb8f`
+- Built from commit: `4de95642`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2216,24 +2216,24 @@ Cohesion: 0.50
 Nodes (3): Checklist, Progress — worker_fase4_1, Status
 
 ## Knowledge Gaps
-- **5075 isolated node(s):** `currentNote`, `activeTool`, `selectionState`, `selectionType`, `panOffset` (+5070 more)
+- **5075 isolated node(s):** `TileSubChunk`, `CanvasTile`, `FreehandOutlineRenderer`, `maxChunkSize`, `strokes` (+5070 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8041 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **262 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
-  _High betweenness centrality (0.018) - this node is a cross-community bridge._
-- **What connects `currentNote`, `activeTool`, `selectionState` to the rest of the system?**
+- **Why does `Win32Window` connect `Win32Window` to `flutter_window.cpp`, `utils.cpp`, `Win32Window::Create`, `WindowClassRegistrar`, `FlutterWindow`?**
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **What connects `TileSubChunk`, `CanvasTile`, `FreehandOutlineRenderer` to the rest of the system?**
   _5075 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008849557522123894 - nodes in this community are weakly interconnected._
-- **Why does `Win32Window` connect `Win32Window` to `flutter_window.cpp`, `utils.cpp`, `Win32Window::Create`, `WindowClassRegistrar`, `FlutterWindow`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+- **Why does `_` connect `_` to `package:flutter/foundation.dart`, `canvas_touch_engine_m2_test.dart`, `BRIEFING — 2026-11-09T04:41:00Z`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.020202020202020204 - nodes in this community are weakly interconnected._
-- **Why does `Document` connect `Document` to `ffi.rs`, `UndoManager`, `TileManager`, `SpatialHashGrid`, `super`?**
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
   _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.025 - nodes in this community are weakly interconnected._

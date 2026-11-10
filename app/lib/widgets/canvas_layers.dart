@@ -245,6 +245,7 @@ class CanvasTile {
     });
   }
 
+  bool get isEmpty => _chunks.isEmpty;
   bool get needsTextureBake => _needsTextureBake;
 
   /// Fase 1: Grava APENAS os sub-chunks sujos (O(1)) e compõe em 1 único Picture do tile.
@@ -551,7 +552,15 @@ class StrokePictureCache {
       }
     }
     for (final entry in affected.entries) {
-      entry.key.removeStrokes(entry.value);
+      final tile = entry.key;
+      tile.removeStrokes(entry.value);
+      if (tile.isEmpty) {
+        tile.dispose();
+        _tiles[tile.tileX]?.remove(tile.tileY);
+        if (_tiles[tile.tileX]?.isEmpty ?? false) {
+          _tiles.remove(tile.tileX);
+        }
+      }
     }
   }
 

@@ -898,6 +898,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _aiStreamSubscription?.cancel();
+    DevHubServer.instance.onInjectStrokes = null;
+    DevHubServer.instance.onForceGc = null;
     MoscaroThemeController.instance.removeListener(_handleThemeChanged);
     CanvasHistoryController.instance.removeListener(_handleRemoteSyncUpdate);
     FloatingToolbarDockController.instance.removeListener(_handleDockStateChanged);

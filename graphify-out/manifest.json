@@ -708,15 +708,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_layers.dart": {
-    "mtime": 1794352381.3680284,
-    "seen": 1794352411.619303,
-    "ast_hash": "2ea7fbb426b425496ea8078f244834e9",
+    "mtime": 1794352661.2019143,
+    "seen": 1794352681.2729626,
+    "ast_hash": "c16333ae3e061b4210e998b646452429",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1794352380.8780286,
-    "seen": 1794352411.619306,
-    "ast_hash": "fcc3b9c46242ae8a1120460b068d2e5b",
+    "mtime": 1794352593.9209418,
+    "seen": 1794352681.272966,
+    "ast_hash": "2aba9f78e02943dd951a35a6e60bd356",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
