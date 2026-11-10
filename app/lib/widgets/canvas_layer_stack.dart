@@ -497,7 +497,9 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
 
     final attachedIds = <String>{};
     for (final card in widget.note.cards) {
-      if (card.attachedStrokeIds.isNotEmpty) {
+      final hasActiveRenderer = (card.cardType == CardType.media && card.isDrawOverMode == true) ||
+          (card.cardType == CardType.pdf && card.pageAttachedStrokeIds.isNotEmpty);
+      if (hasActiveRenderer && card.attachedStrokeIds.isNotEmpty) {
         attachedIds.addAll(card.attachedStrokeIds);
       }
     }
@@ -528,7 +530,7 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.infinite,
-              isComplex: true,
+              isComplex: false,
               willChange: true,
               painter: CommittedStrokesPainter(
                 strokes: widget.note.strokes,

@@ -588,6 +588,54 @@ class FamilySyncController extends ChangeNotifier {
     };
     _saveSyncState();
     _parseFamilyMembers();
+
+    // Registra o novo membro no transporte LAN se tiver informações de rede
+    final peerIp = op.payload['ip'] as String?;
+    final peerPort = (op.payload['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
+    final peerName = op.payload['device_name'] as String? ?? 'Dispositivo Pareado';
+    final peerFormFactor = op.payload['form_factor'] as String? ?? 'smartphone';
+
+    if (peerIp != null && peerIp.isNotEmpty) {
+      transport.lanTransport.registerDirectPeer(
+        id: newMemberId,
+        name: peerName,
+        formFactor: peerFormFactor,
+        ip: peerIp,
+        tcpPort: peerPort,
+      );
+    } else {
+      // Se não houver IP explícito no payload, verifica se o peer foi detectado via LAN
+      final known = transport.lanTransport.peers.firstWhere(
+        (p) => p.id == newMemberId,
+        orElse: () => SyncDeviceModel(
+          id: '',
+          name: '',
+          formFactor: '',
+          transportType: '',
+          latencyMs: 0,
+          lastSeen: DateTime.now(),
+          ed25519PublicHex: '',
+        ),
+      );
+      if (known.id.isEmpty) {
+        // Tenta associar peer temporário recente ou registra pelo menos com id
+        final latestTemp = transport.lanTransport.peers.where((p) => p.id.startsWith('peer_')).toList();
+        if (latestTemp.isNotEmpty) {
+          final temp = latestTemp.last;
+          final parts = temp.transportType.split(':');
+          final ip = parts[0];
+          final port = int.tryParse(parts.length > 1 ? parts[1] : '') ?? peerPort;
+          transport.lanTransport.registerDirectPeer(
+            id: newMemberId,
+            name: peerName,
+            formFactor: peerFormFactor,
+            ip: ip,
+            tcpPort: port,
+          );
+        }
+      }
+    }
+
     notifyListeners();
 
     // Quando um membro entra, envia todas as nossas notas para ele

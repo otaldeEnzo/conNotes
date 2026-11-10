@@ -597,6 +597,19 @@ class StrokePictureCache {
     }
 
     try {
+      if (stroke.isShape && stroke.cachedPath != null) {
+        reusablePaint
+          ..color = _getStrokeColor(stroke)
+          ..strokeWidth = stroke.toolType == InkToolType.highlighter
+              ? stroke.strokeWidth * 3.5
+              : stroke.strokeWidth
+          ..strokeCap = stroke.toolType == InkToolType.highlighter ? StrokeCap.square : StrokeCap.round
+          ..strokeJoin = stroke.toolType == InkToolType.highlighter ? StrokeJoin.miter : StrokeJoin.round
+          ..style = PaintingStyle.stroke;
+        canvas.drawPath(stroke.cachedPath!, reusablePaint);
+        return;
+      }
+
       // 1. Caneta Tinteiro / Caligráfica / Pressão Orgânica (Perfect Freehand)
       if ((stroke.toolType == InkToolType.fountain || stroke.enablePressure) && !stroke.isShape) {
         reusablePaint

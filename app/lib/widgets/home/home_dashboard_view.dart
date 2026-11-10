@@ -104,69 +104,73 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                            child: Row(
-                              children: [
-                                SvgIcon(
-                                  name: 'database',
-                                  size: 16,
-                                  color: MoscaroTokens.auroraBlue,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Armazenamento: ',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: isLight ? const Color(0xFF0F172A) : Colors.white,
-                                  ),
-                                ),
-                                Text(
-                                  '1.4 GB / 8.0 GB em cache',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: isLight ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-                                  ),
-                                ),
-                                const SizedBox(width: 18),
-                                Container(
-                                  width: 1,
-                                  height: 14,
-                                  color: isLight ? Colors.black12 : Colors.white12,
-                                ),
-                                const SizedBox(width: 18),
-                                SvgIcon(
-                                  name: 'share',
-                                  size: 16,
-                                  color: theme.accentSecondary,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Rede Mesh: ',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: isLight ? const Color(0xFF0F172A) : Colors.white,
-                                  ),
-                                ),
-                                ListenableBuilder(
-                                  listenable: FamilySyncController.instance,
-                                  builder: (context, _) {
-                                    final sync = FamilySyncController.instance;
-                                    final count = sync.isFamilyActive ? sync.familyMembers.length : 0;
-                                    final label = sync.isFamilyActive
-                                        ? '$count ${count == 1 ? "dispositivo ativo" : "dispositivos ativos"}'
-                                        : 'Modo Local-First';
-                                    return Text(
-                                      label,
+                            child: LayoutBuilder(
+                              builder: (context, barConstraints) {
+                                final storageWidget = Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SvgIcon(
+                                      name: 'database',
+                                      size: 16,
+                                      color: MoscaroTokens.auroraBlue,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Armazenamento: ',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: isLight ? const Color(0xFF0F172A) : Colors.white,
+                                      ),
+                                    ),
+                                    Text(
+                                      '1.4 GB / 8.0 GB em cache',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         color: isLight ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
                                       ),
-                                    );
-                                  },
-                                ),
-                                const Spacer(),
-                                Container(
+                                    ),
+                                  ],
+                                );
+
+                                final meshWidget = Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SvgIcon(
+                                      name: 'share',
+                                      size: 16,
+                                      color: theme.accentSecondary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Rede Mesh: ',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: isLight ? const Color(0xFF0F172A) : Colors.white,
+                                      ),
+                                    ),
+                                    ListenableBuilder(
+                                      listenable: FamilySyncController.instance,
+                                      builder: (context, _) {
+                                        final sync = FamilySyncController.instance;
+                                        final count = sync.isFamilyActive ? sync.familyMembers.length : 0;
+                                        final label = sync.isFamilyActive
+                                            ? '$count ${count == 1 ? "dispositivo ativo" : "dispositivos ativos"}'
+                                            : 'Modo Local-First';
+                                        return Text(
+                                          label,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: isLight ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                );
+
+                                final detailsButton = Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                                   decoration: BoxDecoration(
                                     color: accent.withValues(alpha: isLight ? 0.12 : 0.18),
@@ -195,8 +199,46 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                                       ),
                                     ],
                                   ),
-                                ),
-                              ],
+                                );
+
+                                if (barConstraints.maxWidth < 650) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 14,
+                                        runSpacing: 8,
+                                        crossAxisAlignment: WrapCrossAlignment.center,
+                                        children: [
+                                          storageWidget,
+                                          meshWidget,
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: detailsButton,
+                                      ),
+                                    ],
+                                  );
+                                }
+
+                                return Row(
+                                  children: [
+                                    storageWidget,
+                                    const SizedBox(width: 18),
+                                    Container(
+                                      width: 1,
+                                      height: 14,
+                                      color: isLight ? Colors.black12 : Colors.white12,
+                                    ),
+                                    const SizedBox(width: 18),
+                                    meshWidget,
+                                    const Spacer(),
+                                    detailsButton,
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ),

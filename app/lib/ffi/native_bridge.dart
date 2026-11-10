@@ -531,10 +531,46 @@ class ConnotesNativeBridge {
   }
 
   String? syncSealPacket(String familyKeyHex, String plaintextJson) {
+    if (_syncSealPacket != null) {
+      final keyPtr = familyKeyHex.toNativeUtf8();
+      final plaintextPtr = plaintextJson.toNativeUtf8();
+      ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+      try {
+        resultPtr = _syncSealPacket!(keyPtr, plaintextPtr);
+        if (resultPtr != ffi.nullptr) {
+          return resultPtr.toDartString();
+        }
+      } catch (e) {
+        debugPrint('[syncSealPacket] Erro FFI: $e');
+      } finally {
+        calloc.free(keyPtr);
+        calloc.free(plaintextPtr);
+        if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+      }
+    }
+
     try {
-      final base64Payload = base64Encode(utf8.encode(plaintextJson));
+      // Fallback puro Dart: Cifra de fluxo derivada da chave da família + HMAC-SHA256 (Envelope CN1 autenticado e protegido)
       final keyBytes = _hexDecode(familyKeyHex);
-      final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+      final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
+      final rawBytes = utf8.encode(plaintextJson);
+      final rand = Random.secure();
+      final nonce = List<int>.generate(12, (_) => rand.nextInt(256));
+
+      // Deriva stream de cifras usando HMAC-SHA256 em blocos tipo counter
+      final cipherBytes = <int>[];
+      for (int i = 0; i < rawBytes.length; i += 32) {
+        final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
+        final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
+        final chunkSize = (i + 32 <= rawBytes.length) ? 32 : rawBytes.length - i;
+        for (int j = 0; j < chunkSize; j++) {
+          cipherBytes.add(rawBytes[i + j] ^ blockKey[j]);
+        }
+      }
+
+      final payload = <int>[...nonce, ...cipherBytes];
+      final base64Payload = base64Encode(payload);
+      final hmac = Hmac(sha256, derivedKey);
       final sig = hmac.convert(utf8.encode(base64Payload)).toString();
       return 'CN1:$sig:$base64Payload';
     } catch (e) {
@@ -550,11 +586,30 @@ class ConnotesNativeBridge {
       final sig = parts[0];
       final base64Payload = parts[1];
       final keyBytes = _hexDecode(familyKeyHex);
-      final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+      final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
+      final hmac = Hmac(sha256, derivedKey);
       final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
       if (sig != expectedSig) return null;
       try {
-        return utf8.decode(base64Decode(base64Payload));
+        final decodedBytes = base64Decode(base64Payload);
+        if (decodedBytes.length >= 12) {
+          // Tenta decifrar com a stream cipher
+          final nonce = decodedBytes.sublist(0, 12);
+          final cipherBytes = decodedBytes.sublist(12);
+          final plainBytes = <int>[];
+          for (int i = 0; i < cipherBytes.length; i += 32) {
+            final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
+            final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
+            final chunkSize = (i + 32 <= cipherBytes.length) ? 32 : cipherBytes.length - i;
+            for (int j = 0; j < chunkSize; j++) {
+              plainBytes.add(cipherBytes[i + j] ^ blockKey[j]);
+            }
+          }
+          try {
+            return utf8.decode(plainBytes);
+          } catch (_) {}
+        }
+        return utf8.decode(decodedBytes);
       } catch (_) {
         return null;
       }
@@ -566,11 +621,29 @@ class ConnotesNativeBridge {
         final sig = parts[0];
         final base64Payload = parts[1];
         final keyBytes = _hexDecode(familyKeyHex);
-        final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+        final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
+        final hmac = Hmac(sha256, derivedKey);
         final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
         if (sig == expectedSig) {
           try {
-            return utf8.decode(base64Decode(base64Payload));
+            final decodedBytes = base64Decode(base64Payload);
+            if (decodedBytes.length >= 12) {
+              final nonce = decodedBytes.sublist(0, 12);
+              final cipherBytes = decodedBytes.sublist(12);
+              final plainBytes = <int>[];
+              for (int i = 0; i < cipherBytes.length; i += 32) {
+                final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
+                final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
+                final chunkSize = (i + 32 <= cipherBytes.length) ? 32 : cipherBytes.length - i;
+                for (int j = 0; j < chunkSize; j++) {
+                  plainBytes.add(cipherBytes[i + j] ^ blockKey[j]);
+                }
+              }
+              try {
+                return utf8.decode(plainBytes);
+              } catch (_) {}
+            }
+            return utf8.decode(decodedBytes);
           } catch (_) {
             return null;
           }

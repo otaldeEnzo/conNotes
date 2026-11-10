@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'family_sync_controller.dart';
@@ -241,34 +242,48 @@ class FamilyPairingService {
       deviceName: deviceName,
     );
 
-    // Envia confirmação de entrada direta para o fundador via unicast e broadcast
+    // Envia confirmação de entrada direta para o fundador via conexão TCP dedicada
     if (success && founderAddress != null) {
       final myMember = FamilySyncController.instance.currentDeviceMemberMap;
       if (myMember != null) {
+        final passportMembers = (FamilySyncController.instance.passportData?['members'] as List<dynamic>? ?? [])
+            .map((m) => Map<String, dynamic>.from(m as Map))
+            .toList();
+        final myDeviceId = FamilySyncController.instance.deviceId;
+        final founderMember = passportMembers.firstWhere(
+          (m) => m['device_id'] != myDeviceId,
+          orElse: () => passportMembers.isNotEmpty ? passportMembers.first : <String, dynamic>{},
+        );
+        final founderId = founderMember['device_id'] as String? ?? 'founder_host';
+        final founderName = founderMember['device_name'] as String? ?? 'Dispositivo Pareado';
+        final founderFormFactor = founderMember['form_factor'] as String? ?? 'desktop';
+        final founderTcpPort = (founderMember['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
+
         final joinMsg = 'CNPAIR_JOINED:$cleanPin:${jsonEncode(myMember)}';
-        final joinBytes = utf8.encode(joinMsg);
+        final joinBytes = Uint8List.fromList(utf8.encode(joinMsg));
+
         try {
-          final notifySocket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-          notifySocket.broadcastEnabled = true;
-          notifySocket.send(joinBytes, founderAddress!, pairingPort);
-          notifySocket.send(joinBytes, founderAddress!, lanPort);
+          final socket = await Socket.connect(
+            founderAddress!,
+            founderTcpPort,
+            timeout: const Duration(seconds: 5),
+          );
+          final lengthBytes = ByteData(4)..setUint32(0, joinBytes.length, Endian.big);
+          socket.add(lengthBytes.buffer.asUint8List());
+          socket.add(joinBytes);
+          await socket.flush();
+          await socket.close();
+        } catch (e) {
+          debugPrint('[FamilyPairingService] Erro ao conectar TCP com fundador ($founderAddress:$founderTcpPort): $e');
+        }
 
-          final targets = await LanTransportService.getSubnetBroadcastAddresses();
-          for (final t in targets) {
-            notifySocket.send(joinBytes, t, pairingPort);
-            notifySocket.send(joinBytes, t, lanPort);
-          }
-          await Future.delayed(const Duration(milliseconds: 100));
-          notifySocket.close();
-        } catch (_) {}
-
-        // Registra o host fundador no LAN transport para conexão direta
+        // Registra o host fundador no LAN transport com o ID real do passaporte
         FamilySyncController.instance.transport.lanTransport.registerDirectPeer(
-          id: 'founder_host',
-          name: 'Dispositivo Pareado',
-          formFactor: 'desktop',
+          id: founderId,
+          name: founderName,
+          formFactor: founderFormFactor,
           ip: founderAddress!.address,
-          tcpPort: LanTransportService.defaultPort,
+          tcpPort: founderTcpPort,
         );
 
         // Dispara sincronização inicial de todas as notas

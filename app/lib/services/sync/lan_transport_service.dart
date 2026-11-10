@@ -277,6 +277,10 @@ class LanTransportService {
             if (buffer.length >= 4) {
               final header = Uint8List.fromList(buffer.sublist(0, 4));
               expectedLength = ByteData.sublistView(header).getUint32(0, Endian.big);
+              if (expectedLength! > 64 * 1024 * 1024) {
+                socket.destroy();
+                return;
+              }
             } else {
               break;
             }
@@ -287,6 +291,22 @@ class LanTransportService {
             final payload = Uint8List.fromList(buffer.sublist(4, 4 + len));
             buffer.removeRange(0, 4 + len);
             expectedLength = null;
+
+            final remoteIp = socket.remoteAddress.address;
+            final hasPeer = _discoveredPeers.values.any((p) => p.transportType.startsWith('$remoteIp:'));
+            if (!hasPeer) {
+              final tempId = 'peer_$remoteIp';
+              _discoveredPeers[tempId] = SyncDeviceModel(
+                id: tempId,
+                name: 'Dispositivo Conectado',
+                formFactor: 'desktop',
+                transportType: '$remoteIp:$defaultPort',
+                latencyMs: 1,
+                lastSeen: DateTime.now(),
+                ed25519PublicHex: '',
+              );
+              _notifyPeerListeners();
+            }
 
             for (final listener in _packetListeners) {
               listener(payload, socket.remoteAddress.address);

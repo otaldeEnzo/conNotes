@@ -120,6 +120,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
   // Rastreamento de Stylus e Rejeição de Palma
   int _lastStylusTimestampMs = 0;
   final Set<int> _activePalmPointerIds = {};
+  int? _activeDrawingPointerId;
 
   // Estado dos botões do stylus (Hold vs Toggle) para Botão Inferior (Primário) e Superior (Secundário)
   bool _lastButtonsPrimaryPressed = false;
@@ -926,6 +927,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               }
 
               if (ctx.activeTool == 'pen') {
+                _activeDrawingPointerId = event.pointer;
                 final pressure = event.kind != PointerDeviceKind.mouse && event.pressure > 0.0
                     ? event.pressure
                     : 0.6;
@@ -938,6 +940,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   drawAndHoldDurationMs: SettingsService.instance.currentSettings.drawAndHoldDurationMs,
                 );
               } else if (ctx.activeTool == 'shapes') {
+                _activeDrawingPointerId = event.pointer;
                 final pressure = event.kind != PointerDeviceKind.mouse && event.pressure > 0.0
                     ? event.pressure
                     : 0.6;
@@ -956,6 +959,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerMove: (event) {
           _handleButtonTransitions(event.buttons);
           if (_activePalmPointerIds.contains(event.pointer)) {
+            return;
+          }
+
+          // Inking session pointer ID lock: ignore secondary pointers to prevent zig-zag artifacts
+          if (_activeDrawingPointerId != null && event.pointer != _activeDrawingPointerId) {
             return;
           }
 
@@ -1303,6 +1311,14 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             return;
           }
 
+          // If an inking session is active, ignore pointer up from other pointers
+          if (_activeDrawingPointerId != null && event.pointer != _activeDrawingPointerId) {
+            return;
+          }
+          if (_activeDrawingPointerId == event.pointer) {
+            _activeDrawingPointerId = null;
+          }
+
           final rawCanvasPoint = (event.localPosition - ctx.panOffset) / ctx.zoomScale;
           final canvasPoint = Offset(math.max(0.0, rawCanvasPoint.dx), math.max(0.0, rawCanvasPoint.dy));
 
@@ -1465,6 +1481,9 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _panZoomHandler.stopInertia();
           _activeDrawOverCardId = null;
           _activePalmPointerIds.remove(event.pointer);
+          if (_activeDrawingPointerId == event.pointer) {
+            _activeDrawingPointerId = null;
+          }
           final bool primaryStillPressed = (event.buttons & kPrimaryMouseButton) != 0;
           if (!primaryStillPressed) {
             _isInteractingWithCard = false;
