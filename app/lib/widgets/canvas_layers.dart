@@ -245,7 +245,6 @@ class CanvasTile {
     });
   }
 
-  bool get isEmpty => _chunks.isEmpty;
   bool get needsTextureBake => _needsTextureBake;
 
   /// Fase 1: Grava APENAS os sub-chunks sujos (O(1)) e compõe em 1 único Picture do tile.
