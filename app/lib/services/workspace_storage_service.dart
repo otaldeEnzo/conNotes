@@ -372,9 +372,8 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
     _pendingSaveDocIds.add(doc.id);
     _pendingDocs[doc.id] = doc;
-    FamilySyncController.instance.broadcastNoteUpserted(doc);
     _autosaveDebounceTimer?.cancel();
-    _autosaveDebounceTimer = Timer(const Duration(milliseconds: 400), () async {
+    _autosaveDebounceTimer = Timer(const Duration(milliseconds: 600), () async {
       await flushPendingSaves();
     });
   }
@@ -429,10 +428,10 @@ class WorkspaceStorageService extends ChangeNotifier {
   }
 
   /// Salva imediatamente a nota no disco em formato .cncanvas
-  Future<void> saveNote(NoteDocument doc) => saveNoteNow(doc);
+  Future<void> saveNote(NoteDocument doc, {bool broadcastSync = false}) => saveNoteNow(doc, broadcastSync: broadcastSync);
 
   /// Salva imediatamente a nota no disco em formato .cncanvas
-  Future<void> saveNoteNow(NoteDocument doc, {String? targetFolderName}) async {
+  Future<void> saveNoteNow(NoteDocument doc, {String? targetFolderName, bool broadcastSync = false}) async {
     if (_workspacePath.isEmpty) return;
 
     // Sincroniza título e caminho caso a nota tenha sido renomeada ou movida pela Sidebar enquanto aberta
@@ -465,7 +464,9 @@ class WorkspaceStorageService extends ChangeNotifier {
       await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
       _recordInternalWrite(filePath, doc);
       _liveNoteMetadata[doc.id] = (title: doc.title, filePath: doc.filePath);
-      FamilySyncController.instance.broadcastNoteUpserted(doc);
+      if (broadcastSync) {
+        FamilySyncController.instance.broadcastNoteUpserted(doc);
+      }
     } catch (e) {
       debugPrint('[WorkspaceStorageService] Erro ao salvar nota ${doc.id}: $e');
     }

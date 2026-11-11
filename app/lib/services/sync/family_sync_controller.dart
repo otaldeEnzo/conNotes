@@ -229,6 +229,10 @@ class FamilySyncController extends ChangeNotifier {
     final id = memberMap['device_id'] as String?;
     if (id == null) return;
 
+    if (peerAddress != null) {
+      memberMap['ip'] = peerAddress;
+    }
+
     final idx = members.indexWhere((m) => m['device_id'] == id);
     if (idx >= 0) {
       members[idx] = memberMap;
@@ -261,12 +265,20 @@ class FamilySyncController extends ChangeNotifier {
     syncAllNotesWithFamily();
   }
 
-  /// Transmite todas as notas locais completas (metadados + traços + cards) para os membros da família
-  void syncAllNotesWithFamily() {
-    if (!_isSyncEnabled) return;
-    final allNotes = WorkspaceStorageService.instance.allNotes;
-    for (final note in allNotes) {
-      broadcastNoteUpserted(note);
+  bool _isSyncingAllNotes = false;
+
+  /// Transmite todas as notas locais completas para os membros da família de forma assíncrona não-bloqueante
+  Future<void> syncAllNotesWithFamily() async {
+    if (!_isSyncEnabled || _isSyncingAllNotes) return;
+    _isSyncingAllNotes = true;
+    try {
+      final allNotes = List<NoteDocument>.from(WorkspaceStorageService.instance.allNotes);
+      for (final note in allNotes) {
+        broadcastNoteUpserted(note);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+    } finally {
+      _isSyncingAllNotes = false;
     }
   }
 
@@ -824,10 +836,27 @@ class FamilySyncController extends ChangeNotifier {
   void _updatePeerStatuses(List<SyncDeviceModel> activePeers) {
     final activeMap = {for (final p in activePeers) p.id: p};
     final existingIds = _familyMembers.map((m) => m.id).toSet();
+    bool shouldSaveState = false;
 
     final updatedMembers = _familyMembers.map((member) {
       final activePeer = activeMap[member.id];
       if (activePeer != null) {
+        final parts = activePeer.transportType.split(':');
+        if (parts.length >= 2 && _passportData != null) {
+          final members = _passportData!['members'] as List<dynamic>?;
+          if (members != null) {
+            for (final m in members) {
+              if (m is Map && m['device_id'] == member.id) {
+                if (m['ip'] != parts[0]) {
+                  m['ip'] = parts[0];
+                  m['tcp_port'] = int.tryParse(parts[1]) ?? LanTransportService.defaultPort;
+                  shouldSaveState = true;
+                }
+                break;
+              }
+            }
+          }
+        }
         return member.copyWith(
           transportType: activePeer.transportType,
           formFactor: activePeer.formFactor,
@@ -848,6 +877,9 @@ class FamilySyncController extends ChangeNotifier {
     }
 
     _familyMembers = updatedMembers;
+    if (shouldSaveState) {
+      _saveSyncState();
+    }
     notifyListeners();
 
     if (newPeerFound) {
@@ -863,6 +895,46 @@ class FamilySyncController extends ChangeNotifier {
       deviceId: deviceId!,
       deviceName: deviceName!,
     );
+
+    _registerKnownPersistedPeers();
+  }
+
+  void _registerKnownPersistedPeers() {
+    if (_passportData == null) return;
+    final membersList = _passportData!['members'] as List<dynamic>? ?? [];
+    for (final m in membersList) {
+      final map = Map<String, dynamic>.from(m as Map);
+      final memberId = map['device_id'] as String?;
+      final ip = map['ip'] as String?;
+      final tcpPort = (map['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
+      if (memberId != null && memberId != deviceId && ip != null && ip.isNotEmpty) {
+        transport.lanTransport.registerDirectPeer(
+          id: memberId,
+          name: map['device_name'] as String? ?? 'Dispositivo Pareado',
+          formFactor: map['form_factor'] as String? ?? 'smartphone',
+          ip: ip,
+          tcpPort: tcpPort,
+        );
+        _probePeerTcp(memberId, ip, tcpPort);
+      }
+    }
+  }
+
+  Future<void> _probePeerTcp(String peerId, String ip, int port) async {
+    try {
+      final socket = await Socket.connect(ip, port, timeout: const Duration(seconds: 2));
+      final probe = jsonEncode({
+        'type': 'probe',
+        'sender_id': deviceId,
+        'sender_name': deviceName,
+      });
+      final bytes = utf8.encode(probe);
+      final header = ByteData(4)..setUint32(0, bytes.length, Endian.big);
+      socket.add(header.buffer.asUint8List());
+      socket.add(bytes);
+      await socket.flush();
+      await socket.close();
+    } catch (_) {}
   }
 
   Future<void> _saveSyncState() async {
