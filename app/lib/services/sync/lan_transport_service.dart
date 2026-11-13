@@ -128,7 +128,8 @@ class LanTransportService {
 
   /// Transmite um pacote selado para todos os dispositivos locais conhecidos
   Future<void> broadcastPacket(Uint8List sealedPacket) async {
-    for (final peerId in _discoveredPeers.keys) {
+    final peerIds = _discoveredPeers.keys.toList(growable: false);
+    for (final peerId in peerIds) {
       await sendPacketToPeer(peerId, sealedPacket);
     }
   }

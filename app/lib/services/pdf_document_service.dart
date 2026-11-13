@@ -350,11 +350,17 @@ class PdfDocumentService {
   /// Disposes a specific cached document and releases native Pdfium resources.
   void disposeDocument(String filePath) {
     final doc = _documentCache.remove(filePath);
-    doc?.dispose();
     _pageTextCache.remove(filePath);
     _spatialIndexCache.remove(filePath);
     _outlineCache.remove(filePath);
     _activeDocRefCounts.remove(filePath);
+    if (doc != null) {
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (!_documentCache.containsValue(doc)) {
+          doc.dispose();
+        }
+      });
+    }
   }
 
   /// Disposes all cached documents and text fragments.

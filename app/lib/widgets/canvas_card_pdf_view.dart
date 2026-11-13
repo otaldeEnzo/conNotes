@@ -289,8 +289,8 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
 
     try {
       final doc = await PdfDocumentService.instance.loadDocument(path);
-      PdfDocumentService.instance.retainActiveDocument(path);
       if (!mounted) return;
+      PdfDocumentService.instance.retainActiveDocument(path);
       setState(() {
         _pdfDocument = doc;
         _loadedPdfPath = path;
