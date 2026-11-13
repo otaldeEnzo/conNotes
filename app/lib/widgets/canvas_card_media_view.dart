@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/canvas_card_model.dart';
+import '../services/sync/blob_cas_service.dart';
+import '../services/sync/family_sync_controller.dart';
 import 'svg_icon.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
@@ -62,9 +65,47 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
       return;
     }
 
+    final casHash = widget.card.casBlobHash;
+    if (casHash != null && casHash.isNotEmpty) {
+      final blobFile = BlobCasService.instance.getBlobFile(casHash);
+      if (blobFile != null && blobFile.existsSync()) {
+        try {
+          _cachedBytes = blobFile.readAsBytesSync();
+          return;
+        } catch (_) {}
+      } else {
+        FamilySyncController.instance.requestMissingBlob(casHash, widget.card.id);
+      }
+    }
+
+    if (mediaData.startsWith('cas://')) {
+      final hash = mediaData.substring('cas://'.length);
+      final blobFile = BlobCasService.instance.getBlobFile(hash);
+      if (blobFile != null && blobFile.existsSync()) {
+        try {
+          _cachedBytes = blobFile.readAsBytesSync();
+          return;
+        } catch (_) {}
+      } else {
+        FamilySyncController.instance.requestMissingBlob(hash, widget.card.id);
+        _cachedBytes = null;
+        return;
+      }
+    }
+
     if (mediaData.trimLeft().startsWith('data:image/svg+xml')) {
       _cachedBytes = null;
       return;
+    }
+
+    if (!mediaData.startsWith('data:') && !mediaData.startsWith('http')) {
+      final file = File(mediaData);
+      if (file.existsSync()) {
+        try {
+          _cachedBytes = file.readAsBytesSync();
+          return;
+        } catch (_) {}
+      }
     }
 
     if (mediaData.startsWith('data:')) {

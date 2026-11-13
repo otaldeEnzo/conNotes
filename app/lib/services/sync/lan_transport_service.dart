@@ -50,6 +50,13 @@ class LanTransportService {
     _notifyPeerListeners();
   }
 
+  /// Remove um peer da lista ativa de dispositivos conhecidos
+  void removePeer(String peerId) {
+    if (_discoveredPeers.remove(peerId) != null) {
+      _notifyPeerListeners();
+    }
+  }
+
   /// Inicializa e inicia a escuta e anúncio em rede local
   Future<void> start({
     required String familyKeyHex,

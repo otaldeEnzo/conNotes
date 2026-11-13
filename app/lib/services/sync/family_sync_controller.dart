@@ -11,6 +11,7 @@ import '../../models/sync/sync_operation_model.dart';
 import '../../widgets/ink_models.dart';
 import '../../widgets/note_models.dart';
 import '../../widgets/undo_commands.dart';
+import '../settings_service.dart';
 import '../workspace_storage_service.dart';
 import 'blob_cas_service.dart';
 import 'lan_transport_service.dart';
@@ -107,6 +108,11 @@ class FamilySyncController extends ChangeNotifier {
     if (_passportData != null && _identityData != null) {
       await _startTransport();
       _isSyncEnabled = true;
+      broadcastPresence();
+      unawaited(Future<void>.delayed(const Duration(milliseconds: 500), () {
+        syncAllNotesWithFamily();
+        broadcastAiKeys();
+      }));
     }
 
     // Escuta operações recebidas da rede
@@ -198,6 +204,12 @@ class FamilySyncController extends ChangeNotifier {
       hlc: hlc,
     ));
 
+    broadcastPresence();
+    broadcastAiKeys();
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 300), () {
+      syncAllNotesWithFamily();
+    }));
+
     notifyListeners();
     return true;
   }
@@ -261,11 +273,52 @@ class FamilySyncController extends ChangeNotifier {
 
     notifyListeners();
 
-    // Sincroniza todas as notas com o novo membro da família
+    // Sincroniza todas as notas e chaves de IA com o novo membro da família
+    broadcastPresence();
+    broadcastAiKeys();
     syncAllNotesWithFamily();
   }
 
   bool _isSyncingAllNotes = false;
+
+  /// Transmite presença autenticada na família (via LAN e Nostr)
+  void broadcastPresence() {
+    if (!_isSyncEnabled || currentDeviceMemberMap == null) return;
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'presence',
+      noteId: '__family__',
+      payload: currentDeviceMemberMap!,
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Transmite chaves de API de IA configuradas para outros membros da família
+  void broadcastAiKeys() {
+    if (!_isSyncEnabled) return;
+    final s = SettingsService.instance.currentSettings;
+    final hasAnyKey = s.geminiApiKey.isNotEmpty ||
+        s.openAiApiKey.isNotEmpty ||
+        s.claudeApiKey.isNotEmpty ||
+        s.ollamaEndpointUrl.isNotEmpty;
+    if (!hasAnyKey) return;
+
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'aiKeysShared',
+      noteId: '__family__',
+      payload: {
+        'gemini_api_key': s.geminiApiKey,
+        'openai_api_key': s.openAiApiKey,
+        'claude_api_key': s.claudeApiKey,
+        'ollama_endpoint_url': s.ollamaEndpointUrl,
+        'active_ai_model_id': s.activeAiModelId,
+        'enable_gemini': s.enableGemini,
+        'enable_openai': s.enableOpenAi,
+        'enable_claude': s.enableClaude,
+        'enable_ollama': s.enableOllama,
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
 
   /// Transmite todas as notas locais completas para os membros da família de forma assíncrona não-bloqueante
   Future<void> syncAllNotesWithFamily() async {
@@ -274,7 +327,7 @@ class FamilySyncController extends ChangeNotifier {
     try {
       final allNotes = List<NoteDocument>.from(WorkspaceStorageService.instance.allNotes);
       for (final note in allNotes) {
-        broadcastNoteUpserted(note);
+        await broadcastNoteUpserted(note);
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
     } finally {
@@ -282,25 +335,62 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  /// Revoga o acesso de um dispositivo da família e incrementa a época criptográfica
+  /// Revoga o acesso de um dispositivo da família, propaga na rede e incrementa a época criptográfica
   Future<void> revokeMember(String targetDeviceId) async {
     if (_passportData == null || targetDeviceId == deviceId) return;
 
+    final nextEpoch = familyEpoch + 1;
+
+    // 1. Notifica os demais membros (e o próprio alvo) antes de desconectá-lo
+    if (_isSyncEnabled) {
+      transport.broadcastOperation(SyncOperationModel(
+        type: 'memberRevoked',
+        noteId: '__family__',
+        payload: {
+          'revoked_device_id': targetDeviceId,
+          'family_epoch': nextEpoch,
+        },
+        hlc: _generateLocalHlc(),
+      ));
+    }
+
+    // 2. Remove da lista do passaporte e da tabela de roteamento LAN
     final members = List<Map<String, dynamic>>.from(
       (_passportData!['members'] as List<dynamic>? ?? [])
           .map((m) => Map<String, dynamic>.from(m as Map)),
     );
     members.removeWhere((m) => m['device_id'] == targetDeviceId);
 
-    final nextEpoch = familyEpoch + 1;
     _passportData = {
       ..._passportData!,
       'family_epoch': nextEpoch,
       'members': members,
     };
 
+    transport.lanTransport.removePeer(targetDeviceId);
+
     await _saveSyncState();
     _parseFamilyMembers();
+    notifyListeners();
+  }
+
+  /// Remove este dispositivo da família atual e encerra o transporte
+  Future<void> leaveFamily() async {
+    _isSyncEnabled = false;
+    _passportData = null;
+    _familyMembers = [];
+    _lastHandoffState = null;
+
+    await transport.stop();
+
+    final wsPath = _workspacePath ?? WorkspaceStorageService.instance.workspacePath;
+    final passportFile = File(p.join(wsPath, '.sync', 'family_passport.json'));
+    if (passportFile.existsSync()) {
+      try {
+        await passportFile.delete();
+      } catch (_) {}
+    }
+
     notifyListeners();
   }
 
@@ -412,25 +502,9 @@ class FamilySyncController extends ChangeNotifier {
         ));
       }
     } else if (command is AddCardCommand) {
-      ops.add(SyncOperationModel(
-        type: 'cardUpserted',
-        noteId: note.id,
-        payload: {
-          'note_title': note.title,
-          'card': command.card.toJson(),
-        },
-        hlc: hlc,
-      ));
+      unawaited(_ingestAndBroadcastCardWithBlob(command.card, note));
     } else if (command is UpdateCardCommand) {
-      ops.add(SyncOperationModel(
-        type: 'cardUpserted',
-        noteId: note.id,
-        payload: {
-          'note_title': note.title,
-          'card': command.newCard.toJson(),
-        },
-        hlc: hlc,
-      ));
+      unawaited(_ingestAndBroadcastCardWithBlob(command.newCard, note));
     } else if (command is RemoveCardCommand) {
       ops.add(SyncOperationModel(
         type: 'cardRemoved',
@@ -446,6 +520,48 @@ class FamilySyncController extends ChangeNotifier {
     for (final op in ops) {
       transport.broadcastOperation(op);
     }
+  }
+
+  /// Ingere mídia/PDF local de um card no CAS antes de transmitir seu estado pela rede
+  Future<void> _ingestAndBroadcastCardWithBlob(CanvasCardModel card, NoteDocument note) async {
+    CanvasCardModel updatedCard = card;
+    final localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
+        ? card.pdfPath
+        : ((card.mediaPath != null && card.mediaPath!.isNotEmpty) ? card.mediaPath : null);
+
+    if (localPath != null && !localPath.startsWith('cas://')) {
+      final f = File(localPath);
+      if (f.existsSync()) {
+        final manifest = await BlobCasService.instance.ingestFile(f);
+        if (manifest != null) {
+          updatedCard = card.copyWith(casBlobHash: manifest.blobHash);
+          final idx = note.cards.indexWhere((c) => c.id == card.id);
+          if (idx >= 0) {
+            note.cards[idx] = updatedCard;
+            WorkspaceStorageService.instance.scheduleAutoSave(note);
+          }
+          transport.broadcastOperation(SyncOperationModel(
+            type: 'blobManifest',
+            noteId: note.id,
+            payload: {
+              ...manifest.toJson(),
+              'card_id': card.id,
+            },
+            hlc: _generateLocalHlc(),
+          ));
+        }
+      }
+    }
+
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'cardUpserted',
+      noteId: note.id,
+      payload: {
+        'note_title': note.title,
+        'card': updatedCard.toJson(),
+      },
+      hlc: _generateLocalHlc(),
+    ));
   }
 
   /// Intercepta um comando de Undo e transmite a operação inversa para os outros aparelhos
@@ -499,9 +615,40 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  /// Transmite a criação ou atualização de metadados e conteúdo completo de uma nota
-  void broadcastNoteUpserted(NoteDocument note) {
+  /// Transmite a criação ou atualização de metadados e conteúdo completo de uma nota, ingerindo anexos no CAS
+  Future<void> broadcastNoteUpserted(NoteDocument note) async {
     if (!_isSyncEnabled) return;
+
+    bool updatedCards = false;
+    final List<Map<String, dynamic>> manifestsToBroadcast = [];
+
+    for (int i = 0; i < note.cards.length; i++) {
+      final card = note.cards[i];
+      final localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
+          ? card.pdfPath
+          : ((card.mediaPath != null && card.mediaPath!.isNotEmpty) ? card.mediaPath : null);
+      if (localPath != null && !localPath.startsWith('cas://')) {
+        final f = File(localPath);
+        if (f.existsSync()) {
+          final manifest = await BlobCasService.instance.ingestFile(f);
+          if (manifest != null) {
+            if (card.casBlobHash != manifest.blobHash) {
+              note.cards[i] = card.copyWith(casBlobHash: manifest.blobHash);
+              updatedCards = true;
+            }
+            manifestsToBroadcast.add({
+              ...manifest.toJson(),
+              'card_id': card.id,
+            });
+          }
+        }
+      }
+    }
+
+    if (updatedCards) {
+      WorkspaceStorageService.instance.scheduleAutoSave(note);
+    }
+
     final hlc = _generateLocalHlc();
     final op = SyncOperationModel(
       type: 'noteUpserted',
@@ -514,6 +661,32 @@ class FamilySyncController extends ChangeNotifier {
       hlc: hlc,
     );
     transport.broadcastOperation(op);
+
+    for (final manifestPayload in manifestsToBroadcast) {
+      transport.broadcastOperation(SyncOperationModel(
+        type: 'blobManifest',
+        noteId: note.id,
+        payload: manifestPayload,
+        hlc: _generateLocalHlc(),
+      ));
+    }
+  }
+
+  /// Solicita a outros dispositivos da família os bytes de um anexo CAS ausente localmente
+  Future<void> requestMissingBlob(String blobHash, String cardId) async {
+    if (!_isSyncEnabled || blobHash.isEmpty) return;
+    if (BlobCasService.instance.hasBlob(blobHash)) return;
+
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'blobRequest',
+      noteId: '__blob__',
+      payload: {
+        'blob_hash': blobHash,
+        'card_id': cardId,
+        'requesting_device_id': deviceId,
+      },
+      hlc: _generateLocalHlc(),
+    ));
   }
 
   /// Transmite a coordenada atual da tela para continuidade ("Continuar de onde parei")
@@ -552,7 +725,23 @@ class FamilySyncController extends ChangeNotifier {
   void _handleIncomingOperation(SyncOperationModel op) {
     switch (op.type) {
       case 'memberJoined':
+      case 'presence':
         _applyRemoteMemberJoined(op);
+        break;
+      case 'memberRevoked':
+        _applyRemoteMemberRevoked(op);
+        break;
+      case 'aiKeysShared':
+        _applyRemoteAiKeysShared(op);
+        break;
+      case 'blobManifest':
+        _applyRemoteBlobManifest(op);
+        break;
+      case 'blobRequest':
+        _applyRemoteBlobRequest(op);
+        break;
+      case 'blobChunk':
+        _applyRemoteBlobChunk(op);
         break;
       case 'noteUpserted':
         _applyRemoteNoteUpserted(op);
@@ -578,6 +767,164 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
+  void _applyRemoteMemberRevoked(SyncOperationModel op) {
+    final revokedId = op.payload['revoked_device_id'] as String?;
+    if (revokedId == null || revokedId.isEmpty) return;
+
+    if (revokedId == deviceId) {
+      leaveFamily();
+      return;
+    }
+
+    if (_passportData == null) return;
+    final members = List<Map<String, dynamic>>.from(
+      (_passportData!['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    members.removeWhere((m) => m['device_id'] == revokedId);
+
+    final remoteEpoch = (op.payload['family_epoch'] as num?)?.toInt() ?? (familyEpoch + 1);
+    _passportData = {
+      ..._passportData!,
+      'family_epoch': remoteEpoch > familyEpoch ? remoteEpoch : familyEpoch,
+      'members': members,
+    };
+
+    transport.lanTransport.removePeer(revokedId);
+    _saveSyncState();
+    _parseFamilyMembers();
+    notifyListeners();
+  }
+
+  void _applyRemoteAiKeysShared(SyncOperationModel op) {
+    final current = SettingsService.instance.currentSettings;
+    final remoteGemini = (op.payload['gemini_api_key'] as String?)?.trim() ?? '';
+    final remoteOpenAi = (op.payload['openai_api_key'] as String?)?.trim() ?? '';
+    final remoteClaude = (op.payload['claude_api_key'] as String?)?.trim() ?? '';
+    final remoteOllama = (op.payload['ollama_endpoint_url'] as String?)?.trim() ?? '';
+
+    bool changed = false;
+    String newGemini = current.geminiApiKey;
+    String newOpenAi = current.openAiApiKey;
+    String newClaude = current.claudeApiKey;
+    String newOllama = current.ollamaEndpointUrl;
+    bool enableGemini = current.enableGemini;
+    bool enableOpenAi = current.enableOpenAi;
+    bool enableClaude = current.enableClaude;
+    bool enableOllama = current.enableOllama;
+
+    if (remoteGemini.isNotEmpty && newGemini != remoteGemini) {
+      newGemini = remoteGemini;
+      enableGemini = (op.payload['enable_gemini'] as bool?) ?? true;
+      changed = true;
+    }
+    if (remoteOpenAi.isNotEmpty && newOpenAi != remoteOpenAi) {
+      newOpenAi = remoteOpenAi;
+      enableOpenAi = (op.payload['enable_openai'] as bool?) ?? true;
+      changed = true;
+    }
+    if (remoteClaude.isNotEmpty && newClaude != remoteClaude) {
+      newClaude = remoteClaude;
+      enableClaude = (op.payload['enable_claude'] as bool?) ?? true;
+      changed = true;
+    }
+    if (remoteOllama.isNotEmpty && newOllama != remoteOllama) {
+      newOllama = remoteOllama;
+      enableOllama = (op.payload['enable_ollama'] as bool?) ?? current.enableOllama;
+      changed = true;
+    }
+
+    if (changed) {
+      final updated = current.copyWith(
+        geminiApiKey: newGemini,
+        openAiApiKey: newOpenAi,
+        claudeApiKey: newClaude,
+        ollamaEndpointUrl: newOllama,
+        enableGemini: enableGemini,
+        enableOpenAi: enableOpenAi,
+        enableClaude: enableClaude,
+        enableOllama: enableOllama,
+      );
+      SettingsService.instance.saveSettings(updated, broadcastToFamily: false);
+    }
+  }
+
+  void _applyRemoteBlobManifest(SyncOperationModel op) {
+    final blobHash = op.payload['blob_hash'] as String?;
+    final cardId = op.payload['card_id'] as String? ?? '';
+    if (blobHash == null || blobHash.isEmpty) return;
+
+    if (!BlobCasService.instance.hasBlob(blobHash)) {
+      requestMissingBlob(blobHash, cardId);
+    }
+  }
+
+  Future<void> _applyRemoteBlobRequest(SyncOperationModel op) async {
+    final blobHash = op.payload['blob_hash'] as String?;
+    if (blobHash == null || blobHash.isEmpty) return;
+
+    final file = BlobCasService.instance.getBlobFile(blobHash);
+    if (file == null || !file.existsSync()) return;
+
+    try {
+      final bytes = await file.readAsBytes();
+      const chunkSize = 48 * 1024;
+      final totalChunks = (bytes.length / chunkSize).ceil();
+      final effectiveChunks = totalChunks > 0 ? totalChunks : 1;
+
+      for (int i = 0; i < effectiveChunks; i++) {
+        final start = i * chunkSize;
+        final end = (start + chunkSize < bytes.length) ? start + chunkSize : bytes.length;
+        final slice = bytes.sublist(start, end);
+
+        transport.broadcastOperation(SyncOperationModel(
+          type: 'blobChunk',
+          noteId: '__blob__',
+          payload: {
+            'blob_hash': blobHash,
+            'chunk_index': i,
+            'total_chunks': effectiveChunks,
+            'data_b64': base64Encode(slice),
+          },
+          hlc: _generateLocalHlc(),
+        ));
+        if (effectiveChunks > 1) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+    } catch (e) {
+      debugPrint('[FamilySyncController] Erro ao enviar chunks do blob $blobHash: $e');
+    }
+  }
+
+  Future<void> _applyRemoteBlobChunk(SyncOperationModel op) async {
+    final blobHash = op.payload['blob_hash'] as String?;
+    final chunkIndex = (op.payload['chunk_index'] as num?)?.toInt();
+    final totalChunks = (op.payload['total_chunks'] as num?)?.toInt();
+    final dataB64 = op.payload['data_b64'] as String?;
+
+    if (blobHash == null || chunkIndex == null || totalChunks == null || dataB64 == null) {
+      return;
+    }
+
+    try {
+      final chunkBytes = base64Decode(dataB64);
+      final completed = await BlobCasService.instance.saveChunkAndCheckComplete(
+        blobHash: blobHash,
+        chunkIndex: chunkIndex,
+        totalChunks: totalChunks,
+        chunkData: Uint8List.fromList(chunkBytes),
+      );
+
+      if (completed) {
+        CanvasHistoryController.instance.incrementStrokesVersion();
+        notifyListeners();
+      }
+    } catch (e) {
+      debugPrint('[FamilySyncController] Erro ao processar chunk do blob $blobHash: $e');
+    }
+  }
+
   void _applyRemoteMemberJoined(SyncOperationModel op) {
     if (_passportData == null) return;
     final newMemberId = op.payload['device_id'] as String?;
@@ -588,10 +935,14 @@ class FamilySyncController extends ChangeNotifier {
           .map((m) => Map<String, dynamic>.from(m as Map)),
     );
     final idx = members.indexWhere((m) => m['device_id'] == newMemberId);
+    final bool isTrulyNewMember = idx < 0;
     if (idx >= 0) {
       members[idx] = {...members[idx], ...op.payload};
-    } else {
+    } else if (op.type == 'memberJoined') {
       members.add(Map<String, dynamic>.from(op.payload));
+    } else {
+      // Se for 'presence' de um dispositivo que não está na lista autorizada (ex: revogado), ignora
+      return;
     }
 
     _passportData = {
@@ -601,7 +952,7 @@ class FamilySyncController extends ChangeNotifier {
     _saveSyncState();
     _parseFamilyMembers();
 
-    // Registra o novo membro no transporte LAN se tiver informações de rede
+    // Registra o membro no transporte LAN se tiver informações de rede
     final peerIp = op.payload['ip'] as String?;
     final peerPort = (op.payload['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
     final peerName = op.payload['device_name'] as String? ?? 'Dispositivo Pareado';
@@ -630,7 +981,6 @@ class FamilySyncController extends ChangeNotifier {
         ),
       );
       if (known.id.isEmpty) {
-        // Tenta associar peer temporário recente ou registra pelo menos com id
         final latestTemp = transport.lanTransport.peers.where((p) => p.id.startsWith('peer_')).toList();
         if (latestTemp.isNotEmpty) {
           final temp = latestTemp.last;
@@ -650,8 +1000,10 @@ class FamilySyncController extends ChangeNotifier {
 
     notifyListeners();
 
-    // Quando um membro entra, envia todas as nossas notas para ele
-    syncAllNotesWithFamily();
+    if (isTrulyNewMember || op.type == 'memberJoined') {
+      broadcastAiKeys();
+      syncAllNotesWithFamily();
+    }
   }
 
   /// Aplica a criação ou atualização completa de uma nota recebida via sync (CRDT Union)
@@ -670,6 +1022,12 @@ class FamilySyncController extends ChangeNotifier {
           id: noteId,
           title: title,
         );
+      }
+      for (final card in newDoc.cards) {
+        final hash = card.casBlobHash;
+        if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
+          unawaited(requestMissingBlob(hash, card.id));
+        }
       }
       await WorkspaceStorageService.instance.saveNote(newDoc);
       CanvasHistoryController.instance.incrementStrokesVersion();
@@ -690,11 +1048,18 @@ class FamilySyncController extends ChangeNotifier {
         }
       }
 
-      final localCardIds = existing.cards.map((c) => c.id).toSet();
-      for (final c in remoteDoc.cards) {
-        if (!localCardIds.contains(c.id)) {
-          existing.cards.add(c);
+      for (final remoteCard in remoteDoc.cards) {
+        final idx = existing.cards.indexWhere((c) => c.id == remoteCard.id);
+        if (idx < 0) {
+          existing.cards.add(remoteCard);
           changed = true;
+        } else if (existing.cards[idx].casBlobHash == null && remoteCard.casBlobHash != null) {
+          existing.cards[idx] = existing.cards[idx].copyWith(casBlobHash: remoteCard.casBlobHash);
+          changed = true;
+        }
+        final hash = remoteCard.casBlobHash;
+        if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
+          unawaited(requestMissingBlob(hash, remoteCard.id));
         }
       }
 
@@ -780,6 +1145,11 @@ class FamilySyncController extends ChangeNotifier {
       final cardJson = op.payload['card'] as Map<String, dynamic>;
       final card = CanvasCardModel.fromJson(cardJson);
 
+      final hash = card.casBlobHash;
+      if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
+        unawaited(requestMissingBlob(hash, card.id));
+      }
+
       final index = note.cards.indexWhere((c) => c.id == card.id);
       if (index >= 0) {
         note.cards[index] = card;
@@ -834,11 +1204,22 @@ class FamilySyncController extends ChangeNotifier {
   }
 
   void _updatePeerStatuses(List<SyncDeviceModel> activePeers) {
-    final activeMap = {for (final p in activePeers) p.id: p};
+    if (_passportData == null) return;
+    final authorizedMemberIds = (_passportData!['members'] as List<dynamic>? ?? [])
+        .map((m) => (m as Map)['device_id'] as String?)
+        .whereType<String>()
+        .toSet();
+
+    final activeMap = {
+      for (final p in activePeers)
+        if (authorizedMemberIds.contains(p.id)) p.id: p
+    };
     final existingIds = _familyMembers.map((m) => m.id).toSet();
     bool shouldSaveState = false;
 
-    final updatedMembers = _familyMembers.map((member) {
+    final updatedMembers = _familyMembers
+        .where((member) => authorizedMemberIds.contains(member.id))
+        .map((member) {
       final activePeer = activeMap[member.id];
       if (activePeer != null) {
         final parts = activePeer.transportType.split(':');
@@ -868,9 +1249,9 @@ class FamilySyncController extends ChangeNotifier {
     }).toList();
 
     bool newPeerFound = false;
-    // Auto-registra membros da família recém-pareados descobertos pelo beacon autenticado da família
+    // Registra apenas peers que constam oficialmente na lista autorizada do passaporte
     for (final peer in activePeers) {
-      if (!existingIds.contains(peer.id)) {
+      if (authorizedMemberIds.contains(peer.id) && !existingIds.contains(peer.id)) {
         updatedMembers.add(peer.copyWith(isCurrentDevice: peer.id == deviceId));
         newPeerFound = true;
       }
@@ -883,6 +1264,7 @@ class FamilySyncController extends ChangeNotifier {
     notifyListeners();
 
     if (newPeerFound) {
+      broadcastAiKeys();
       syncAllNotesWithFamily();
     }
   }
@@ -897,6 +1279,7 @@ class FamilySyncController extends ChangeNotifier {
     );
 
     _registerKnownPersistedPeers();
+    unawaited(_probeSubnetPeersTcp());
   }
 
   void _registerKnownPersistedPeers() {
@@ -920,20 +1303,86 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  Future<void> _probePeerTcp(String peerId, String ip, int port) async {
+  /// Varre a sub-rede local via TCP na porta padrão para reconectar membros mesmo com bloqueio de UDP Broadcast
+  Future<void> _probeSubnetPeersTcp() async {
+    if (familySecretKeyHex == null || currentDeviceMemberMap == null) return;
+
     try {
-      final socket = await Socket.connect(ip, port, timeout: const Duration(seconds: 2));
-      final probe = jsonEncode({
-        'type': 'probe',
-        'sender_id': deviceId,
-        'sender_name': deviceName,
-      });
-      final bytes = utf8.encode(probe);
-      final header = ByteData(4)..setUint32(0, bytes.length, Endian.big);
-      socket.add(header.buffer.asUint8List());
-      socket.add(bytes);
+      final interfaces = await NetworkInterface.list(
+        includeLoopback: false,
+        type: InternetAddressType.IPv4,
+      );
+      final Set<String> prefixes = {};
+      final Set<String> localIps = {};
+
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          localIps.add(ip);
+          final parts = ip.split('.');
+          if (parts.length == 4) {
+            prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+          }
+        }
+      }
+
+      final presenceOp = SyncOperationModel(
+        type: 'presence',
+        noteId: '__family__',
+        payload: currentDeviceMemberMap!,
+        hlc: _generateLocalHlc(),
+      );
+      final sealedPresence = bridge.syncSealDiff(
+        familyKeyHex: familySecretKeyHex!,
+        diffJson: jsonEncode(presenceOp.toJson()),
+      );
+      if (sealedPresence == null) return;
+      final sealedBytes = Uint8List.fromList(utf8.encode(sealedPresence));
+
+      for (final prefix in prefixes) {
+        const batchSize = 32;
+        for (int start = 1; start <= 254; start += batchSize) {
+          if (!_isSyncEnabled) return;
+          final futures = <Future<void>>[];
+          final end = (start + batchSize - 1).clamp(1, 254);
+          for (int i = start; i <= end; i++) {
+            final targetIp = '$prefix.$i';
+            if (localIps.contains(targetIp)) continue;
+            futures.add(_trySendSealedPresenceTcp(targetIp, LanTransportService.defaultPort, sealedBytes));
+          }
+          await Future.wait(futures);
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _trySendSealedPresenceTcp(String ip, int port, Uint8List sealedPacket) async {
+    try {
+      final socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 220));
+      final lengthBytes = ByteData(4)..setUint32(0, sealedPacket.length, Endian.big);
+      socket.add(lengthBytes.buffer.asUint8List());
+      socket.add(sealedPacket);
       await socket.flush();
       await socket.close();
+    } catch (_) {}
+  }
+
+  Future<void> _probePeerTcp(String peerId, String ip, int port) async {
+    if (familySecretKeyHex == null || currentDeviceMemberMap == null) return;
+    try {
+      final presenceOp = SyncOperationModel(
+        type: 'presence',
+        noteId: '__family__',
+        payload: currentDeviceMemberMap!,
+        hlc: _generateLocalHlc(),
+      );
+      final sealed = bridge.syncSealDiff(
+        familyKeyHex: familySecretKeyHex!,
+        diffJson: jsonEncode(presenceOp.toJson()),
+      );
+      if (sealed == null) return;
+      final sealedBytes = Uint8List.fromList(utf8.encode(sealed));
+      await _trySendSealedPresenceTcp(ip, port, sealedBytes);
     } catch (_) {}
   }
 

@@ -2174,64 +2174,19 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     onCommitStroke: (newStroke) {
                       final n = _currentNote;
                       if (n != null) {
-                        InkStroke strokeToAdd = newStroke;
+                        final strokeToAdd = newStroke;
                         bool cardAttachmentChanged = false;
-                        // Se >= 50% dos pontos do traço estiverem dentro da área de imagem da mídia ou do PDF
-                        if (newStroke.points.isNotEmpty && n.cards.isNotEmpty) {
-                          final strokeBounds = newStroke.boundingBox ?? SelectionGeometry.computeStrokeBounds(newStroke);
-                          for (final card in n.cards) {
-                            if (card.cardType == CardType.media) {
-                              final imgRect = Rect.fromLTWH(
-                                card.x,
-                                card.y + 28.0,
-                                card.width,
-                                math.max(1.0, card.height - 28.0),
+
+                        // Se o traço veio explicitamente com parentCardId (ex: draw-over em mídia), anexa ao card correspondente
+                        if (strokeToAdd.parentCardId != null && n.cards.isNotEmpty) {
+                          final cardIdx = n.cards.indexWhere((c) => c.id == strokeToAdd.parentCardId);
+                          if (cardIdx >= 0) {
+                            final card = n.cards[cardIdx];
+                            if (!card.attachedStrokeIds.contains(strokeToAdd.id)) {
+                              n.cards[cardIdx] = card.copyWith(
+                                attachedStrokeIds: [...card.attachedStrokeIds, strokeToAdd.id],
                               );
-                              if (!imgRect.overlaps(strokeBounds)) continue;
-                              int pointsInside = 0;
-                              for (final p in newStroke.points) {
-                                if (imgRect.contains(p.point)) {
-                                  pointsInside++;
-                                }
-                              }
-                              final overlapRatio = pointsInside / newStroke.points.length;
-                              if (overlapRatio >= 0.5) {
-                                strokeToAdd = newStroke.copyWith(parentCardId: card.id);
-                                if (!card.attachedStrokeIds.contains(newStroke.id)) {
-                                  final cardIdx = n.cards.indexOf(card);
-                                  n.cards[cardIdx] = card.copyWith(
-                                    attachedStrokeIds: [...card.attachedStrokeIds, newStroke.id],
-                                  );
-                                  cardAttachmentChanged = true;
-                                }
-                                break;
-                              }
-                            } else if (card.cardType == CardType.pdf) {
-                              final pdfRect = Rect.fromLTWH(
-                                card.x,
-                                card.y,
-                                card.width,
-                                card.height,
-                              );
-                              if (!pdfRect.overlaps(strokeBounds)) continue;
-                              int pointsInside = 0;
-                              for (final p in newStroke.points) {
-                                if (pdfRect.contains(p.point)) {
-                                  pointsInside++;
-                                }
-                              }
-                              final overlapRatio = pointsInside / newStroke.points.length;
-                              if (overlapRatio >= 0.5) {
-                                strokeToAdd = newStroke.copyWith(parentCardId: card.id);
-                                if (!card.attachedStrokeIds.contains(newStroke.id)) {
-                                  final cardIdx = n.cards.indexOf(card);
-                                  n.cards[cardIdx] = card.copyWith(
-                                    attachedStrokeIds: [...card.attachedStrokeIds, newStroke.id],
-                                  );
-                                  cardAttachmentChanged = true;
-                                }
-                                break;
-                              }
+                              cardAttachmentChanged = true;
                             }
                           }
                         }

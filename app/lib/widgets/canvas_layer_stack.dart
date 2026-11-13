@@ -497,10 +497,14 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
 
     final attachedIds = <String>{};
     for (final card in widget.note.cards) {
-      final hasActiveRenderer = (card.cardType == CardType.media && card.isDrawOverMode == true) ||
-          (card.cardType == CardType.pdf && card.pageAttachedStrokeIds.isNotEmpty);
-      if (hasActiveRenderer && card.attachedStrokeIds.isNotEmpty) {
+      if (card.cardType == CardType.media && card.isDrawOverMode == true) {
         attachedIds.addAll(card.attachedStrokeIds);
+      } else if (card.cardType == CardType.pdf) {
+        final activePage = card.currentPdfPage;
+        final pageStrokes = card.pageAttachedStrokeIds[activePage];
+        if (pageStrokes != null && pageStrokes.isNotEmpty) {
+          attachedIds.addAll(pageStrokes);
+        }
       }
     }
     if (hideSelected) {

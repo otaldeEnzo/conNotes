@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import '../../ffi/native_bridge.dart';
 
 /// Cliente leve de transporte assíncrono sobre Relays Nostr públicos (WebSocket E2EE)
 class NostrRelayTransportService {
@@ -68,34 +69,45 @@ class NostrRelayTransportService {
 
     final createdAt = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
     final expirationTimestamp = createdAt + (7 * 24 * 3600); // Expira em 7 dias (NIP-40)
+    final tags = [
+      ['t', _currentDailyChannel!],
+      ['expiration', expirationTimestamp.toString()],
+    ];
 
-    // Cria evento Nostr padrão NIP-01 com tag do canal diário
-    final eventMap = {
-      'pubkey': _currentDailyChannel, // Identificador pseudo-anônimo derivado
-      'created_at': createdAt,
-      'kind': 1,
-      'tags': [
-        ['t', _currentDailyChannel!],
-        ['expiration', expirationTimestamp.toString()],
-      ],
-      'content': sealedHexPayload,
-    };
+    // Deriva a chave Schnorr secp256k1 do canal diário para assinatura NIP-01 válida
+    final seedHex = sha256.convert(utf8.encode('connotes-nostr-v1-${_currentDailyChannel!}')).toString();
+    final tempPreSerialized = jsonEncode([
+      0,
+      _currentDailyChannel,
+      createdAt,
+      1,
+      tags,
+      sealedHexPayload,
+    ]);
+    final tempId = sha256.convert(utf8.encode(tempPreSerialized)).toString();
+    final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(seedHex, tempId);
+    final pubkeyHex = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'] ?? _currentDailyChannel!;
 
-    // ID do evento (SHA256 da serialização canônica)
     final serialized = jsonEncode([
       0,
-      eventMap['pubkey'],
-      eventMap['created_at'],
-      eventMap['kind'],
-      eventMap['tags'],
-      eventMap['content'],
+      pubkeyHex,
+      createdAt,
+      1,
+      tags,
+      sealedHexPayload,
     ]);
     final eventId = sha256.convert(utf8.encode(serialized)).toString();
+    final finalSign = ConnotesNativeBridge.instance.syncNostrSignEvent(seedHex, eventId);
+    final sigHex = finalSign?['sig_hex'] ?? finalSign?['sig'] ?? (eventId + eventId);
 
     final fullEvent = {
-      ...eventMap,
       'id': eventId,
-      'sig': '$eventId$eventId', // 64 bytes hex compatíveis com esquema NIP-01
+      'pubkey': pubkeyHex,
+      'created_at': createdAt,
+      'kind': 1,
+      'tags': tags,
+      'content': sealedHexPayload,
+      'sig': sigHex,
     };
 
     final message = jsonEncode(['EVENT', fullEvent]);

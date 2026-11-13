@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +9,8 @@ import '../models/pdf_internal_object_models.dart';
 import '../models/pdf_text_selection_models.dart';
 import '../services/cards_telemetry_controller.dart';
 import '../services/pdf_document_service.dart';
+import '../services/sync/blob_cas_service.dart';
+import '../services/sync/family_sync_controller.dart';
 import '../services/pdf_region_crop_helper.dart';
 import '../services/pdf_search_engine.dart';
 import '../services/stem_card_formatter_service.dart';
@@ -272,7 +275,42 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
   }
 
   Future<void> _loadPdfDocument() async {
-    final path = widget.card.pdfPath;
+    var path = widget.card.pdfPath;
+    final casHash = widget.card.casBlobHash;
+
+    if (casHash != null && casHash.isNotEmpty) {
+      final blobFile = BlobCasService.instance.getBlobFile(casHash);
+      if (blobFile != null && blobFile.existsSync()) {
+        path = blobFile.path;
+      } else {
+        FamilySyncController.instance.requestMissingBlob(casHash, widget.card.id);
+        if (path == null || !File(path).existsSync()) {
+          if (mounted) {
+            setState(() {
+              _pdfDocument = null;
+              _loadedPdfPath = null;
+            });
+          }
+          return;
+        }
+      }
+    } else if (path != null && path.startsWith('cas://')) {
+      final hash = path.substring('cas://'.length);
+      final blobFile = BlobCasService.instance.getBlobFile(hash);
+      if (blobFile != null && blobFile.existsSync()) {
+        path = blobFile.path;
+      } else {
+        FamilySyncController.instance.requestMissingBlob(hash, widget.card.id);
+        if (mounted) {
+          setState(() {
+            _pdfDocument = null;
+            _loadedPdfPath = null;
+          });
+        }
+        return;
+      }
+    }
+
     if (path == null || path.isEmpty) {
       if (mounted) {
         setState(() {

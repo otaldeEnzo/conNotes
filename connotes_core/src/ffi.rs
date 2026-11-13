@@ -516,6 +516,45 @@ pub extern "C" fn connotes_sync_slice_blob(file_bytes_ptr: *const u8, len: usize
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// Assina um evento Nostr com BIP-340 Schnorr derivando o par de chaves a partir de uma semente (hex de 32 bytes)
+#[no_mangle]
+pub extern "C" fn connotes_sync_nostr_sign_event(
+    seed_hex_ptr: *const c_char,
+    event_id_hex_ptr: *const c_char,
+) -> *mut c_char {
+    if seed_hex_ptr.is_null() || event_id_hex_ptr.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let seed_str = unsafe { CStr::from_ptr(seed_hex_ptr) }.to_str().ok()?;
+        let event_id_str = unsafe { CStr::from_ptr(event_id_hex_ptr) }.to_str().ok()?;
+
+        let seed_vec = hex_decode(seed_str)?;
+        let event_id_vec = hex_decode(event_id_str)?;
+
+        if seed_vec.len() != 32 || event_id_vec.len() != 32 {
+            return None;
+        }
+
+        let mut seed_32 = [0u8; 32];
+        seed_32.copy_from_slice(&seed_vec);
+
+        let mut event_id_32 = [0u8; 32];
+        event_id_32.copy_from_slice(&event_id_vec);
+
+        let (pubkey, sig) = crate::sync::crypto::nostr_sign_schnorr(&seed_32, &event_id_32).ok()?;
+
+        let json = serde_json::json!({
+            "pubkey": hex_encode(&pubkey),
+            "sig": hex_encode(&sig),
+        });
+
+        Some(into_raw_cstring(json.to_string()))
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -572,6 +611,23 @@ mod tests {
         assert_eq!(meta_json["size_bytes"], 128 * 1024);
 
         connotes_free_string(meta_ptr);
+    }
+
+    #[test]
+    fn test_ffi_sync_nostr_sign_event() {
+        let seed = CString::new("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+        let ev_id = CString::new("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").unwrap();
+        let res_ptr = connotes_sync_nostr_sign_event(seed.as_ptr(), ev_id.as_ptr());
+        assert!(!res_ptr.is_null());
+
+        let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_str().unwrap();
+        let res_json: serde_json::Value = serde_json::from_str(res_str).unwrap();
+        assert!(res_json["pubkey"].is_string());
+        assert!(res_json["sig"].is_string());
+        assert_eq!(res_json["pubkey"].as_str().unwrap().len(), 64);
+        assert_eq!(res_json["sig"].as_str().unwrap().len(), 128);
+
+        connotes_free_string(res_ptr);
     }
 }
 

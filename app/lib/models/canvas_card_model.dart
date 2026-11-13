@@ -268,6 +268,7 @@ class CanvasCardModel {
   double? sourceBoundsY;
   double? sourceBoundsWidth;
   double? sourceBoundsHeight;
+  String? casBlobHash;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -322,6 +323,7 @@ class CanvasCardModel {
     this.sourceBoundsY,
     this.sourceBoundsWidth,
     this.sourceBoundsHeight,
+    this.casBlobHash,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -862,6 +864,7 @@ class CanvasCardModel {
     double? sourceBoundsY,
     double? sourceBoundsWidth,
     double? sourceBoundsHeight,
+    String? casBlobHash,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -930,6 +933,7 @@ class CanvasCardModel {
       sourceBoundsY: sourceBoundsY ?? this.sourceBoundsY,
       sourceBoundsWidth: sourceBoundsWidth ?? this.sourceBoundsWidth,
       sourceBoundsHeight: sourceBoundsHeight ?? this.sourceBoundsHeight,
+      casBlobHash: casBlobHash ?? this.casBlobHash,
       pageAttachedStrokeIds: (pageAttachedStrokeIds ?? this.pageAttachedStrokeIds)
           .map((k, v) => MapEntry(k, List<String>.from(v))),
       excludedPageIndices:
@@ -948,6 +952,7 @@ class CanvasCardModel {
   Map<String, dynamic> toMap() {
     return {
       'id': id,
+      'casBlobHash': casBlobHash,
       'cardType': cardType.name,
       'title': title,
       'x': x,
@@ -1169,6 +1174,7 @@ class CanvasCardModel {
       sourceBoundsY: (map['sourceBoundsY'] as num?)?.toDouble(),
       sourceBoundsWidth: (map['sourceBoundsWidth'] as num?)?.toDouble(),
       sourceBoundsHeight: (map['sourceBoundsHeight'] as num?)?.toDouble(),
+      casBlobHash: map['casBlobHash']?.toString(),
       pageAttachedStrokeIds: parsedPageAttachedStrokes,
       excludedPageIndices: parsedExcludedPages,
       bookmarkedPages: parsedBookmarkedPages,

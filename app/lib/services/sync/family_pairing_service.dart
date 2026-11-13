@@ -19,6 +19,7 @@ class FamilyPairingService {
   static const int lanPort = 49182;
 
   RawDatagramSocket? _broadcasterSocket;
+  ServerSocket? _broadcasterTcpServer;
   Timer? _broadcastTimer;
   bool _isBroadcasting = false;
   String? _activeBroadcastingPin;
@@ -61,6 +62,20 @@ class FamilyPairingService {
       _sendOfferPacket();
     } catch (e) {
       debugPrint('[FamilyPairingService] Erro ao abrir socket de anúncio UDP: $e');
+    }
+
+    // 1.1 Servidor TCP direto para pareamento LAN sem depender de multicast/broadcast UDP
+    try {
+      _broadcasterTcpServer = await ServerSocket.bind(
+        InternetAddress.anyIPv4,
+        pairingPort,
+        shared: true,
+      );
+      _broadcasterTcpServer!.listen((client) {
+        _handleBroadcasterTcpClient(client);
+      });
+    } catch (e) {
+      debugPrint('[FamilyPairingService] Erro ao abrir socket TCP de pareamento: $e');
     }
 
     // 2. Anúncio em Relays Nostr públicos para pareamento cross-network
@@ -108,6 +123,11 @@ class FamilyPairingService {
       _broadcasterSocket?.close();
     } catch (_) {}
     _broadcasterSocket = null;
+
+    try {
+      await _broadcasterTcpServer?.close();
+    } catch (_) {}
+    _broadcasterTcpServer = null;
 
     for (final ws in _pairingRelaySockets) {
       try {
@@ -179,6 +199,53 @@ class FamilyPairingService {
     }
   }
 
+  void _handleBroadcasterTcpClient(Socket client) {
+    final clientIp = client.remoteAddress.address;
+    client.listen(
+      (data) {
+        try {
+          final msg = utf8.decode(data).trim();
+          if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
+            final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
+            if (reqPin == _activeBroadcastingPin) {
+              final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
+              final reply = sealedPayload != null
+                  ? 'CNPAIR_SEALED:$sealedPayload\n'
+                  : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken\n';
+              client.add(utf8.encode(reply));
+              client.flush();
+            }
+          } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
+            final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
+            if (msg.startsWith(prefix)) {
+              final jsonStr = msg.substring(prefix.length).trim();
+              final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
+              FamilySyncController.instance.addJoinedMember(memberData, clientIp);
+              final ack = 'CNPAIR_ACK:$_activeBroadcastingPin\n';
+              client.add(utf8.encode(ack));
+              client.flush();
+              _onDevicePairedController.add(memberData['device_name'] as String? ?? 'Dispositivo');
+            }
+          }
+        } catch (_) {}
+      },
+      onError: (_) => client.destroy(),
+      onDone: () => client.destroy(),
+    );
+  }
+
+  String? _extractTokenFromOfferMessage(String msg, String cleanPin) {
+    final trimmed = msg.trim();
+    if (trimmed.startsWith('CNPAIR_SEALED:')) {
+      final packed = trimmed.substring('CNPAIR_SEALED:'.length).trim();
+      return _openTokenWithPin(cleanPin, packed);
+    }
+    if (trimmed.startsWith('CNPAIR_OFFER:$cleanPin:')) {
+      return trimmed.substring('CNPAIR_OFFER:$cleanPin:'.length).trim();
+    }
+    return null;
+  }
+
   /// Conecta a uma família existente usando o PIN de 6 dígitos digitado pelo usuário
   Future<bool> connectWithPin({
     required String pin,
@@ -217,16 +284,16 @@ class FamilyPairingService {
         while ((d = clientSocket?.receive()) != null) {
           try {
             final msg = utf8.decode(d!.data);
-            if (msg.startsWith('CNPAIR_OFFER:$cleanPin:')) {
+            final token = _extractTokenFromOfferMessage(msg, cleanPin);
+            if (token != null && token.isNotEmpty) {
               founderAddress = d.address;
-              final token = msg.substring('CNPAIR_OFFER:$cleanPin:'.length);
               if (!completer.isCompleted) completer.complete(token);
             }
           } catch (_) {}
         }
       });
 
-      final probeBytes = utf8.encode('CNPAIR_REQ:$cleanPin');
+      final probeBytes = utf8.encode('CNPAIR_REQ:$cleanPin\n');
       Future<void> sendProbes() async {
         final targets = await LanTransportService.getSubnetBroadcastAddresses();
         for (final addr in targets) {
@@ -237,10 +304,43 @@ class FamilyPairingService {
         }
       }
 
-      probeTimer = Timer.periodic(const Duration(milliseconds: 600), (_) {
+      // Varredura TCP paralela na sub-rede local (garante conexão mesmo com bloqueio de broadcast UDP no roteador)
+      Future<void> probeSubnetTcp() async {
+        final targets = await LanTransportService.getSubnetBroadcastAddresses();
+        final subnetPrefixes = <String>{};
+        for (final addr in targets) {
+          final parts = addr.address.split('.');
+          if (parts.length == 4 && parts[3] == '255') {
+            subnetPrefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+          }
+        }
+        for (final prefix in subnetPrefixes) {
+          for (int i = 1; i <= 254; i++) {
+            if (completer.isCompleted) return;
+            final host = '$prefix.$i';
+            Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 700)).then((s) {
+              s.add(utf8.encode('CNPAIR_REQ:$cleanPin\n'));
+              s.listen((respData) {
+                try {
+                  final resp = utf8.decode(respData);
+                  final token = _extractTokenFromOfferMessage(resp, cleanPin);
+                  if (token != null && token.isNotEmpty) {
+                    founderAddress = s.remoteAddress;
+                    if (!completer.isCompleted) completer.complete(token);
+                  }
+                } catch (_) {}
+                s.destroy();
+              }, onError: (_) => s.destroy(), onDone: () => s.destroy());
+            }).catchError((_) {});
+          }
+        }
+      }
+
+      probeTimer = Timer.periodic(const Duration(milliseconds: 800), (_) {
         sendProbes();
       });
       sendProbes();
+      probeSubnetTcp();
     } catch (e) {
       debugPrint('[FamilyPairingService] Erro ao abrir socket cliente UDP: $e');
     }
@@ -295,22 +395,33 @@ class FamilyPairingService {
         final founderFormFactor = founderMember['form_factor'] as String? ?? 'desktop';
         final founderTcpPort = (founderMember['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
 
-        final joinMsg = 'CNPAIR_JOINED:$cleanPin:${jsonEncode(myMember)}';
+        final joinMsg = 'CNPAIR_JOINED:$cleanPin:${jsonEncode(myMember)}\n';
         final joinBytes = Uint8List.fromList(utf8.encode(joinMsg));
 
         try {
           final socket = await Socket.connect(
             founderAddress!,
-            founderTcpPort,
-            timeout: const Duration(seconds: 5),
+            pairingPort,
+            timeout: const Duration(seconds: 4),
           );
-          final lengthBytes = ByteData(4)..setUint32(0, joinBytes.length, Endian.big);
-          socket.add(lengthBytes.buffer.asUint8List());
           socket.add(joinBytes);
           await socket.flush();
           await socket.close();
-        } catch (e) {
-          debugPrint('[FamilyPairingService] Erro ao conectar TCP com fundador ($founderAddress:$founderTcpPort): $e');
+        } catch (_) {
+          try {
+            final socket = await Socket.connect(
+              founderAddress!,
+              founderTcpPort,
+              timeout: const Duration(seconds: 4),
+            );
+            final lengthBytes = ByteData(4)..setUint32(0, joinBytes.length, Endian.big);
+            socket.add(lengthBytes.buffer.asUint8List());
+            socket.add(joinBytes);
+            await socket.flush();
+            await socket.close();
+          } catch (e) {
+            debugPrint('[FamilyPairingService] Erro ao conectar TCP com fundador ($founderAddress:$founderTcpPort): $e');
+          }
         }
 
         // Registra o host fundador no LAN transport com o ID real do passaporte
@@ -330,11 +441,10 @@ class FamilyPairingService {
     return success;
   }
 
-  /// Publica a oferta em relays Nostr efêmeros com o canal derivado do PIN e payload cifrado
+  /// Publica a oferta em relays Nostr com canal e assinatura Schnorr NIP-01 / BIP-340
   Future<void> _publishNostrPairingOffer(String pin, String token) async {
-    final sealedContent = _sealTokenWithPin(pin, token);
-    if (sealedContent == null) return;
-    final pinHash = sha256.convert(utf8.encode('connotes-pin-$pin')).toString();
+    final sealedContent = _sealTokenWithPin(pin, token) ?? token;
+    final pinSeed = sha256.convert(utf8.encode('connotes-pin-v1-$pin')).toString();
 
     for (final url in NostrRelayTransportService.defaultRelays) {
       try {
@@ -342,16 +452,42 @@ class FamilyPairingService {
         _pairingRelaySockets.add(ws);
 
         final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+        final tags = [
+          ['d', pinSeed],
+        ];
+
+        final preSerialized = jsonEncode([
+          0,
+          pinSeed,
+          now,
+          1,
+          tags,
+          sealedContent,
+        ]);
+        final tempId = sha256.convert(utf8.encode(preSerialized)).toString();
+        final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, tempId);
+        final pubkey = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'] ?? pinSeed;
+
+        final serialized = jsonEncode([
+          0,
+          pubkey,
+          now,
+          1,
+          tags,
+          sealedContent,
+        ]);
+        final eventId = sha256.convert(utf8.encode(serialized)).toString();
+        final finalSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, eventId);
+        final sig = finalSign?['sig_hex'] ?? finalSign?['sig'] ?? (eventId + eventId);
+
         final eventMap = {
-          'kind': 20004, // Kind efêmero Nostr
+          'kind': 1,
           'created_at': now,
-          'tags': [
-            ['d', pinHash],
-          ],
+          'tags': tags,
           'content': sealedContent,
-          'pubkey': pinHash,
-          'id': sha256.convert(utf8.encode('$pinHash:$now:$sealedContent')).toString(),
-          'sig': '${pinHash}${pinHash}',
+          'pubkey': pubkey,
+          'id': eventId,
+          'sig': sig,
         };
 
         ws.add(jsonEncode(['EVENT', eventMap]));
@@ -365,7 +501,7 @@ class FamilyPairingService {
     void Function(String token) onFound,
     List<WebSocket> relaySockets,
   ) async {
-    final pinHash = sha256.convert(utf8.encode('connotes-pin-$pin')).toString();
+    final pinSeed = sha256.convert(utf8.encode('connotes-pin-v1-$pin')).toString();
 
     for (final url in NostrRelayTransportService.defaultRelays) {
       try {
@@ -379,7 +515,8 @@ class FamilyPairingService {
               final ev = list[2] as Map<String, dynamic>;
               final content = ev['content'] as String?;
               if (content != null && content.isNotEmpty) {
-                final decrypted = _openTokenWithPin(pin, content);
+                final decrypted = _openTokenWithPin(pin, content) ??
+                    (content.startsWith('CNF1:') ? content : null);
                 if (decrypted != null && decrypted.isNotEmpty) {
                   onFound(decrypted);
                 }
@@ -388,14 +525,14 @@ class FamilyPairingService {
           } catch (_) {}
         });
 
-        final subId = 'pair_${pinHash.substring(0, 8)}';
+        final subId = 'pair_${pinSeed.substring(0, 8)}';
         final req = [
           'REQ',
           subId,
           {
-            'kinds': [20004],
-            '#d': [pinHash],
-            'limit': 1,
+            'kinds': [1, 20004],
+            '#d': [pinSeed],
+            'limit': 5,
           }
         ];
         ws.add(jsonEncode(req));

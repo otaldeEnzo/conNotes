@@ -1447,15 +1447,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           if (ctx.activeTool == 'pen' || ctx.activeTool == 'shapes') {
             final finishedStroke = _inkHandler.finishStroke();
             if (finishedStroke != null) {
-              String? targetCardId = _activeDrawOverCardId;
-              if (targetCardId == null && finishedStroke.points.isNotEmpty) {
-                final firstPoint = finishedStroke.points.first.point;
-                final cardAtPoint = ctx.findCardAtPoint(firstPoint);
-                if (cardAtPoint != null && cardAtPoint.cardType == CardType.media) {
-                  targetCardId = cardAtPoint.id;
-                }
-              }
-
+              final targetCardId = _activeDrawOverCardId;
               final strokeToCommit = targetCardId != null
                   ? finishedStroke.copyWith(parentCardId: targetCardId)
                   : finishedStroke;

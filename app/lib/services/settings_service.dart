@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import '../widgets/settings_models.dart';
+import 'sync/family_sync_controller.dart';
 
 /// Serviço Singleton responsável pela persistência Local-First das configurações do conNotes.
 class SettingsService extends ChangeNotifier {
@@ -175,9 +176,15 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// Salva as configurações de forma assíncrona e atômica no disco local (separando chaves de API em AppData)
-  Future<void> saveSettings(AppSettingsState settings) {
+  Future<void> saveSettings(AppSettingsState settings, {bool broadcastToFamily = true}) {
+    final prevSettings = _settings;
     _settings = settings;
     notifyListeners();
+
+    final aiKeysChanged = prevSettings.geminiApiKey != settings.geminiApiKey ||
+        prevSettings.openAiApiKey != settings.openAiApiKey ||
+        prevSettings.claudeApiKey != settings.claudeApiKey ||
+        prevSettings.ollamaEndpointUrl != settings.ollamaEndpointUrl;
 
     final prev = _saveQueue;
     final completer = Completer<void>();
@@ -191,6 +198,9 @@ class SettingsService extends ChangeNotifier {
       }
       try {
         await _performSave(settings);
+        if (broadcastToFamily && aiKeysChanged) {
+          FamilySyncController.instance.broadcastAiKeys();
+        }
       } finally {
         completer.complete();
       }

@@ -118,7 +118,7 @@ class SyncTransportCoordinator {
   void _handleIncomingLanPacket(Uint8List packetBytes, String peerAddress) {
     try {
       final sealedHex = utf8.decode(packetBytes);
-      _processSealedEnvelope(sealedHex);
+      _processSealedEnvelope(sealedHex, peerAddress: peerAddress);
     } catch (_) {}
   }
 
@@ -126,7 +126,7 @@ class SyncTransportCoordinator {
     _processSealedEnvelope(sealedHex);
   }
 
-  void _processSealedEnvelope(String sealedHex) {
+  void _processSealedEnvelope(String sealedHex, {String? peerAddress}) {
     if (_familyKeyHex == null) return;
 
     // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (ou envelope autenticado CN1)
@@ -136,6 +136,14 @@ class SyncTransportCoordinator {
     try {
       final opMap = jsonDecode(plainJson) as Map<String, dynamic>;
       final op = SyncOperationModel.fromJson(opMap);
+
+      // Se recebido via LAN, garante que o endereço IP real de origem esteja disponível no payload
+      if (peerAddress != null &&
+          peerAddress.isNotEmpty &&
+          (op.type == 'presence' || op.type == 'memberJoined') &&
+          (op.payload['ip'] == null || (op.payload['ip'] as String).isEmpty)) {
+        op.payload['ip'] = peerAddress;
+      }
 
       final hlcKey = op.hlc.toCanonicalString();
       // Desduplicação instantânea: descarta se já processamos este evento
@@ -154,6 +162,12 @@ class SyncTransportCoordinator {
     } catch (_) {
       // Ignora payload malformado
     }
+  }
+
+  /// Interrompe a sincronização de rede ativa
+  Future<void> stop() async {
+    await onAppPaused();
+    _familyKeyHex = null;
   }
 
   /// Chamado ao pausar / minimizar o app (economia estrita de bateria)

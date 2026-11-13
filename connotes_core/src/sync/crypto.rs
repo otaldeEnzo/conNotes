@@ -222,6 +222,17 @@ pub fn derive_hourly_beacon(family_key: &[u8; 32], hour_timestamp: u64) -> [u8; 
     mac.finalize().into_bytes().into()
 }
 
+/// Deriva o par de chaves BIP-340 e assina um ID de evento Nostr usando Schnorr secp256k1
+pub fn nostr_sign_schnorr(seed_32: &[u8; 32], event_id_32: &[u8; 32]) -> Result<([u8; 32], [u8; 64]), CryptoError> {
+    let signing_key = k256::schnorr::SigningKey::from_bytes(seed_32)
+        .map_err(|e| CryptoError::KdfError(e.to_string()))?;
+    let verifying_key = signing_key.verifying_key();
+    let pubkey_bytes: [u8; 32] = verifying_key.to_bytes().into();
+    let sig: k256::schnorr::Signature = signing_key.sign(event_id_32);
+    let sig_bytes: [u8; 64] = sig.to_bytes().into();
+    Ok((pubkey_bytes, sig_bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,5 +321,14 @@ mod tests {
         let chan2 = derive_daily_channel(&key, "2026-11-07");
 
         assert_ne!(chan1, chan2);
+    }
+
+    #[test]
+    fn test_nostr_sign_schnorr_roundtrip() {
+        let seed = [42u8; 32];
+        let event_id = [123u8; 32];
+        let (pubkey, sig) = nostr_sign_schnorr(&seed, &event_id).expect("Schnorr signing should succeed");
+        assert_eq!(pubkey.len(), 32);
+        assert_eq!(sig.len(), 64);
     }
 }

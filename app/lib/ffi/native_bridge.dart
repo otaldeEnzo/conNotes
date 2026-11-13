@@ -94,6 +94,9 @@ typedef ConnotesSyncDeriveChannelDart = ffi.Pointer<Utf8> Function(ffi.Pointer<U
 typedef ConnotesSyncDeriveBeaconNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, ffi.Uint64 hourTimestamp);
 typedef ConnotesSyncDeriveBeaconDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> familyKeyHex, int hourTimestamp);
 
+typedef ConnotesSyncNostrSignEventNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> seedHex, ffi.Pointer<Utf8> eventIdHex);
+typedef ConnotesSyncNostrSignEventDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> seedHex, ffi.Pointer<Utf8> eventIdHex);
+
 typedef ConnotesSyncSliceBlobNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, ffi.Size len);
 typedef ConnotesSyncSliceBlobDart = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, int len);
 
@@ -159,6 +162,7 @@ class ConnotesNativeBridge {
   ConnotesSyncDeriveChannelDart? _syncDeriveChannel;
   ConnotesSyncDeriveBeaconDart? _syncDeriveBeacon;
   ConnotesSyncSliceBlobDart? _syncSliceBlob;
+  ConnotesSyncNostrSignEventDart? _syncNostrSignEvent;
 
   ConnotesNativeBridge._() {
     _init();
@@ -309,6 +313,9 @@ class ConnotesNativeBridge {
             .asFunction();
         _syncSliceBlob = _dylib
             .lookup<ffi.NativeFunction<ConnotesSyncSliceBlobNative>>('connotes_sync_slice_blob')
+            .asFunction();
+        _syncNostrSignEvent = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncNostrSignEventNative>>('connotes_sync_nostr_sign_event')
             .asFunction();
       } catch (e) {
         debugPrint('[ConnotesNativeBridge] Sync C-ABI symbols lookup: $e');
@@ -724,6 +731,28 @@ class ConnotesNativeBridge {
       return null;
     } finally {
       calloc.free(buffer);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  Map<String, String>? syncNostrSignEvent(String seedHex, String eventIdHex) {
+    if (_syncNostrSignEvent == null) return null;
+    final seedPtr = seedHex.toNativeUtf8();
+    final evIdPtr = eventIdHex.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncNostrSignEvent!(seedPtr, evIdPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      final json = jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>;
+      return {
+        'pubkey': json['pubkey'] as String,
+        'sig': json['sig'] as String,
+      };
+    } catch (_) {
+      return null;
+    } finally {
+      calloc.free(seedPtr);
+      calloc.free(evIdPtr);
       if (resultPtr != ffi.nullptr) _freeString(resultPtr);
     }
   }
