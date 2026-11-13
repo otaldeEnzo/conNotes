@@ -104,22 +104,26 @@ class FamilySyncController extends ChangeNotifier {
       } catch (_) {}
     }
 
+    // Escuta operações recebidas da rede antes de iniciar os sockets
+    transport.addOperationListener(_handleIncomingOperation);
+    transport.addPeersListener((peers) {
+      _updatePeerStatuses(peers);
+    });
+
     // Se temos passaporte e chave, inicia a rede automaticamente
     if (_passportData != null && _identityData != null) {
-      await _startTransport();
       _isSyncEnabled = true;
+      try {
+        await _startTransport();
+      } catch (e) {
+        debugPrint('[FamilySyncController] Aviso ao iniciar transporte no init: $e');
+      }
       broadcastPresence();
       unawaited(Future<void>.delayed(const Duration(milliseconds: 500), () {
         syncAllNotesWithFamily();
         broadcastAiKeys();
       }));
     }
-
-    // Escuta operações recebidas da rede
-    transport.addOperationListener(_handleIncomingOperation);
-    transport.addPeersListener((peers) {
-      _updatePeerStatuses(peers);
-    });
 
     notifyListeners();
   }
@@ -144,8 +148,12 @@ class FamilySyncController extends ChangeNotifier {
     await _saveSyncState();
     _parseFamilyMembers();
 
-    await _startTransport();
     _isSyncEnabled = true;
+    try {
+      await _startTransport();
+    } catch (e) {
+      debugPrint('[FamilySyncController] Aviso ao iniciar transporte em createNewFamily: $e');
+    }
     notifyListeners();
     debugPrint('[FamilySyncController] Família criada com sucesso! FamilyId: $familyId');
     return true;
@@ -192,8 +200,12 @@ class FamilySyncController extends ChangeNotifier {
     await _saveSyncState();
     _parseFamilyMembers();
 
-    await _startTransport();
     _isSyncEnabled = true;
+    try {
+      await _startTransport();
+    } catch (e) {
+      debugPrint('[FamilySyncController] Aviso ao iniciar transporte em joinFamilyWithPassport: $e');
+    }
 
     // Anuncia a entrada deste novo dispositivo para todos os outros membros da família
     final hlc = _generateLocalHlc();
@@ -529,28 +541,34 @@ class FamilySyncController extends ChangeNotifier {
         ? card.pdfPath
         : ((card.mediaData != null && card.mediaData!.isNotEmpty) ? card.mediaData : null);
 
-    if (localPath != null && !localPath.startsWith('cas://')) {
-      final f = File(localPath);
-      if (f.existsSync()) {
-        final manifest = await BlobCasService.instance.ingestFile(f);
-        if (manifest != null) {
-          updatedCard = card.copyWith(casBlobHash: manifest.blobHash);
-          final idx = note.cards.indexWhere((c) => c.id == card.id);
-          if (idx >= 0) {
-            note.cards[idx] = updatedCard;
-            WorkspaceStorageService.instance.scheduleAutoSave(note);
+    if (localPath != null &&
+        !localPath.startsWith('cas://') &&
+        !localPath.startsWith('data:') &&
+        !localPath.startsWith('http') &&
+        !localPath.trimLeft().startsWith('<svg')) {
+      try {
+        final f = File(localPath);
+        if (f.existsSync()) {
+          final manifest = await BlobCasService.instance.ingestFile(f);
+          if (manifest != null) {
+            updatedCard = card.copyWith(casBlobHash: manifest.blobHash);
+            final idx = note.cards.indexWhere((c) => c.id == card.id);
+            if (idx >= 0) {
+              note.cards[idx] = updatedCard;
+              WorkspaceStorageService.instance.scheduleAutoSave(note);
+            }
+            transport.broadcastOperation(SyncOperationModel(
+              type: 'blobManifest',
+              noteId: note.id,
+              payload: {
+                ...manifest.toJson(),
+                'card_id': card.id,
+              },
+              hlc: _generateLocalHlc(),
+            ));
           }
-          transport.broadcastOperation(SyncOperationModel(
-            type: 'blobManifest',
-            noteId: note.id,
-            payload: {
-              ...manifest.toJson(),
-              'card_id': card.id,
-            },
-            hlc: _generateLocalHlc(),
-          ));
         }
-      }
+      } catch (_) {}
     }
 
     transport.broadcastOperation(SyncOperationModel(
@@ -624,24 +642,35 @@ class FamilySyncController extends ChangeNotifier {
 
     for (int i = 0; i < note.cards.length; i++) {
       final card = note.cards[i];
-      final localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
+      var localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
           ? card.pdfPath
           : ((card.mediaData != null && card.mediaData!.isNotEmpty) ? card.mediaData : null);
-      if (localPath != null && !localPath.startsWith('cas://')) {
-        final f = File(localPath);
-        if (f.existsSync()) {
-          final manifest = await BlobCasService.instance.ingestFile(f);
-          if (manifest != null) {
-            if (card.casBlobHash != manifest.blobHash) {
-              note.cards[i] = card.copyWith(casBlobHash: manifest.blobHash);
-              updatedCards = true;
+      if ((localPath == null || localPath.startsWith('cas://')) &&
+          card.casBlobHash != null &&
+          card.casBlobHash!.isNotEmpty) {
+        localPath = BlobCasService.instance.getBlobFile(card.casBlobHash!)?.path;
+      }
+      if (localPath != null &&
+          !localPath.startsWith('cas://') &&
+          !localPath.startsWith('data:') &&
+          !localPath.startsWith('http') &&
+          !localPath.trimLeft().startsWith('<svg')) {
+        try {
+          final f = File(localPath);
+          if (f.existsSync()) {
+            final manifest = await BlobCasService.instance.ingestFile(f);
+            if (manifest != null) {
+              if (card.casBlobHash != manifest.blobHash) {
+                note.cards[i] = card.copyWith(casBlobHash: manifest.blobHash);
+                updatedCards = true;
+              }
+              manifestsToBroadcast.add({
+                ...manifest.toJson(),
+                'card_id': card.id,
+              });
             }
-            manifestsToBroadcast.add({
-              ...manifest.toJson(),
-              'card_id': card.id,
-            });
           }
-        }
+        } catch (_) {}
       }
     }
 

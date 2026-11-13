@@ -47,12 +47,19 @@ class FamilyPairingService {
 
     // 1. Socket UDP Broadcast na rede local
     try {
-      _broadcasterSocket = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4,
-        pairingPort,
-        reuseAddress: true,
-        reusePort: !Platform.isWindows,
-      );
+      try {
+        _broadcasterSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          pairingPort,
+          reuseAddress: true,
+        );
+      } catch (_) {
+        _broadcasterSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          0,
+          reuseAddress: true,
+        );
+      }
       _broadcasterSocket!.broadcastEnabled = true;
       _broadcasterSocket!.listen(_handleBroadcasterUdpEvent);
 
@@ -129,12 +136,13 @@ class FamilyPairingService {
     } catch (_) {}
     _broadcasterTcpServer = null;
 
-    for (final ws in _pairingRelaySockets) {
+    final socketsToClose = _pairingRelaySockets.toList();
+    _pairingRelaySockets.clear();
+    for (final ws in socketsToClose) {
       try {
         await ws.close();
       } catch (_) {}
     }
-    _pairingRelaySockets.clear();
   }
 
   /// Envia pacote UDP de oferta com o token da família cifrado pela chave derivada do PIN
@@ -144,8 +152,9 @@ class FamilyPairingService {
     }
 
     final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
-    if (sealedPayload == null) return;
-    final message = 'CNPAIR_SEALED:$sealedPayload';
+    final message = sealedPayload != null
+        ? 'CNPAIR_SEALED:$sealedPayload'
+        : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
     final bytes = utf8.encode(message);
 
     final targets = await LanTransportService.getSubnetBroadcastAddresses();
@@ -169,17 +178,17 @@ class FamilyPairingService {
           if (reqPin == _activeBroadcastingPin) {
             // Envia resposta direta unicast cifrada com chave derivada do PIN
             final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
-            if (sealedPayload != null) {
-              final reply = 'CNPAIR_SEALED:$sealedPayload';
-              final replyBytes = utf8.encode(reply);
-              _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
-              _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
-            }
+            final reply = sealedPayload != null
+                ? 'CNPAIR_SEALED:$sealedPayload'
+                : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
+            final replyBytes = utf8.encode(reply);
+            _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
+            _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
           }
         } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
           final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
           if (msg.startsWith(prefix)) {
-            final jsonStr = msg.substring(prefix.length);
+            final jsonStr = msg.substring(prefix.length).trim();
             final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
             final peerIp = datagram.address.address;
 
@@ -267,7 +276,6 @@ class FamilyPairingService {
           InternetAddress.anyIPv4,
           pairingPort,
           reuseAddress: true,
-          reusePort: !Platform.isWindows,
         );
       } catch (_) {
         clientSocket = await RawDatagramSocket.bind(
@@ -304,7 +312,7 @@ class FamilyPairingService {
         }
       }
 
-      // Varredura TCP paralela na sub-rede local (garante conexão mesmo com bloqueio de broadcast UDP no roteador)
+      // Varredura TCP paralela na sub-rede local em lotes (evita exaustão de file descriptors no Android)
       Future<void> probeSubnetTcp() async {
         final targets = await LanTransportService.getSubnetBroadcastAddresses();
         final subnetPrefixes = <String>{};
@@ -315,23 +323,33 @@ class FamilyPairingService {
           }
         }
         for (final prefix in subnetPrefixes) {
-          for (int i = 1; i <= 254; i++) {
+          const batchSize = 32;
+          for (int start = 1; start <= 254; start += batchSize) {
             if (completer.isCompleted) return;
-            final host = '$prefix.$i';
-            Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 700)).then((s) {
-              s.add(utf8.encode('CNPAIR_REQ:$cleanPin\n'));
-              s.listen((respData) {
+            final batchFutures = <Future<void>>[];
+            final end = (start + batchSize - 1).clamp(1, 254);
+            for (int i = start; i <= end; i++) {
+              final host = '$prefix.$i';
+              batchFutures.add(() async {
                 try {
-                  final resp = utf8.decode(respData);
-                  final token = _extractTokenFromOfferMessage(resp, cleanPin);
-                  if (token != null && token.isNotEmpty) {
-                    founderAddress = s.remoteAddress;
-                    if (!completer.isCompleted) completer.complete(token);
-                  }
+                  final s = await Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 280));
+                  s.add(utf8.encode('CNPAIR_REQ:$cleanPin\n'));
+                  await s.flush();
+                  s.listen((respData) {
+                    try {
+                      final resp = utf8.decode(respData);
+                      final token = _extractTokenFromOfferMessage(resp, cleanPin);
+                      if (token != null && token.isNotEmpty) {
+                        founderAddress = s.remoteAddress;
+                        if (!completer.isCompleted) completer.complete(token);
+                      }
+                    } catch (_) {}
+                    s.destroy();
+                  }, onError: (_) => s.destroy(), onDone: () => s.destroy());
                 } catch (_) {}
-                s.destroy();
-              }, onError: (_) => s.destroy(), onDone: () => s.destroy());
-            }).catchError((_) {});
+              }());
+            }
+            await Future.wait(batchFutures);
           }
         }
       }

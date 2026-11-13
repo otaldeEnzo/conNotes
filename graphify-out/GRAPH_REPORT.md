@@ -1,17 +1,17 @@
 # Graph Report - conNotes  (2026-11-13)
 
 ## Corpus Check
-- 630 files · ~666,679 words
+- 630 files · ~667,030 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 114 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
 ## Summary
-- 10473 nodes · 13713 edges · 663 communities (404 shown, 259 thin omitted)
+- 10476 nodes · 13717 edges · 664 communities (405 shown, 259 thin omitted)
 - Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 50 edges (avg confidence: 0.68)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b71bbbee`
+- Built from commit: `c5bc5f92`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,7 +33,7 @@
 - search
 - canvas_input_context.dart
 - canvas_layer_stack.dart
-- AppSettingsState
+- settings_overlay_view.dart
 - moscaro_v2_tokens.dart
 - canvas_card_widget.dart
 - moscaro_rich_text_controller.dart
@@ -94,7 +94,7 @@
 - HlcTimestamp
 - canvas_cards_layer.dart
 - DesignSystemGenerator
-- home_ai_chat_view.dart
+- ../theme/moscaro_v2_extension.dart
 - card_slash_command_popover.dart
 - note_tab_bar.dart
 - crypto.rs
@@ -118,7 +118,7 @@
 - stylus_native_channel.dart
 - State
 - dart:math
-- svg_icon.dart
+- stem_ruler_widget.dart
 - cas.rs
 - moscaro_dropdown_button.dart
 - geometry.rs
@@ -127,7 +127,7 @@
 - sidebars_notes_m4_test.dart
 - theme_color_picker_dialog.dart
 - theme_preset_card.dart
-- scrubbable_action_wrapper.dart
+- card_bars_movement_audit_test.dart
 - diagnostics_override_controller.dart
 - _
 - button
@@ -144,7 +144,7 @@
 - theme_texture_painter.dart
 - TestShadcnInstaller
 - detect_domain
-- canvas_area_selection_overlay.dart
+- VoidCallback?
 - pdf_corner_resize_handle.dart
 - _
 - CustomPainter
@@ -180,8 +180,8 @@
 - test_tailwind_config_gen.py
 - family_sync_controller.dart
 - pdf_image_bounds_service.dart
-- BRIEFING — 2026-11-09T15:45:00Z
-- window_controls_service.dart
+- home_dashboard_view.dart
+- dart:io
 - double?
 - theme_gradient_stops_editor.dart
 - 1. Observation (Observações Diretas do Código e Ambiente)
@@ -203,8 +203,8 @@
 - CryptoError
 - MarkdownLatexBlockViewState
 - inspect_media.dart
-- ai_provider_models.dart
-- camera_navigator_m3_test.dart
+- blob_cas_service.dart
+- dart:math
 - pdf_internal_object_models.dart
 - input
 - stylus_native_channel.dart
@@ -219,7 +219,7 @@
 - family_pairing_service.dart
 - card
 - theme_property_hover_preview.dart
-- file_system_context.dart
+- ai_model_selector_pill.dart
 - ValueNotifier
 - card_typography_popover.dart
 - 1. Observation (Observações Diretas do Código)
@@ -232,16 +232,16 @@
 - 4. Conclusion & Proposed Solutions
 - ChangeNotifier
 - connotes_core
-- ../models/canvas_card_model.dart
+- test_preprocess.dart
 - bool get
 - graphify reference: add a URL and watch a folder
 - 4. Conclusion & Estrategia Cirurgica para o Worker da Fase 4
 - pdf_text_selection_test.dart
 - home_navigation_bar.dart
 - _CanvasHomeScreenState
-- dart:io
+- pen_slots_controller.dart
 - canvas_contextual_bar_shell.dart
-- WindowClassRegistrar
+- Map
 - PdfInterPageGap
 - 1. Observation (Observações Diretas & Modificações Realizadas)
 - Relatório de Auditoria de Gestos Touch & Stylus (conNotes)
@@ -253,11 +253,12 @@
 - BRIEFING — 2026-11-09T05:29:40Z
 - interactive_dot_grid_glow_painter.dart
 - pdf_search_pill_input.dart
-- card_source_provenance_badge.dart
+- bool get
 - moscaro_glass_popup_menu.dart
 - 4. Conclusion & Propostas de Solução (Classificadas por Severidade)
 - Code Review and Quality
-- dart:math
+- sync_blob_manifest.dart
+- CanvasInputContext
 - flutter_window.cpp
 - analysis_options.yaml
 - 4.1 Changes in `app/lib/widgets/note_sidebar.dart`
@@ -272,6 +273,7 @@
 - canvas_background_sub_bar.dart
 - Handoff Report — Sentinel
 - pdf_sliding_window_virtualization_test.dart
+- CanvasCardPdfView
 - 4. Conclusion & Proposed Solutions
 - compression.rs
 - Git Workflow and Versioning
@@ -349,7 +351,9 @@
 - Ideation Frameworks Reference
 - 4. Conclusion (Conclusão e Estratégia Cirúrgica para o Worker)
 - sidebars_notes_m4_test.dart
+- _HoverablePillAction
 - BRIEFING — 2026-11-09T05:06:00Z
+- PdfCardFloatingPill
 - home_navigation_bar.dart
 - 1. Observation (Observações Diretas, Comandos e Evidências)
 - 1. Observation (Observações Empíricas Diretas)
@@ -386,8 +390,6 @@
 - BRIEFING — 2026-11-09T16:30:00Z
 - BRIEFING — 2026-11-09T17:06:00Z
 - NativeStrokePoint
-- AiSidebarState
-- _MoscaroScrollToBottomButton
 - BRIEFING — 2026-11-09T04:50:00Z
 - BRIEFING — 2026-11-09T05:11:00Z
 - BRIEFING — 2026-11-09T05:29:40Z
@@ -414,7 +416,6 @@
 - BRIEFING — 2026-11-09T14:10:00Z
 - BRIEFING — 2026-11-09T17:14:20Z
 - BRIEFING — 2026-11-09T04:47:00Z
-- StylusNativeState
 - Relatório de Handoff & Conclusão de Orquestração: conNotes Mobile & Touch Fixes
 - Estrutura das Fases
 - Orchestrator Handoff: Auditoria Touch, Mobile e Telas Reduzidas (conNotes)
@@ -570,7 +571,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (663 total, 259 thin omitted)
+## Communities (664 total, 259 thin omitted)
 
 ### Community 0 - "canvas_scaffold.dart"
 Cohesion: 0.01
@@ -640,6 +641,10 @@ Nodes (48): activeShapeType, activeTool, attachStrokeToCard, currentNote, eraser
 Cohesion: 0.03
 Nodes (55): activeStroke, activeStrokeUpdateNotifier, activeTool, backgroundType, build, _cachedHiddenIds, committedStrokesNotifier, createState (+47 more)
 
+### Community 17 - "settings_overlay_view.dart"
+Cohesion: 0.14
+Nodes (11): AppSettingsData, AppSettingsState, SettingsCategory, activeCategory, build, isOpen, leftOffset, onResetCategory (+3 more)
+
 ### Community 18 - "moscaro_v2_tokens.dart"
 Cohesion: 0.04
 Nodes (41): accentBlue, applyTheme, auroraAmber, auroraBlue, auroraGreen, auroraPink, auroraPurple, backgroundDeep (+33 more)
@@ -706,7 +711,7 @@ Nodes (34): activeContext, averageFps, buildMs, clearJanks, currentBuildMs, curr
 
 ### Community 34 - "ai_sidebar.dart"
 Cohesion: 0.04
-Nodes (47): accent, activeModel, activeScope, attachImage, attachTextReference, availableNoteTitles, build, _buildEmptyState (+39 more)
+Nodes (51): accent, activeModel, activeScope, AiSidebar, AiSidebarState, attachImage, attachTextReference, availableNoteTitles (+43 more)
 
 ### Community 35 - "undo_commands.dart"
 Cohesion: 0.06
@@ -745,8 +750,8 @@ Cohesion: 0.06
 Nodes (35): build, _buildCatalogSymbolChip, _buildModeTab, _buildSuggestionsRibbon, CardLatexEditorPopover, _CardLatexEditorPopoverState, _CatalogSymbolChipHover, _CatalogSymbolChipHoverState (+27 more)
 
 ### Community 45 - "canvas_ui_controller.dart"
-Cohesion: 0.04
-Nodes (38): _activeSettingsCategory, _activeTool, closeAI, closeAllOverlays, closeCardsSubBar, closeGridMenu, closeSettings, closeSidebar (+30 more)
+Cohesion: 0.07
+Nodes (27): _activeSettingsCategory, _activeTool, closeAI, closeAllOverlays, closeCardsSubBar, closeGridMenu, closeSettings, closeSidebar (+19 more)
 
 ### Community 46 - "canvas_dot_grid_painter.dart"
 Cohesion: 0.05
@@ -762,7 +767,7 @@ Nodes (25): build, _buildBadge, _buildSmartSummary, _cancelOverlay, createState,
 
 ### Community 49 - "card_resizable_frame.dart"
 Cohesion: 0.06
-Nodes (31): _activeDragIsRightOnly, build, builder, _cachedDragMinHeight, _cachedStaticMinHeight, card, CardResizableFrame, _CardResizableFrameState (+23 more)
+Nodes (32): CanvasCardModel, _activeDragIsRightOnly, build, builder, _cachedDragMinHeight, _cachedStaticMinHeight, card, CardResizableFrame (+24 more)
 
 ### Community 50 - "my_application.cc"
 Cohesion: 0.06
@@ -773,8 +778,8 @@ Cohesion: 0.10
 Nodes (6): search(), _style_search_destination(), TestDiagnosticsContracts, TestSearchDomains, read_rows(), TestStyleTaxonomy
 
 ### Community 52 - "media_card_floating_pill.dart"
-Cohesion: 0.05
-Nodes (39): build, card, createState, direction, _handleFlipH, _handleFlipV, _handleReplaceImage, _handleRotateCcw (+31 more)
+Cohesion: 0.03
+Nodes (67): build, card, createState, direction, _handleFlipH, _handleFlipV, _handleReplaceImage, _handleRotateCcw (+59 more)
 
 ### Community 53 - "moscaro_window_title_bar.dart"
 Cohesion: 0.07
@@ -797,24 +802,24 @@ Cohesion: 0.07
 Nodes (30): accentColor, _activeHandle, build, _buildActionsPill, _buildButton, createState, _CropHandle, _CropMarqueePainter (+22 more)
 
 ### Community 58 - "canvas_workspace_state.dart"
-Cohesion: 0.05
-Nodes (30): _activeNoteIds, addActiveNote, _currentBackground, currentNote, instance, mousePosNotifier, _notes, panNotifier (+22 more)
+Cohesion: 0.08
+Nodes (19): _activeNoteIds, addActiveNote, _currentBackground, currentNote, instance, mousePosNotifier, _notes, panNotifier (+11 more)
 
 ### Community 59 - "main.dart"
-Cohesion: 0.04
-Nodes (36): _backToHome, build, _createAndOpenNewNote, createState, _currentCanvasNote, dispose, _initialOpenTabIds, initState (+28 more)
+Cohesion: 0.07
+Nodes (18): _backToHome, build, _createAndOpenNewNote, createState, _currentCanvasNote, dispose, _initialOpenTabIds, initState (+10 more)
 
 ### Community 60 - "home_notes_grid.dart"
 Cohesion: 0.08
-Nodes (20): build, _buildGridView, _buildListView, _buildStaggeredItem, createState, dispose, _filterNotes, initState (+12 more)
+Nodes (22): build, _buildGridView, _buildListView, _buildStaggeredItem, createState, dispose, _filterNotes, HomeNotesGrid (+14 more)
 
 ### Community 61 - "Offset"
-Cohesion: 0.08
-Nodes (17): angle, center, containsPoint, copyWith, isNearCenterProtractor, isVisible, leftEnd, length (+9 more)
+Cohesion: 0.12
+Nodes (15): angle, center, containsPoint, copyWith, isNearCenterProtractor, isVisible, leftEnd, length (+7 more)
 
 ### Community 62 - "canvas_card_media_view.dart"
 Cohesion: 0.07
-Nodes (27): CanvasCardModel, activeTool, baseHeight, baseWidth, build, _buildPlaceholder, _cachedBytes, CanvasCardMediaView (+19 more)
+Nodes (28): activeTool, baseHeight, baseWidth, build, _buildPlaceholder, _cachedBytes, CanvasCardMediaView, _CanvasCardMediaViewState (+20 more)
 
 ### Community 63 - "ai_message_bubble_view.dart"
 Cohesion: 0.03
@@ -872,9 +877,9 @@ Nodes (40): activeTool, build, _buildCardsStack, CanvasCardsLayer, _CanvasCardsL
 Cohesion: 0.05
 Nodes (15): DesignSystemGenerator, _resolve_dial(), apply_decision_rules(), _object_without_duplicates(), parse_decision_rules(), _validate_action(), TestReasoningMatch, read_rows() (+7 more)
 
-### Community 78 - "home_ai_chat_view.dart"
+### Community 78 - "../theme/moscaro_v2_extension.dart"
 Cohesion: 0.06
-Nodes (28): build, content, createState, _cursorController, didUpdateWidget, dispose, initState, _scrollController (+20 more)
+Nodes (28): build, _buildDeviceItem, createState, dispose, initState, _onDiagOverrideChanged, _pulseAnimation, _pulseController (+20 more)
 
 ### Community 79 - "card_slash_command_popover.dart"
 Cohesion: 0.07
@@ -906,7 +911,7 @@ Nodes (21): AiDynamicAction, AiMediaDragData, AiMessage, AiMessageRole, content,
 
 ### Community 86 - "canvas_clipboard_service.dart"
 Cohesion: 0.06
-Nodes (24): axis, deg270, fromAxis, isHorizontal, isInverted, isVertical, rotateClockwise, rotateCounterClockwise (+16 more)
+Nodes (23): CanvasClipboardService, CanvasPasteResult, clearInternal, _clipboardCards, _clipboardStrokes, copy, copyImageBytes, copySvgAsPng (+15 more)
 
 ### Community 87 - "pdf_smart_cursor_overlay.dart"
 Cohesion: 0.06
@@ -918,7 +923,7 @@ Nodes (26): build, _buildCategoryPill, _buildSymbolCard, _categoryScrollControll
 
 ### Community 89 - "canvas_card_pdf_view.dart"
 Cohesion: 0.02
-Nodes (81): _activePageNumber, _activeTextSelection, activeTool, build, _buildAllPagesDetachedPlaceholder, _buildContinuousLayout, _buildEmptyPdfPlaceholder, _buildGridLayout (+73 more)
+Nodes (80): _activePageNumber, _activeTextSelection, activeTool, build, _buildAllPagesDetachedPlaceholder, _buildContinuousLayout, _buildEmptyPdfPlaceholder, _buildGridLayout (+72 more)
 
 ### Community 90 - "Parte I: Defeitos Críticos (Critical)"
 Cohesion: 0.10
@@ -938,7 +943,7 @@ Nodes (42): _applyChanges, build, _buildFooter, _buildGridBody, _buildHeader, _b
 
 ### Community 95 - "canvas_touch_engine_m2_test.dart"
 Cohesion: 0.03
-Nodes (57): CanvasInputContext, _FakeCanvasInputContext, activeShapeType, activeTool, attachStrokeToCard, currentNote, eraseCalled, eraserRadius (+49 more)
+Nodes (54): activeShapeType, activeTool, attachStrokeToCard, currentNote, eraseCalled, eraserRadius, eraseStrokesNear, findCardAtPoint (+46 more)
 
 ### Community 96 - "ffi.rs"
 Cohesion: 0.14
@@ -953,20 +958,20 @@ Cohesion: 0.06
 Nodes (30): bounds, cachedDocumentCount, charRects, delay, dispose, disposeAll, disposeDocument, exportAnnotatedPdf (+22 more)
 
 ### Community 99 - "stylus_native_channel.dart"
-Cohesion: 0.07
-Nodes (24): blobHash, chunkCount, chunkHashes, copyWith, downloadProgress, fromJson, isCachedLocally, sizeBytes (+16 more)
+Cohesion: 0.11
+Nodes (14): addListener, _channel, initialize, instance, isInvertedEraser, isPrimaryBarrelPressed, isSecondaryBarrelPressed, _parse (+6 more)
 
 ### Community 100 - "State"
-Cohesion: 0.05
-Nodes (60): ConNotesApp, _ConNotesAppState, CanvasContextualBarShell, _CanvasContextualBarShellState, _OptimizedCommittedStrokesLayer, _OptimizedCommittedStrokesLayerState, CanvasMediaLoadingPulse, _CanvasMediaLoadingPulseState (+52 more)
+Cohesion: 0.04
+Nodes (61): ConNotesApp, _ConNotesAppState, CanvasContextualBarShell, _CanvasContextualBarShellState, _OptimizedCommittedStrokesLayer, _OptimizedCommittedStrokesLayerState, CanvasMediaLoadingPulse, _CanvasMediaLoadingPulseState (+53 more)
 
 ### Community 101 - "dart:math"
-Cohesion: 0.04
-Nodes (19): main, main, main, main, main, main, createTestCard, main (+11 more)
+Cohesion: 0.06
+Nodes (14): main, main, main, main, main, main, main, main (+6 more)
 
-### Community 102 - "svg_icon.dart"
-Cohesion: 0.04
-Nodes (55): AiModelDefinition, AiModelSelectorPill, _AiModelSelectorPillState, build, createState, _isHovered, isOpen, onToggle (+47 more)
+### Community 102 - "stem_ruler_widget.dart"
+Cohesion: 0.08
+Nodes (24): activeTool, build, _buildToolButton, direction, isVisible, onSelectTool, RulerSubBar, MeasurementToolType (+16 more)
 
 ### Community 103 - "cas.rs"
 Cohesion: 0.21
@@ -993,16 +998,16 @@ Cohesion: 0.11
 Nodes (18): CanvasBackgroundMode, backgroundMode, build, _buildGradientPicker, _buildModeTab, _buildSolidColorPicker, createState, gradientEnd (+10 more)
 
 ### Community 109 - "theme_color_picker_dialog.dart"
-Cohesion: 0.09
-Nodes (22): allowAlpha, _alpha, build, _colorToHex, createState, _currentColor, dispose, _handleHue (+14 more)
+Cohesion: 0.08
+Nodes (23): MoscaroRichTextController, allowAlpha, _alpha, build, _colorToHex, createState, _currentColor, dispose (+15 more)
 
 ### Community 110 - "theme_preset_card.dart"
 Cohesion: 0.11
 Nodes (17): ThemeDefinition, build, createState, dotColor, _isHovered, isSelected, _MiniDotGridPainter, onDelete (+9 more)
 
-### Community 111 - "scrubbable_action_wrapper.dart"
-Cohesion: 0.13
-Nodes (15): build, _cachedValue, child, createState, currentVisualDiameter, deltaStep, dispose, _hideTimer (+7 more)
+### Community 111 - "card_bars_movement_audit_test.dart"
+Cohesion: 0.08
+Nodes (6): main, main, main, createTestCard, main, main
 
 ### Community 112 - "diagnostics_override_controller.dart"
 Cohesion: 0.12
@@ -1021,8 +1026,8 @@ Cohesion: 0.11
 Nodes (16): accentColor, acquireMediaFile, build, createState, defaultImageQuality, defaultMaxImageDimension, iconName, _isHovered (+8 more)
 
 ### Community 116 - "../theme/moscaro_v2_tokens.dart"
-Cohesion: 0.03
-Nodes (58): _SafeMathTex, _CanvasHoverFeedbackOverlay, CanvasLayerStack, NativeCanvasTextureLayer, build, _buildClusterButton, CardContextualMediaCluster, direction (+50 more)
+Cohesion: 0.02
+Nodes (84): adaptStrokeColor, StemInkThemeAdapter, _SafeMathTex, animationValue, borderRadius, borderWidth, paint, shouldRepaint (+76 more)
 
 ### Community 117 - "pdf_text_search_models.dart"
 Cohesion: 0.09
@@ -1052,9 +1057,9 @@ Nodes (37): 10. Dynamic Map / JSON Lookup Casting, 1. Collection Equality Pitfal
 Cohesion: 0.10
 Nodes (17): CanvasTextureType, generateGradientStops, generateHarmoniousTheme, generateRandomTheme, generateStemPaletteFromAccent, ThemeHarmonyService, accentColor, paint (+9 more)
 
-### Community 128 - "canvas_area_selection_overlay.dart"
-Cohesion: 0.18
-Nodes (11): build, CanvasAreaSelectionOverlay, _CanvasAreaSelectionOverlayState, createState, _currentPoint, onAreaSelected, onCancel, _onPanEnd (+3 more)
+### Community 128 - "VoidCallback?"
+Cohesion: 0.06
+Nodes (32): build, CanvasAreaSelectionOverlay, _CanvasAreaSelectionOverlayState, createState, _currentPoint, onAreaSelected, onCancel, _onPanEnd (+24 more)
 
 ### Community 130 - "pdf_corner_resize_handle.dart"
 Cohesion: 0.04
@@ -1125,12 +1130,12 @@ Cohesion: 0.24
 Nodes (11): extensions, formatReport(), fs, getFiles(), main(), parseArgs(), path, patterns (+3 more)
 
 ### Community 150 - "dart:convert"
-Cohesion: 0.05
-Nodes (28): calculateAdjacentCardPosition, cropAndRenderRegion, _generateFallbackImage, PdfRegionCropHelper, _callMethod, _getConnectedSocket, hotReload, hotRestart (+20 more)
+Cohesion: 0.07
+Nodes (20): canvasData, cards, content, end, file, jsonStr, main, map (+12 more)
 
 ### Community 154 - "pdf_card_floating_pill.dart"
 Cohesion: 0.02
-Nodes (110): activePageNumber, activePages, _activeSubPill, allCards, build, _buildAiSubPill, _buildDisplayModesSubPill, _buildDivider (+102 more)
+Nodes (106): activePageNumber, activePages, _activeSubPill, allCards, build, _buildAiSubPill, _buildDisplayModesSubPill, _buildDivider (+98 more)
 
 ### Community 155 - "dependencies"
 Cohesion: 0.06
@@ -1145,8 +1150,8 @@ Cohesion: 0.18
 Nodes (8): build, createState, _exportTheme, onThemeChanged, _openCreateModal, _openImportDialog, SettingsThemeView, _SettingsThemeViewState
 
 ### Community 158 - "canvas_radial_quick_menu.dart"
-Cohesion: 0.04
-Nodes (44): build, createState, dispose, height, initState, isCompact, _pulseAnimation, _pulseController (+36 more)
+Cohesion: 0.07
+Nodes (27): accent, _animController, build, CanvasRadialMenuItem, center, createState, customAccent, _dismissOnly (+19 more)
 
 ### Community 159 - "settings_service.dart"
 Cohesion: 0.05
@@ -1161,7 +1166,7 @@ Cohesion: 0.12
 Nodes (16): accentColor, build, _buildToggleItem, enableCardsBlur, enableInstrumentsBlur, enableModalsBlur, enableSidebarBlur, enableSubBarsBlur (+8 more)
 
 ### Community 162 - "utils.cpp"
-Cohesion: 0.12
+Cohesion: 0.16
 Nodes (4): wWinMain(), CreateAndAttachConsole(), GetCommandLineArguments(), Utf8FromUtf16()
 
 ### Community 163 - "inject-brand-context.cjs"
@@ -1180,13 +1185,13 @@ Nodes (60): addJoinedMember, _applyRemoteAiKeysShared, _applyRemoteBlobChunk, _a
 Cohesion: 0.15
 Nodes (5): _cache, clearCache, getImageRectsForPageSync, instance, PdfImageBoundsService
 
-### Community 168 - "BRIEFING — 2026-11-09T15:45:00Z"
-Cohesion: 0.06
-Nodes (29): availableColors, build, _buildActionButton, _buildRotationButton, createState, currentStrokeScale, direction, _isColorPickerOpen (+21 more)
+### Community 168 - "home_dashboard_view.dart"
+Cohesion: 0.08
+Nodes (15): incrementStrokesVersion, instance, pushCommand, redo, _strokesVersion, undo, _undoManager, build (+7 more)
 
-### Community 169 - "window_controls_service.dart"
-Cohesion: 0.18
-Nodes (9): _channel, checkIsMaximized, close, instance, isMaximizedNotifier, maximizeOrRestore, minimize, startDrag (+1 more)
+### Community 169 - "dart:io"
+Cohesion: 0.08
+Nodes (17): _channel, instance, MobileShareService, shareFile, shareText, _channel, checkIsMaximized, close (+9 more)
 
 ### Community 170 - "double?"
 Cohesion: 0.09
@@ -1217,8 +1222,8 @@ Cohesion: 0.36
 Nodes (9): flattenTokens(), fs, generateCSS(), generateTailwind(), main(), parseArgs(), path, resolveReference() (+1 more)
 
 ### Community 177 - "svg_icon.dart"
-Cohesion: 0.08
-Nodes (17): assetName, build, _buildFallback, _builtinSvgStrings, color, cx, d, _loaderCache (+9 more)
+Cohesion: 0.11
+Nodes (15): assetName, build, _buildFallback, _builtinSvgStrings, color, cx, d, _loaderCache (+7 more)
 
 ### Community 178 - "duration"
 Cohesion: 0.20
@@ -1249,8 +1254,8 @@ Cohesion: 0.12
 Nodes (16): _aiCacheSizeBytes, build, _buildLegendItem, _calculateStorageUsage, createState, dispose, _formatBytes, HomeStorageCard (+8 more)
 
 ### Community 187 - "package:flutter/material.dart"
-Cohesion: 0.04
-Nodes (41): adaptStrokeColor, StemInkThemeAdapter, animationValue, borderRadius, borderWidth, paint, shouldRepaint, build (+33 more)
+Cohesion: 0.06
+Nodes (33): build, build, _buildActiveTabContent, _buildHeader, _buildJankHunterTab, _buildKillswitchesTab, _buildKpiCard, _buildLegendItem (+25 more)
 
 ### Community 188 - "pdf_page_subcard_widget.dart"
 Cohesion: 0.03
@@ -1264,13 +1269,13 @@ Nodes (12): CryptoError, DecryptionFailed, InvalidKeyLength, KdfError, PayloadTo
 Cohesion: 0.50
 Nodes (4): MarkdownLatexBlockView, MarkdownLatexBlockViewState, _parseContentIntoBlocks, ParsedContentBlock
 
-### Community 192 - "ai_provider_models.dart"
-Cohesion: 0.07
-Nodes (25): ApiResponse, code, data, error, ErrorResponse, main, message, parseApiResponse (+17 more)
+### Community 192 - "blob_cas_service.dart"
+Cohesion: 0.05
+Nodes (33): compoundExt, computeWebAssetKey, contains, ext, insertContentHash, isCanvasKitWasmAsset, main, nativeSamplePath (+25 more)
 
-### Community 193 - "camera_navigator_m3_test.dart"
-Cohesion: 0.12
-Nodes (5): MediaSourceType, SvgIcon, main, main, main
+### Community 193 - "dart:math"
+Cohesion: 0.08
+Nodes (12): buildSelection, _consolidateCharRectsIntoLines, findNearestCharIndex, PdfTextSelectionHelper, MediaSourceType, SvgIcon, main, main (+4 more)
 
 ### Community 194 - "pdf_internal_object_models.dart"
 Cohesion: 0.08
@@ -1281,16 +1286,16 @@ Cohesion: 0.29
 Nodes (8): padding-x, input, $type, $value, focus-ring, padding-x, $type, $value
 
 ### Community 196 - "stylus_native_channel.dart"
-Cohesion: 0.07
-Nodes (22): aspectRatio, byteSize, compressedHeight, CompressedMediaResult, compressedWidth, compressImageBytes, dataUri, defaultMaxDimension (+14 more)
+Cohesion: 0.08
+Nodes (20): aspectRatio, byteSize, compressedHeight, CompressedMediaResult, compressedWidth, compressImageBytes, dataUri, defaultMaxDimension (+12 more)
 
 ### Community 197 - "VoidCallback"
-Cohesion: 0.06
-Nodes (31): MoscaroV2Extension, build, CanvasKeyboardShortcuts, child, onDelete, onRedo, onSelectAll, onUndo (+23 more)
+Cohesion: 0.05
+Nodes (40): MoscaroV2Extension, build, CanvasKeyboardShortcuts, child, onDelete, onRedo, onSelectAll, onUndo (+32 more)
 
 ### Community 198 - "4. Conclusion & Propostas de Solução (Classificadas por Severidade)"
-Cohesion: 0.07
-Nodes (25): SettingsCategory, activeCategory, build, isOpen, leftOffset, onResetCategory, onUpdateSettings, settings (+17 more)
+Cohesion: 0.12
+Nodes (16): activeCategory, build, _categoryKeys, createState, didUpdateWidget, dispose, _handlePointerSignal, _hoveredCategory (+8 more)
 
 ### Community 199 - "Handoff Report: Reviewer Milestone 5 — Native Android Wakelock (`FLAG_KEEP_SCREEN_ON`)"
 Cohesion: 0.11
@@ -1301,8 +1306,8 @@ Cohesion: 0.05
 Nodes (36): 1. Sumário Executivo, 2. Matriz Resumida de Vulnerabilidades e Defeitos, 3. Análise Técnica Aprofundada dos Defeitos, 4. Roteiro Priorizado de Implementação (Roadmap), 5. Protocolo de Verificação Independente, C-01: Vazamento de Estado em `onPointerUp` no Multi-Touch, C-02: Conflito de Palma vs. Caneta: Movimento Involuntário e Cancelamento de Traço, C-03: Decaimento Geométrico ($0.12^N$) e Estagnação no Pinch-to-Zoom (+28 more)
 
 ### Community 201 - "moscaro_v2_extension.dart"
-Cohesion: 0.10
-Nodes (11): _blurFilterCache, createShader, _getCachedBlurFilter, init, instance, MoscaroBlurShaderManager, moscaroV2, _program (+3 more)
+Cohesion: 0.15
+Nodes (8): _blurFilterCache, createShader, _getCachedBlurFilter, init, instance, MoscaroBlurShaderManager, moscaroV2, _program
 
 ### Community 204 - "selection_input_handler.dart"
 Cohesion: 0.13
@@ -1324,17 +1329,17 @@ Nodes (12): $type, $value, bg, bg, padding, shadow, card, bg (+4 more)
 Cohesion: 0.09
 Nodes (22): build, _buildMiniScene, child, color, createState, currentColor, dispose, dotColor (+14 more)
 
-### Community 209 - "file_system_context.dart"
-Cohesion: 0.17
-Nodes (7): dir, fs, listSubdirectoryNames, main, pathContext, projectDir, subdirs
+### Community 209 - "ai_model_selector_pill.dart"
+Cohesion: 0.11
+Nodes (17): AiModelDefinition, AiModelSelectorPill, _AiModelSelectorPillState, build, createState, _isHovered, isOpen, onToggle (+9 more)
 
 ### Community 210 - "ValueNotifier"
 Cohesion: 0.12
 Nodes (16): activeFamilyId, beginInteraction, cardTransforms, endInteraction, finalHeight, finalWidth, finalX, finalY (+8 more)
 
 ### Community 211 - "card_typography_popover.dart"
-Cohesion: 0.06
-Nodes (28): build, CardTypographyPopover, _CardTypographyPopoverState, _changeSize, createState, currentFontFamily, currentFontSize, didUpdateWidget (+20 more)
+Cohesion: 0.12
+Nodes (15): build, CardTypographyPopover, _CardTypographyPopoverState, _changeSize, createState, currentFontFamily, currentFontSize, didUpdateWidget (+7 more)
 
 ### Community 212 - "1. Observation (Observações Diretas do Código)"
 Cohesion: 0.07
@@ -1345,15 +1350,15 @@ Cohesion: 0.15
 Nodes (12): build, createState, description, divisions, _isHovered, max, min, onChanged (+4 more)
 
 ### Community 220 - "_"
-Cohesion: 0.17
-Nodes (9): _, calculateSnapTargetOffset, computePageTopOffsets, computeTargetPanForPage, defaultMagneticThreshold, findNearestPageNumber, PdfMagneticSnapHelper, snapCurve (+1 more)
+Cohesion: 0.09
+Nodes (17): _, calculateSnapTargetOffset, computePageTopOffsets, computeTargetPanForPage, defaultMagneticThreshold, findNearestPageNumber, PdfMagneticSnapHelper, snapCurve (+9 more)
 
 ### Community 241 - "Color?"
 Cohesion: 0.20
 Nodes (8): backgroundColor, data, _drawFinderPattern, foregroundColor, _generateMatrix, _isFinderArea, paint, shouldRepaint
 
 ### Community 242 - "ai_service_bridge.dart"
-Cohesion: 0.08
+Cohesion: 0.07
 Nodes (21): AiApiException, AiServiceBridge, _bufferStream, buildStemSystemPrompt, getAvailableModels, _getSlidingWindow, instance, _isValidClaudeKey (+13 more)
 
 ### Community 243 - "4. Conclusion & Proposed Solutions"
@@ -1361,12 +1366,12 @@ Cohesion: 0.15
 Nodes (12): allowAlpha, build, color, createState, _isHovered, label, onColorChanged, _openPicker (+4 more)
 
 ### Community 244 - "ChangeNotifier"
-Cohesion: 0.07
-Nodes (22): CanvasHistoryController, incrementStrokesVersion, instance, pushCommand, redo, _strokesVersion, undo, _undoManager (+14 more)
+Cohesion: 0.08
+Nodes (21): CanvasHistoryController, CanvasUiController, CanvasWorkspaceState, FloatingBarsSpatialCoordinator, PenSlotsController, AppSessionService, CardsTelemetryController, addFont (+13 more)
 
-### Community 255 - "../models/canvas_card_model.dart"
-Cohesion: 0.20
-Nodes (8): CardMagneticSnapper, CardSnapResult, snap, snappedX, snappedY, snapThreshold, x, y
+### Community 255 - "test_preprocess.dart"
+Cohesion: 0.11
+Nodes (14): main, b64, canvasData, cards, content, end, file, jsonStr (+6 more)
 
 ### Community 256 - "bool get"
 Cohesion: 0.05
@@ -1381,28 +1386,28 @@ Cohesion: 0.17
 Nodes (11): AiProviderType, AiScopeType, allModels, badge, contextWindow, description, displayName, findById (+3 more)
 
 ### Community 264 - "pdf_text_selection_test.dart"
-Cohesion: 0.05
-Nodes (33): bounds, charRects, _FakePdfPageText, _FakePdfPageTextFragment, fragments, fullText, index, length (+25 more)
+Cohesion: 0.04
+Nodes (37): calculateAdjacentCardPosition, cropAndRenderRegion, _generateFallbackImage, PdfRegionCropHelper, bounds, charRects, _FakePdfPageText, _FakePdfPageTextFragment (+29 more)
 
 ### Community 265 - "home_navigation_bar.dart"
 Cohesion: 0.18
 Nodes (9): cardId, clear, instance, normalizedBounds, pageNumber, PdfProvenanceHighlightController, PdfProvenanceHighlightTarget, text (+1 more)
 
-### Community 267 - "dart:io"
-Cohesion: 0.06
-Nodes (27): compoundExt, computeWebAssetKey, contains, ext, insertContentHash, isCanvasKitWasmAsset, main, nativeSamplePath (+19 more)
+### Community 267 - "pen_slots_controller.dart"
+Cohesion: 0.13
+Nodes (11): _activeSlotId, addNewSlot, deleteSlot, initialize, instance, _persist, reorderSlots, selectSlot (+3 more)
 
 ### Community 268 - "canvas_contextual_bar_shell.dart"
-Cohesion: 0.04
-Nodes (43): build, categoryKey, child, ContextualBarLayoutScope, createState, didUpdateWidget, direction, _displayedAnchorOffsetY (+35 more)
+Cohesion: 0.03
+Nodes (60): build, categoryKey, child, ContextualBarLayoutScope, createState, didUpdateWidget, direction, _displayedAnchorOffsetY (+52 more)
 
-### Community 269 - "WindowClassRegistrar"
-Cohesion: 0.22
-Nodes (6): Win32Window::Destroy(), WindowClassRegistrar, class_registered_, WindowClassRegistrar::GetWindowClass(), instance_, WindowClassRegistrar::UnregisterWindowClass()
+### Community 269 - "Map"
+Cohesion: 0.18
+Nodes (11): ApiResponse, code, data, error, ErrorResponse, main, message, parseApiResponse (+3 more)
 
 ### Community 272 - "1. Observation (Observações Diretas & Modificações Realizadas)"
-Cohesion: 0.14
-Nodes (9): clearSelection, instance, selectCard, _selectionType, selectStroke, setSelectionType, _state, updateState (+1 more)
+Cohesion: 0.13
+Nodes (10): CanvasSelectionController, clearSelection, instance, selectCard, _selectionType, selectStroke, setSelectionType, _state (+2 more)
 
 ### Community 274 - "ink_models.dart"
 Cohesion: 0.17
@@ -1436,9 +1441,9 @@ Nodes (26): CanvasBackgroundType, build, currentBackground, GridMenuCard, onSele
 Cohesion: 0.06
 Nodes (29): build, _buildCollapsedSearchButton, _buildExpandedSearchBar, _buildNavButton, collapse, createState, didUpdateWidget, dispose (+21 more)
 
-### Community 282 - "card_source_provenance_badge.dart"
-Cohesion: 0.25
-Nodes (8): build, CardSourceProvenanceBadge, _CardSourceProvenanceBadgeState, createState, documentTitle, _isHovered, onTap, pageNumber
+### Community 282 - "bool get"
+Cohesion: 0.18
+Nodes (8): axis, deg270, fromAxis, isHorizontal, isInverted, isVertical, rotateClockwise, rotateCounterClockwise
 
 ### Community 283 - "moscaro_glass_popup_menu.dart"
 Cohesion: 0.09
@@ -1452,13 +1457,17 @@ Nodes (23): 1.1 Floating Toolbar (`ToolbarPill`) & Sub-Barras Flutuantes, 1.2 Ba
 Cohesion: 0.07
 Nodes (29): 1. Correctness, 2. Readability & Simplicity, 3. Architecture, 4. Security, 5. Performance, Change Descriptions, Change Sizing, Code Review and Quality (+21 more)
 
-### Community 287 - "dart:math"
-Cohesion: 0.29
-Nodes (4): buildSelection, _consolidateCharRectsIntoLines, findNearestCharIndex, PdfTextSelectionHelper
+### Community 286 - "sync_blob_manifest.dart"
+Cohesion: 0.18
+Nodes (10): blobHash, chunkCount, chunkHashes, copyWith, downloadProgress, fromJson, isCachedLocally, sizeBytes (+2 more)
+
+### Community 287 - "CanvasInputContext"
+Cohesion: 0.67
+Nodes (3): CanvasInputContext, _FakeCanvasInputContext, _FakeCanvasInputContext
 
 ### Community 288 - "flutter_window.cpp"
-Cohesion: 0.19
-Nodes (4): FlutterChildSubclassProc(), FlutterWindow::FlutterWindow(), getStylusRealtimeState(), SendStylusStateToFlutter()
+Cohesion: 0.11
+Nodes (13): FlutterChildSubclassProc(), FlutterWindow::FlutterWindow(), getStylusRealtimeState(), SendStylusStateToFlutter(), StylusNativeState, button_count, is_barrel_primary_pressed, is_barrel_secondary_pressed (+5 more)
 
 ### Community 289 - "analysis_options.yaml"
 Cohesion: 0.50
@@ -1473,8 +1482,8 @@ Cohesion: 0.07
 Nodes (29): Browser Testing with DevTools, Common Rationalizations, DAMP Over DRY in Tests, Decision Guide, Discover the Stack First, Name Tests Descriptively, One Assertion Per Concept, Overview (+21 more)
 
 ### Community 293 - "package:flutter/services.dart"
-Cohesion: 0.09
-Nodes (18): _currentVelocity, dispose, handleMultiTouchTransform, handlePanDelta, handlePointerScroll, handleZoomDelta, _inertiaTimer, onInteracting (+10 more)
+Cohesion: 0.13
+Nodes (14): _currentVelocity, dispose, handleMultiTouchTransform, handlePanDelta, handlePointerScroll, handleZoomDelta, _inertiaTimer, onInteracting (+6 more)
 
 ### Community 294 - "BRIEFING — 2026-11-09T04:47:00Z"
 Cohesion: 0.60
@@ -1485,8 +1494,8 @@ Cohesion: 0.29
 Nodes (4): _isPicking, pickDirectory, pickImageFile, WindowsFileDialogService
 
 ### Community 296 - "Win32Window::Create"
-Cohesion: 0.17
-Nodes (8): Point, x, y, Scale(), Size, height, width, Win32Window::Create()
+Cohesion: 0.10
+Nodes (14): Point, x, y, Scale(), Size, height, width, Win32Window::Create() (+6 more)
 
 ### Community 297 - "4. Conclusion & Estrategia Cirurgica para o Worker da Fase 4"
 Cohesion: 0.09
@@ -1809,12 +1818,12 @@ Cohesion: 0.11
 Nodes (18): 1. Observation (Observações Diretas), 2. Logic Chain (Cadeia Lógica de Raciocínio), 3. Caveats (Ressalvas e Alertas de Regressão), 4. Conclusion (Conclusão e Estratégia Cirúrgica para o Worker), 5. Verification Method (Método de Verificação Independente), Alerta Crítico de Regressão em Testes Existentes:, C-01: Disputa de Gestos e Vazamento de Estado Multi-Touch, C-02: Palm Rejection & Prioridade Estrita da Caneta (S-Pen / Stylus) (+10 more)
 
 ### Community 461 - "sidebars_notes_m4_test.dart"
-Cohesion: 0.11
-Nodes (3): main, main, main
+Cohesion: 0.08
+Nodes (5): main, main, main, id, main
 
 ### Community 466 - "home_navigation_bar.dart"
-Cohesion: 0.11
-Nodes (16): build, _buildBrandSection, _buildQuickSearchBox, _buildSegmentedTabBar, _buildSettingsButton, createState, HomeNavigationBar, _HomeNavigationBarState (+8 more)
+Cohesion: 0.12
+Nodes (15): build, _buildBrandSection, _buildQuickSearchBox, _buildSegmentedTabBar, _buildSettingsButton, createState, HomeNavigationBar, _HomeNavigationBarState (+7 more)
 
 ### Community 467 - "1. Observation (Observações Diretas, Comandos e Evidências)"
 Cohesion: 0.12
@@ -1849,8 +1858,8 @@ Cohesion: 0.14
 Nodes (13): 1.1 Falha Verbatim do Navigator (`!_debugLocked`), 1.2 Problema de Performance com Fotos de 50MP / 200MP, 1.3 Chamadas de `MediaSourcePickerSheet.show` no Projeto, 1. Observation (Observações Diretas), 2. Logic Chain (Cadeia Lógica de Raciocínio), 3. Caveats (Ressalvas e Limitações Consideradas), 4. Conclusion (Conclusão & Propostas Exatas de Código), 5. Verification Method (Método de Verificação Independente) (+5 more)
 
 ### Community 477 - "ValueChanged"
-Cohesion: 0.05
-Nodes (37): build, createState, HomeDashboardView, _HomeDashboardViewState, _isTelemetryExpanded, onCreateNote, onOpenNote, onOptimizeCache (+29 more)
+Cohesion: 0.04
+Nodes (48): build, _buildMessageBubble, createState, dispose, HomeAiChatMessage, HomeAiChatView, _HomeAiChatViewState, id (+40 more)
 
 ### Community 478 - "Relatório de Handoff & Auditoria — Reviewer & Critic Fase 3"
 Cohesion: 0.15
@@ -2056,10 +2065,6 @@ Nodes (8): Artifact Index, BRIEFING — 2026-11-09T17:14:20Z, 🔒 Key Constrain
 Cohesion: 0.22
 Nodes (8): BRIEFING — 2026-11-09T04:47:00Z, Change Tracker, Current Parent, 🔒 Key Constraints, Mission, 🔒 My Identity, Quality Status, Task Summary
 
-### Community 534 - "StylusNativeState"
-Cohesion: 0.22
-Nodes (9): StylusNativeState, button_count, is_barrel_primary_pressed, is_barrel_secondary_pressed, is_contact, is_inverted_eraser, pressure, tilt_x (+1 more)
-
 ### Community 535 - "Relatório de Handoff & Conclusão de Orquestração: conNotes Mobile & Touch Fixes"
 Cohesion: 0.25
 Nodes (7): 1. Milestone State (Estado dos Marcos), 2. Active Subagents (Relação de Subagentes), 3. Observation & Resumo Técnico das Entregas, 4. Verification Method (Resultados da Validação), 5. Key Artifacts (Índice de Artefatos), 6. Próximo Passo, Relatório de Handoff & Conclusão de Orquestração: conNotes Mobile & Touch Fixes
@@ -2145,7 +2150,7 @@ Cohesion: 0.33
 Nodes (5): Gate — Fase 1: Hardening de Gestos & Stylus (C-01, C-02, C-03, M-01, L-02), Gate — Fase 2: Insets de Sistema, IME & Teclado Virtual (C-05, C-09, M-06, M-07), Gate — Fase 3: Layouts, Overflows & Sub-Barras (C-04, C-06, C-07, C-08, M-02, M-03, M-04, M-08, M-10, L-01), Gate — Fase 4: Mídia, Wakelock, Performance & Regras (C-10, M-05, M-09, L-03, L-04, L-05, L-06), Gate Status - conNotes Mobile & Touch Fixes
 
 ### Community 557 - "FlutterWindow"
-Cohesion: 0.33
+Cohesion: 0.19
 Nodes (3): FlutterWindow, flutter_controller_, project_
 
 ### Community 558 - "Execution Plan — Mobile, Touch & Small-Screen Audit"
@@ -2189,24 +2194,24 @@ Cohesion: 0.50
 Nodes (3): Checklist, Progress — worker_fase4_1, Status
 
 ## Knowledge Gaps
-- **5107 isolated node(s):** `instance`, `bridge`, `transport`, `_workspacePath`, `_identityData` (+5102 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8075 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **5110 isolated node(s):** `FamilyPairingService`, `instance`, `pairingPort`, `lanPort`, `_broadcasterSocket` (+5105 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8078 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **259 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `moscaro_v2_extension.dart`, `canvas_workspace_state.dart`, `dart:convert`, `dart:math`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **What connects `instance`, `bridge`, `transport` to the rest of the system?**
-  _5107 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+- **What connects `FamilyPairingService`, `instance`, `pairingPort` to the rest of the system?**
+  _5110 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008849557522123894 - nodes in this community are weakly interconnected._
-- **Why does `Document` connect `Document` to `ffi.rs`, `UndoManager`, `TileManager`, `SpatialHashGrid`, `super`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `Win32Window` connect `Win32Window` to `flutter_window.cpp`, `Win32Window::Create`, `FlutterWindow`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.0196078431372549 - nodes in this community are weakly interconnected._
-- **Why does `SpatialHashGrid` connect `SpatialHashGrid` to `Document`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `design_system.py`, `_select_palette_for_mode`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.025 - nodes in this community are weakly interconnected._

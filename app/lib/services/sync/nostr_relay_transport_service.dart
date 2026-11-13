@@ -225,13 +225,15 @@ class NostrRelayTransportService {
     _dailyChannelTimer?.cancel();
     _dailyChannelTimer = null;
 
-    for (final socket in _activeSockets.values) {
+    final socketsToClose = _activeSockets.values.toList();
+    _activeSockets.clear();
+    _connectingUrls.clear();
+    _isConnected = false;
+
+    for (final socket in socketsToClose) {
       try {
         await socket.close();
       } catch (_) {}
     }
-    _activeSockets.clear();
-    _connectingUrls.clear();
-    _isConnected = false;
   }
 }

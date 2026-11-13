@@ -1972,13 +1972,17 @@ class _MoscaroDynamicActionChipState extends State<_MoscaroDynamicActionChip> {
                     size: 11.5,
                   ),
                   const SizedBox(width: 5.5),
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      color: _isHovered ? Colors.white : Colors.white.withValues(alpha: 0.95),
-                      fontSize: 10.5,
-                      fontWeight: _isHovered ? FontWeight.bold : FontWeight.w600,
-                      letterSpacing: -0.1,
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _isHovered ? Colors.white : Colors.white.withValues(alpha: 0.95),
+                        fontSize: 10.5,
+                        fontWeight: _isHovered ? FontWeight.bold : FontWeight.w600,
+                        letterSpacing: -0.1,
+                      ),
                     ),
                   ),
                 ],

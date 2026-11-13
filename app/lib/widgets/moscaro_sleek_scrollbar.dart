@@ -63,8 +63,8 @@ class MoscaroSleekScrollbar extends StatelessWidget {
 
         return RawScrollbar(
           controller: controller,
-          thumbVisibility: thumbVisibility,
-          trackVisibility: trackVisibility,
+          thumbVisibility: controller != null ? thumbVisibility : false,
+          trackVisibility: controller != null ? trackVisibility : false,
           thickness: thickness,
           radius: const Radius.circular(8.0),
           thumbColor: effectiveThumbColor,

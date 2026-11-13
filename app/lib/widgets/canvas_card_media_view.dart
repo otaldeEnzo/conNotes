@@ -41,16 +41,37 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
   Uint8List? _cachedBytes;
   String? _lastDataUri;
 
+  void _onCasDownloadProgressChanged() {
+    if (!mounted) return;
+    final casHash = widget.card.casBlobHash;
+    if (casHash != null &&
+        casHash.isNotEmpty &&
+        _cachedBytes == null &&
+        BlobCasService.instance.hasBlob(casHash)) {
+      setState(() {
+        _decodeMediaData();
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    BlobCasService.instance.downloadProgressNotifier.addListener(_onCasDownloadProgressChanged);
     _decodeMediaData();
+  }
+
+  @override
+  void dispose() {
+    BlobCasService.instance.downloadProgressNotifier.removeListener(_onCasDownloadProgressChanged);
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant CanvasCardMediaView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.card.mediaData != _lastDataUri) {
+    if (widget.card.mediaData != _lastDataUri ||
+        oldWidget.card.casBlobHash != widget.card.casBlobHash) {
       _decodeMediaData();
     }
   }

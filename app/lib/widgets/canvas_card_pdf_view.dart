@@ -161,6 +161,17 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
     if (mounted) setState(() {});
   }
 
+  void _onCasDownloadProgressChanged() {
+    if (!mounted) return;
+    final casHash = widget.card.casBlobHash;
+    if (casHash != null &&
+        casHash.isNotEmpty &&
+        _pdfDocument == null &&
+        BlobCasService.instance.hasBlob(casHash)) {
+      _loadPdfDocument();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -171,6 +182,7 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
     if (!_searchEngine.isDisposed) {
       _searchEngine.resultsNotifier.addListener(_onSearchResultsChanged);
     }
+    BlobCasService.instance.downloadProgressNotifier.addListener(_onCasDownloadProgressChanged);
     _loadPdfDocument();
     widget.panNotifier?.addListener(_onCameraChanged);
     widget.zoomNotifier?.addListener(_onCameraChanged);
@@ -181,7 +193,8 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
   void didUpdateWidget(covariant CanvasCardPdfView oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.card.pdfPath != _loadedPdfPath) {
+    if (widget.card.pdfPath != _loadedPdfPath ||
+        oldWidget.card.casBlobHash != widget.card.casBlobHash) {
       if (_loadedPdfPath != null) {
         PdfDocumentService.instance.releaseActiveDocument(_loadedPdfPath!);
       }
@@ -221,6 +234,7 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
 
   @override
   void dispose() {
+    BlobCasService.instance.downloadProgressNotifier.removeListener(_onCasDownloadProgressChanged);
     if (_loadedPdfPath != null) {
       PdfDocumentService.instance.releaseActiveDocument(_loadedPdfPath!);
     }

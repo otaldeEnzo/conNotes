@@ -84,12 +84,19 @@ class LanTransportService {
       _tcpServer!.listen(_handleTcpConnection);
 
       // 2. Inicia o socket UDP Broadcast para descoberta
-      _udpSocket = await RawDatagramSocket.bind(
-        InternetAddress.anyIPv4,
-        defaultPort,
-        reuseAddress: true,
-        reusePort: !Platform.isWindows,
-      );
+      try {
+        _udpSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          defaultPort,
+          reuseAddress: true,
+        );
+      } catch (_) {
+        _udpSocket = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          0,
+          reuseAddress: true,
+        );
+      }
       _udpSocket!.broadcastEnabled = true;
       _udpSocket!.listen(_handleUdpEvent);
 
@@ -119,7 +126,17 @@ class LanTransportService {
       final ip = parts[0];
       final port = int.tryParse(parts.length > 1 ? parts[1] : '') ?? defaultPort;
 
-      final socket = await Socket.connect(ip, port, timeout: const Duration(seconds: 2));
+      Socket socket;
+      try {
+        socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 650));
+      } catch (_) {
+        if (port != defaultPort) {
+          socket = await Socket.connect(ip, defaultPort, timeout: const Duration(milliseconds: 650));
+          _discoveredPeers[peerId] = peer.copyWith(transportType: '$ip:$defaultPort');
+        } else {
+          rethrow;
+        }
+      }
       // Prefixo de 4 bytes com tamanho do payload (big-endian)
       final lengthBytes = ByteData(4)..setUint32(0, sealedPacket.length, Endian.big);
       socket.add(lengthBytes.buffer.asUint8List());
@@ -133,12 +150,11 @@ class LanTransportService {
     }
   }
 
-  /// Transmite um pacote selado para todos os dispositivos locais conhecidos
+  /// Transmite um pacote selado para todos os dispositivos locais conhecidos em paralelo
   Future<void> broadcastPacket(Uint8List sealedPacket) async {
     final peerIds = _discoveredPeers.keys.toList(growable: false);
-    for (final peerId in peerIds) {
-      await sendPacketToPeer(peerId, sealedPacket);
-    }
+    if (peerIds.isEmpty) return;
+    await Future.wait(peerIds.map((peerId) => sendPacketToPeer(peerId, sealedPacket)));
   }
 
   /// Adiciona um ouvinte para pacotes de dados recebidos
@@ -178,7 +194,8 @@ class LanTransportService {
     }
 
     // Envia presença unicast direta para IPs conhecidos de peers para contornar isolamento AP / firewall
-    for (final peer in _discoveredPeers.values) {
+    final peersSnapshot = _discoveredPeers.values.toList(growable: false);
+    for (final peer in peersSnapshot) {
       try {
         final parts = peer.transportType.split(':');
         final ip = parts[0];

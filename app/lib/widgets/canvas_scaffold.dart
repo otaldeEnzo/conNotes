@@ -77,6 +77,7 @@ import '../services/canvas_clipboard_service.dart';
 import '../services/canvas_media_ocr_service.dart';
 import '../controllers/pen_slots_controller.dart';
 import '../controllers/canvas_history_controller.dart';
+import '../services/sync/blob_cas_service.dart';
 import '../services/sync/family_sync_controller.dart';
 import 'settings_overlay_view.dart';
 import '../services/screen_wakelock_service.dart';
@@ -1720,7 +1721,23 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final fileName = path.split(Platform.pathSeparator).last.replaceAll('.pdf', '');
 
     try {
-      final doc = await PdfDocumentService.instance.loadDocument(path);
+      String effectivePath = path;
+      String? casBlobHash;
+      try {
+        final sourceFile = File(path);
+        if (sourceFile.existsSync()) {
+          final manifest = await BlobCasService.instance.ingestFile(sourceFile);
+          if (manifest != null) {
+            casBlobHash = manifest.blobHash;
+            final casFile = BlobCasService.instance.getBlobFile(manifest.blobHash);
+            if (casFile != null && casFile.existsSync()) {
+              effectivePath = casFile.path;
+            }
+          }
+        }
+      } catch (_) {}
+
+      final doc = await PdfDocumentService.instance.loadDocument(effectivePath);
       final totalPages = doc.pages.length;
 
       // Tamanho dinâmico de inserção baseado no nível de zoom atual do canvas
@@ -1743,7 +1760,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         id: baseId,
         cardType: CardType.pdf,
         title: fileName.isNotEmpty ? fileName : 'Documento PDF',
-        pdfPath: path,
+        pdfPath: effectivePath,
+        casBlobHash: casBlobHash,
         pdfDisplayMode: PdfDisplayMode.singlePage,
         currentPdfPage: 1,
         totalPdfPages: totalPages,
