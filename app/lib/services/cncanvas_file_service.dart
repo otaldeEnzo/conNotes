@@ -26,6 +26,7 @@ class CncanvasFileService {
     final strokesSvg = _generateSvgPaths(doc.strokes);
     final cardsSvg = _generateCardsSvg(doc.cards);
     final docTitle = doc.title;
+    final docIdHash = doc.id.hashCode.abs();
     final panX = doc.panX;
     final panY = doc.panY;
     final zoomScale = doc.zoomScale;
@@ -43,7 +44,7 @@ class CncanvasFileService {
         zoomScale: zoomScale,
       );
 
-      final tmpPath = '$targetPath.${DateTime.now().microsecondsSinceEpoch}.${doc.id.hashCode.abs()}.tmp';
+      final tmpPath = '$targetPath.${DateTime.now().microsecondsSinceEpoch}.$docIdHash.tmp';
       final tmpFile = File(tmpPath);
       await tmpFile.writeAsString(htmlContent, flush: true);
 

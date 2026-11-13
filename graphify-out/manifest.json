@@ -522,9 +522,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/cncanvas_file_service.dart": {
-    "mtime": 1794527081.401104,
-    "seen": 1794527209.809749,
-    "ast_hash": "09f5c7abada9b724b58437c490ac7756",
+    "mtime": 1794533212.7143555,
+    "seen": 1794533223.9651859,
+    "ast_hash": "341f3becf0636ed582d1068e36dde00a",
     "semantic_hash": ""
   },
   "app/lib/services/custom_font_manager.dart": {
