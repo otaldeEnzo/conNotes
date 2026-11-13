@@ -527,7 +527,7 @@ class FamilySyncController extends ChangeNotifier {
     CanvasCardModel updatedCard = card;
     final localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
         ? card.pdfPath
-        : ((card.mediaPath != null && card.mediaPath!.isNotEmpty) ? card.mediaPath : null);
+        : ((card.mediaData != null && card.mediaData!.isNotEmpty) ? card.mediaData : null);
 
     if (localPath != null && !localPath.startsWith('cas://')) {
       final f = File(localPath);
@@ -626,7 +626,7 @@ class FamilySyncController extends ChangeNotifier {
       final card = note.cards[i];
       final localPath = (card.pdfPath != null && card.pdfPath!.isNotEmpty)
           ? card.pdfPath
-          : ((card.mediaPath != null && card.mediaPath!.isNotEmpty) ? card.mediaPath : null);
+          : ((card.mediaData != null && card.mediaData!.isNotEmpty) ? card.mediaData : null);
       if (localPath != null && !localPath.startsWith('cas://')) {
         final f = File(localPath);
         if (f.existsSync()) {
@@ -1332,9 +1332,9 @@ class FamilySyncController extends ChangeNotifier {
         payload: currentDeviceMemberMap!,
         hlc: _generateLocalHlc(),
       );
-      final sealedPresence = bridge.syncSealDiff(
-        familyKeyHex: familySecretKeyHex!,
-        diffJson: jsonEncode(presenceOp.toJson()),
+      final sealedPresence = bridge.syncSealPacket(
+        familySecretKeyHex!,
+        jsonEncode(presenceOp.toJson()),
       );
       if (sealedPresence == null) return;
       final sealedBytes = Uint8List.fromList(utf8.encode(sealedPresence));
@@ -1376,9 +1376,9 @@ class FamilySyncController extends ChangeNotifier {
         payload: currentDeviceMemberMap!,
         hlc: _generateLocalHlc(),
       );
-      final sealed = bridge.syncSealDiff(
-        familyKeyHex: familySecretKeyHex!,
-        diffJson: jsonEncode(presenceOp.toJson()),
+      final sealed = bridge.syncSealPacket(
+        familySecretKeyHex!,
+        jsonEncode(presenceOp.toJson()),
       );
       if (sealed == null) return;
       final sealedBytes = Uint8List.fromList(utf8.encode(sealed));

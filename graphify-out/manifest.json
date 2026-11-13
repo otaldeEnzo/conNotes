@@ -2874,9 +2874,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_sync_controller.dart": {
-    "mtime": 1794537791.1675355,
-    "seen": 1794537963.032215,
-    "ast_hash": "8d0374e399ad021f4ed73192206c9087",
+    "mtime": 1794591150.7246768,
+    "seen": 1794591168.2810094,
+    "ast_hash": "0bc5c7443060e8140c269d5473db2880",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {

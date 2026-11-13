@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-13)
 
 ## Corpus Check
-- 630 files · ~666,683 words
+- 630 files · ~666,679 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 114 file(s) not represented in the graph (top: .csv 53, (none) 10, .xcconfig 8)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `38ccba22`
+- Built from commit: `b71bbbee`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2189,24 +2189,24 @@ Cohesion: 0.50
 Nodes (3): Checklist, Progress — worker_fase4_1, Status
 
 ## Knowledge Gaps
-- **5107 isolated node(s):** `ConnotesCreateDocumentNative`, `ConnotesCreateDocumentDart`, `ConnotesDestroyDocumentNative`, `ConnotesDestroyDocumentDart`, `ConnotesAddStrokeNative` (+5102 more)
+- **5107 isolated node(s):** `instance`, `bridge`, `transport`, `_workspacePath`, `_identityData` (+5102 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8075 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **259 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Win32Window` connect `Win32Window` to `flutter_window.cpp`, `utils.cpp`, `Win32Window::Create`, `WindowClassRegistrar`, `FlutterWindow`?**
-  _High betweenness centrality (0.027) - this node is a cross-community bridge._
-- **What connects `ConnotesCreateDocumentNative`, `ConnotesCreateDocumentDart`, `ConnotesDestroyDocumentNative` to the rest of the system?**
+- **Why does `_` connect `_` to `moscaro_v2_extension.dart`, `canvas_workspace_state.dart`, `dart:convert`, `dart:math`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+- **What connects `instance`, `bridge`, `transport` to the rest of the system?**
   _5107 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008849557522123894 - nodes in this community are weakly interconnected._
-- **Why does `RegisterPlugins()` connect `my_application.cc` to `Win32Window`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
+- **Why does `Document` connect `Document` to `ffi.rs`, `UndoManager`, `TileManager`, `SpatialHashGrid`, `super`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.0196078431372549 - nodes in this community are weakly interconnected._
+- **Why does `SpatialHashGrid` connect `SpatialHashGrid` to `Document`?**
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.025 - nodes in this community are weakly interconnected._
-- **Should `native_bridge.dart` be split into smaller, more focused modules?**
-  _Cohesion score 0.024096385542168676 - nodes in this community are weakly interconnected._
