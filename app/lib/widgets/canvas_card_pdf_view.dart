@@ -6,6 +6,7 @@ import 'package:pdfrx/pdfrx.dart';
 import '../models/canvas_card_model.dart';
 import '../models/pdf_internal_object_models.dart';
 import '../models/pdf_text_selection_models.dart';
+import '../services/cards_telemetry_controller.dart';
 import '../services/pdf_document_service.dart';
 import '../services/pdf_region_crop_helper.dart';
 import '../services/pdf_search_engine.dart';

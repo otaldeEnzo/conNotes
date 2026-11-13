@@ -1950,9 +1950,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_card_pdf_view.dart": {
-    "mtime": 1794527113.8711045,
-    "seen": 1794527209.8098078,
-    "ast_hash": "da056d0931f03a73e8205f2b587a3658",
+    "mtime": 1794531914.1664248,
+    "seen": 1794531924.305509,
+    "ast_hash": "e737d31ea1064c5d2c88bca2e384a98b",
     "semantic_hash": ""
   },
   "app/lib/widgets/pdf_corner_resize_handle.dart": {
