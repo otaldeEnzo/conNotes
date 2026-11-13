@@ -161,11 +161,23 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
   // Gestos de 2 Dedos (Undo / Redo)
   int _lastTwoFingerTapTime = 0;
   int _twoFingerTapCount = 0;
+  Timer? _twoFingerTapTimer;
 
   // Gesto de Long Press no Canvas
   Timer? _longPressTimer;
   Offset? _longPressStartPosition;
   Offset? _longPressCanvasPoint;
+
+  void _resetStemToolInteractions() {
+    _isDraggingRuler = false;
+    _isRotatingRuler = false;
+    _rulerDragStart = null;
+    _rulerInitialState = null;
+    _isDraggingProtractor = false;
+    _isRotatingProtractor = false;
+    _protractorDragStart = null;
+    _protractorInitialState = null;
+  }
 
   @override
   void initState() {
@@ -262,6 +274,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     SettingsService.instance.removeListener(_onSettingsChanged);
     StylusNativeChannel.instance.removeListener(_onStylusNativeStateChanged);
     _longPressTimer?.cancel();
+    _twoFingerTapTimer?.cancel();
     _hoverNotifier.dispose();
     _cursorNotifier.dispose();
     _panZoomHandler.dispose();
@@ -286,8 +299,8 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
       return true;
     }
 
-    // 1. Proximidade temporal com caneta ativa (rejeita toques de dedos nos 1200ms após uso do stylus)
-    if (now - _lastStylusTimestampMs < 1200) {
+    // 1. Proximidade temporal com caneta ativa (rejeita toques de dedos nos 300ms após uso do stylus)
+    if (now - _lastStylusTimestampMs < 300 && _activeTouchPointers.isEmpty) {
       widget.canvasContext.onPalmContactRejected(
         position: event.localPosition,
         contactSize: event.size > 0 ? event.size : (event is PointerDownEvent ? event.radiusMajor : 0),
@@ -1262,18 +1275,27 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             final wasMultiTouch = _isMultiTouching;
             _activeTouchPointers.remove(event.pointer);
 
-            // Se menos de 2 dedos permanecerem na tela, encerra imediatamente o estado do pinch
-            if (_activeTouchPointers.length < 2) {
+            // Recalcula a linha de base quando restarem >= 2 dedos para evitar saltos de zoom (3->2 dedos)
+            if (_activeTouchPointers.length >= 2) {
+              final it = _activeTouchPointers.values.iterator;
+              it.moveNext();
+              final p1 = it.current;
+              it.moveNext();
+              final p2 = it.current;
+              _lastPinchCentroid = (p1 + p2) / 2.0;
+              _lastPinchDistance = math.max(10.0, (p1 - p2).distance);
+            } else {
               _lastPinchCentroid = null;
               _lastPinchDistance = null;
             }
 
             if (_activeTouchPointers.isEmpty) {
+              final endedAction = _currentActiveAction;
               _isMultiTouching = false;
               _hasTriggeredTripleSwipe = false;
               _isActionExecuting = false;
               _currentActiveAction = null;
-              if (wasMultiTouch) {
+              if (wasMultiTouch || endedAction == StylusBarrelAction.pan) {
                 _panZoomHandler.startInertia();
               }
 
@@ -1281,7 +1303,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               final duration = startTime != null ? now - startTime : 999;
               final moved = (startPos != null && (event.localPosition - startPos).distance > 22.0);
 
-              // Reconhecimento de Undo (2 toques com 2 dedos) e Redo (3 toques com 2 dedos)
+              // Reconhecimento de Undo (2 toques com 2 dedos) e Redo (3 toques com 2 dedos) com debounce para não disparar undo antes do redo
               if (wasMultiTouch && duration < 340 && !moved) {
                 if (now - _lastTwoFingerTapTime < 380) {
                   _twoFingerTapCount++;
@@ -1289,12 +1311,19 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   _twoFingerTapCount = 1;
                 }
                 _lastTwoFingerTapTime = now;
+                _twoFingerTapTimer?.cancel();
 
                 if (_twoFingerTapCount == 2) {
-                  ctx.undo();
-                  HapticFeedback.lightImpact();
-                  widget.onScheduleBounceCheck();
-                } else if (_twoFingerTapCount == 3) {
+                  _twoFingerTapTimer = Timer(const Duration(milliseconds: 240), () {
+                    if (!mounted) return;
+                    if (_twoFingerTapCount == 2) {
+                      ctx.undo();
+                      HapticFeedback.lightImpact();
+                      widget.onScheduleBounceCheck();
+                    }
+                    _twoFingerTapCount = 0;
+                  });
+                } else if (_twoFingerTapCount >= 3) {
                   ctx.redo();
                   HapticFeedback.mediumImpact();
                   _twoFingerTapCount = 0;
@@ -1398,19 +1427,8 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             return;
           }
 
-          if (_isDraggingRuler || _isRotatingRuler) {
-            _isDraggingRuler = false;
-            _isRotatingRuler = false;
-            _rulerDragStart = null;
-            _rulerInitialState = null;
-            return;
-          }
-
-          if (_isDraggingProtractor || _isRotatingProtractor) {
-            _isDraggingProtractor = false;
-            _isRotatingProtractor = false;
-            _protractorDragStart = null;
-            _protractorInitialState = null;
+          if (_isDraggingRuler || _isRotatingRuler || _isDraggingProtractor || _isRotatingProtractor) {
+            _resetStemToolInteractions();
             return;
           }
 
@@ -1463,13 +1481,22 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _handleButtonTransitions(event.buttons);
           _longPressTimer?.cancel();
           _longPressTimer = null;
+          _resetStemToolInteractions();
           if (_inkHandler.isDrawing) {
             _inkHandler.cancelActiveStroke();
           }
           _activeTouchPointers.remove(event.pointer);
           _touchPointerStartTimes.remove(event.pointer);
           _touchPointerStartPositions.remove(event.pointer);
-          if (_activeTouchPointers.length < 2) {
+          if (_activeTouchPointers.length >= 2) {
+            final it = _activeTouchPointers.values.iterator;
+            it.moveNext();
+            final p1 = it.current;
+            it.moveNext();
+            final p2 = it.current;
+            _lastPinchCentroid = (p1 + p2) / 2.0;
+            _lastPinchDistance = math.max(10.0, (p1 - p2).distance);
+          } else {
             _lastPinchCentroid = null;
             _lastPinchDistance = null;
           }

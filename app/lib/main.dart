@@ -13,6 +13,8 @@ import 'services/workspace_storage_service.dart';
 import 'services/settings_service.dart';
 import 'services/note_ai_summary_service.dart';
 import 'services/app_session_service.dart';
+import 'services/screen_wakelock_service.dart';
+import 'services/sync/family_sync_controller.dart';
 import 'widgets/settings_models.dart';
 
 import 'package:flutter/services.dart';
@@ -128,6 +130,12 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           );
         }
         WorkspaceStorageService.instance.flushPendingSaves();
+        FamilySyncController.instance.transport.onAppPaused();
+        ScreenWakelockService.instance.releaseOnPause();
+      },
+      onResume: () {
+        FamilySyncController.instance.transport.onAppResumed();
+        ScreenWakelockService.instance.resumeOnAppResume();
       },
       onInactive: () {
         if (_isShowingCanvas) {

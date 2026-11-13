@@ -43,7 +43,7 @@ class CncanvasFileService {
         zoomScale: zoomScale,
       );
 
-      final tmpPath = '$targetPath.tmp';
+      final tmpPath = '$targetPath.${DateTime.now().microsecondsSinceEpoch}.${doc.id.hashCode.abs()}.tmp';
       final tmpFile = File(tmpPath);
       await tmpFile.writeAsString(htmlContent, flush: true);
 

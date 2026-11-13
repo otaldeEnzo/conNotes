@@ -30,8 +30,29 @@ class BlobCasService {
       await _blobsDir!.create(recursive: true);
     }
 
-    // Carrega cache de blobs locais
+    // Carrega cache de blobs locais e limpa chunks órfãos > 24h
+    await _cleanupStaleChunks();
     await _indexLocalBlobs();
+  }
+
+  Future<void> _cleanupStaleChunks() async {
+    if (_blobsDir == null) return;
+    final chunksRoot = Directory(p.join(_blobsDir!.path, '.chunks'));
+    if (!chunksRoot.existsSync()) return;
+
+    final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+    try {
+      for (final entity in chunksRoot.listSync()) {
+        if (entity is Directory) {
+          final stat = entity.statSync();
+          if (stat.modified.isBefore(cutoff)) {
+            await entity.delete(recursive: true);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[BlobCasService] Erro ao limpar chunks órfãos: $e');
+    }
   }
 
   Future<void> _indexLocalBlobs() async {

@@ -566,7 +566,7 @@ class AiServiceBridge {
       final response = await client.send(request);
       if (response.statusCode != 200) {
         final errBody = await response.stream.bytesToString();
-        yield 'Erro na API da OpenAI (${response.statusCode}): $errBody';
+        yield 'Erro na API da OpenAI (${response.statusCode}): ${_redactSecrets(errBody)}';
         return;
       }
 
@@ -600,7 +600,7 @@ class AiServiceBridge {
         }
       }
     } catch (e) {
-      yield 'Falha na conexão com a OpenAI: $e';
+      yield 'Falha na conexão com a OpenAI: ${_redactSecrets(e.toString())}';
     } finally {
       client.close();
     }
@@ -697,7 +697,7 @@ class AiServiceBridge {
       final response = await client.send(request);
       if (response.statusCode != 200) {
         final errBody = await response.stream.bytesToString();
-        yield 'Erro na API do Claude (${response.statusCode}): $errBody';
+        yield 'Erro na API do Claude (${response.statusCode}): ${_redactSecrets(errBody)}';
         return;
       }
 

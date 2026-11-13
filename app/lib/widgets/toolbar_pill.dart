@@ -350,12 +350,10 @@ class _ToolbarPillState extends State<ToolbarPill> {
         constraints: isHorizontal
             ? BoxConstraints(maxWidth: (screenW - 56.0).clamp(120.0, 680.0))
             : BoxConstraints(maxHeight: (screenH - 120.0).clamp(120.0, 680.0)),
-        child: IntrinsicWidth(
-          child: IntrinsicHeight(
-            child: SingleChildScrollView(
-              scrollDirection: orientation.axis,
-              physics: const BouncingScrollPhysics(),
-              child: Flex(
+        child: SingleChildScrollView(
+          scrollDirection: orientation.axis,
+          physics: const BouncingScrollPhysics(),
+          child: Flex(
                 direction: orientation.axis,
                 textDirection: textDirection,
                 verticalDirection: verticalDirection,
@@ -472,9 +470,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
           ),
         ),
       ),
-    ),
-  ),
-);
+    );
 
     return Flex(
       direction: orientation.axis,

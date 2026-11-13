@@ -122,14 +122,24 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
     });
   }
 
+  Rect? _lastMeasuredClusterRect;
+  Size? _lastMeasuredViewportSize;
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<FloatingBarDockState>(
       valueListenable: widget.dockController.stateNotifier,
       builder: (context, dockState, _) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _measureCluster();
-        });
+        final bool shouldMeasure = _lastMeasuredViewportSize != widget.viewportSize ||
+            _lastOrientation != dockState.orientation ||
+            _lastZone != dockState.zone ||
+            _lastMeasuredClusterRect == null;
+        if (shouldMeasure) {
+          _lastMeasuredViewportSize = widget.viewportSize;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _measureCluster();
+          });
+        }
 
         final bool isRotating = dockState.axis != _previousAxis;
         if (isRotating) {

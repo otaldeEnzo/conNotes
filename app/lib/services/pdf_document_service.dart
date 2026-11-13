@@ -28,7 +28,7 @@ class PdfDocumentService {
   final Map<String, Map<int, PdfPageText>> _pageTextCache = <String, Map<int, PdfPageText>>{};
   final Map<String, Map<int, PdfPageSpatialIndex>> _spatialIndexCache = <String, Map<int, PdfPageSpatialIndex>>{};
   final Map<String, List<PdfOutlineNode>> _outlineCache = <String, List<PdfOutlineNode>>{};
-  final Set<String> _activeMountedDocuments = <String>{};
+  final Map<String, int> _activeDocRefCounts = <String, int>{};
   bool _isInitialized = false;
 
   /// Indicates whether pdfrx engine has been initialized.
@@ -91,7 +91,7 @@ class PdfDocumentService {
     while (_documentCache.length >= _maxCachedDocuments) {
       String? keyToEvict;
       for (final key in _documentCache.keys) {
-        if (!_activeMountedDocuments.contains(key)) {
+        if ((_activeDocRefCounts[key] ?? 0) <= 0) {
           keyToEvict = key;
           break;
         }
@@ -106,12 +106,17 @@ class PdfDocumentService {
 
   /// Retains a document path as actively mounted on the canvas to prevent LRU eviction.
   void retainActiveDocument(String filePath) {
-    _activeMountedDocuments.add(filePath);
+    _activeDocRefCounts[filePath] = (_activeDocRefCounts[filePath] ?? 0) + 1;
   }
 
   /// Releases an active canvas document path.
   void releaseActiveDocument(String filePath) {
-    _activeMountedDocuments.remove(filePath);
+    final current = _activeDocRefCounts[filePath];
+    if (current == null || current <= 1) {
+      _activeDocRefCounts.remove(filePath);
+    } else {
+      _activeDocRefCounts[filePath] = current - 1;
+    }
   }
 
   /// Spatial index caching accessors.

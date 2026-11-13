@@ -22,12 +22,14 @@ class ScreenWakelockService {
   /// Ativa a permanência da tela ligada (Wakelock).
   Future<void> enable() async {
     if (_isEnabled) return;
-    _isEnabled = true;
     try {
       await _channel.invokeMethod<void>('enable');
+      _isEnabled = true;
     } on MissingPluginException {
       // Silencioso em plataformas desktop (Windows/Linux/macOS) sem canal nativo de wakelock
+      _isEnabled = true;
     } catch (e) {
+      _isEnabled = false;
       debugPrint('[ScreenWakelockService] Wakelock enable (fallback/noop): $e');
     }
   }

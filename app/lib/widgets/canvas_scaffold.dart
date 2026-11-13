@@ -2053,10 +2053,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         bindings: {
           const SingleActivator(LogicalKeyboardKey.comma, control: true): () {
             _isSettingsOpen = !_isSettingsOpen;
+            _isSettingsOpenNotifier.value = _isSettingsOpen;
           },
           const SingleActivator(LogicalKeyboardKey.escape): () {
             if (_isSettingsOpen) {
               _isSettingsOpen = false;
+              _isSettingsOpenNotifier.value = false;
             } else {
               _deselect();
             }
@@ -2137,7 +2139,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           final bytes = await file.readAsBytes();
                           if (bytes.isNotEmpty) {
                             final tempDir = await getTemporaryDirectory();
-                            final tempFile = File('${tempDir.path}/drop_${DateTime.now().millisecondsSinceEpoch}_${file.name}');
+                            final safeName = file.name
+                                .split(RegExp(r'[/\\]'))
+                                .last
+                                .replaceAll(RegExp(r'[^\w\.\-]'), '_');
+                            final tempFile = File('${tempDir.path}/drop_${DateTime.now().millisecondsSinceEpoch}_$safeName');
                             await tempFile.writeAsBytes(bytes);
                             path = tempFile.path;
                           }
@@ -3303,6 +3309,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   onResizingChanged: (r) => _isAiSidebarResizingNotifier.value = r,
                   onClose: () {
                     _isAIOpen = false;
+                    _isAIOpenNotifier.value = false;
                   },
                   messages: _aiMessages,
                   isStreaming: _isAiStreaming,

@@ -399,13 +399,13 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
   void _schedulePageSync(int newPage) {
     _pendingSyncPage = newPage;
     _pageSyncDebounceTimer?.cancel();
-    _pageSyncDebounceTimer = Timer(const Duration(milliseconds: 150), () {
+    _pageSyncDebounceTimer = Timer(const Duration(milliseconds: 450), () {
       if (!mounted) return;
       if (_pendingSyncPage != null && widget.card.currentPdfPage != _pendingSyncPage) {
         final syncedPage = _pendingSyncPage!;
         widget.onUpdateCard(widget.card.copyWith(currentPdfPage: syncedPage));
         widget.onPageChanged?.call(syncedPage);
-        if (widget.enableMagneticSnap) {
+        if (widget.enableMagneticSnap && !CardsTelemetryController.instance.current.isDraggingCard) {
           widget.onSnapToPage?.call(syncedPage);
         }
         _pendingSyncPage = null;

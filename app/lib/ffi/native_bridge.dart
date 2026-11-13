@@ -338,15 +338,22 @@ class ConnotesNativeBridge {
     final pointsPtr = calloc<NativeStrokePoint>(points.length);
     ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
     try {
+      int validCount = 0;
       for (int i = 0; i < points.length; i++) {
         final p = points[i];
-        pointsPtr[i].x = (p.point.dx as num).toDouble();
-        pointsPtr[i].y = (p.point.dy as num).toDouble();
-        pointsPtr[i].pressure = (p.pressure as num).toDouble();
-        pointsPtr[i].timestamp = 0;
+        final dx = (p.point.dx as num).toDouble();
+        final dy = (p.point.dy as num).toDouble();
+        if (!dx.isFinite || !dy.isFinite) continue;
+        final rawPressure = (p.pressure as num).toDouble();
+        pointsPtr[validCount].x = dx;
+        pointsPtr[validCount].y = dy;
+        pointsPtr[validCount].pressure = rawPressure.isFinite ? rawPressure.clamp(0.0, 1.0) : 0.5;
+        pointsPtr[validCount].timestamp = 0;
+        validCount++;
       }
 
-      resultPtr = _addStroke(docIdPtr, pointsPtr, points.length, r, g, b, a, strokeWidth);
+      if (validCount == 0) return null;
+      resultPtr = _addStroke(docIdPtr, pointsPtr, validCount, r, g, b, a, strokeWidth);
       if (resultPtr == ffi.nullptr) return null;
       return resultPtr.toDartString();
     } finally {

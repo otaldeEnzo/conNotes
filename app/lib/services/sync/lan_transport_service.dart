@@ -268,8 +268,14 @@ class LanTransportService {
   void _handleTcpConnection(Socket socket) {
     final buffer = <int>[];
     int? expectedLength;
+    const int maxPacketBytes = 16 * 1024 * 1024; // 16 MB max para envelopes diretos
 
-    socket.listen(
+    socket
+        .timeout(
+          const Duration(seconds: 10),
+          onTimeout: (sink) => sink.close(),
+        )
+        .listen(
       (data) {
         buffer.addAll(data);
         while (true) {
@@ -277,7 +283,7 @@ class LanTransportService {
             if (buffer.length >= 4) {
               final header = Uint8List.fromList(buffer.sublist(0, 4));
               expectedLength = ByteData.sublistView(header).getUint32(0, Endian.big);
-              if (expectedLength! > 64 * 1024 * 1024) {
+              if (expectedLength! > maxPacketBytes) {
                 socket.destroy();
                 return;
               }
@@ -293,23 +299,8 @@ class LanTransportService {
             expectedLength = null;
 
             final remoteIp = socket.remoteAddress.address;
-            final hasPeer = _discoveredPeers.values.any((p) => p.transportType.startsWith('$remoteIp:'));
-            if (!hasPeer) {
-              final tempId = 'peer_$remoteIp';
-              _discoveredPeers[tempId] = SyncDeviceModel(
-                id: tempId,
-                name: 'Dispositivo Conectado',
-                formFactor: 'desktop',
-                transportType: '$remoteIp:$defaultPort',
-                latencyMs: 1,
-                lastSeen: DateTime.now(),
-                ed25519PublicHex: '',
-              );
-              _notifyPeerListeners();
-            }
-
             for (final listener in _packetListeners) {
-              listener(payload, socket.remoteAddress.address);
+              listener(payload, remoteIp);
             }
           } else {
             break;

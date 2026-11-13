@@ -450,7 +450,7 @@ class StrokePictureCache {
           canvas.drawImage(
             tile.image!,
             Offset(tx * tileSize, ty * tileSize),
-            Paint(),
+            _reusablePaint,
           );
         } else {
           // Fallback Composto por Sub-Chunks: desenha a lista de Picture congeladas dos sub-chunks
@@ -497,7 +497,7 @@ class StrokePictureCache {
         if (tile.image != null) texturedTiles.add(tile);
       }
     }
-    if (texturedTiles.length <= _maxGpuTextures) return;
+    if (texturedTiles.isEmpty || texturedTiles.length <= _maxGpuTextures) return;
 
     texturedTiles.sort((a, b) => a.lastUsedFrame.compareTo(b.lastUsedFrame));
     for (final tile in texturedTiles.take(texturedTiles.length - _maxGpuTextures)) {

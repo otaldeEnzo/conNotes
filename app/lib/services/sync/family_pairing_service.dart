@@ -65,6 +65,35 @@ class FamilyPairingService {
     _publishNostrPairingOffer(pin, familyToken);
   }
 
+  String _generateRandomSaltHex() {
+    final rng = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  String? _sealTokenWithPin(String pin, String token) {
+    final bridge = ConnotesNativeBridge.instance;
+    if (!bridge.isAvailable) return null;
+    final saltHex = _generateRandomSaltHex();
+    final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
+    if (pinKeyHex == null) return null;
+    final sealedHex = bridge.syncSealPacket(pinKeyHex, token);
+    if (sealedHex == null) return null;
+    return '$saltHex:$sealedHex';
+  }
+
+  String? _openTokenWithPin(String pin, String packed) {
+    final bridge = ConnotesNativeBridge.instance;
+    if (!bridge.isAvailable) return null;
+    final sepIdx = packed.indexOf(':');
+    if (sepIdx <= 0 || sepIdx >= packed.length - 1) return null;
+    final saltHex = packed.substring(0, sepIdx);
+    final sealedHex = packed.substring(sepIdx + 1);
+    final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
+    if (pinKeyHex == null) return null;
+    return bridge.syncOpenPacket(pinKeyHex, sealedHex);
+  }
+
   /// Interrompe o anúncio
   Future<void> stopBroadcasting() async {
     _broadcastTimer?.cancel();
@@ -86,13 +115,15 @@ class FamilyPairingService {
     _pairingRelaySockets.clear();
   }
 
-  /// Envia pacote UDP de oferta com o token da família para todas as sub-redes ativas
+  /// Envia pacote UDP de oferta com o token da família cifrado pela chave derivada do PIN
   Future<void> _sendOfferPacket() async {
     if (_broadcasterSocket == null || _activeBroadcastingPin == null || _activeBroadcastingToken == null) {
       return;
     }
 
-    final message = 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
+    final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
+    if (sealedPayload == null) return;
+    final message = 'CNPAIR_SEALED:$sealedPayload';
     final bytes = utf8.encode(message);
 
     final targets = await LanTransportService.getSubnetBroadcastAddresses();
@@ -114,11 +145,14 @@ class FamilyPairingService {
         if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
           final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
           if (reqPin == _activeBroadcastingPin) {
-            // Envia resposta direta unicast para quem requisitou
-            final reply = 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
-            final replyBytes = utf8.encode(reply);
-            _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
-            _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
+            // Envia resposta direta unicast cifrada com chave derivada do PIN
+            final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
+            if (sealedPayload != null) {
+              final reply = 'CNPAIR_SEALED:$sealedPayload';
+              final replyBytes = utf8.encode(reply);
+              _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
+              _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
+            }
           }
         } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
           final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
@@ -294,8 +328,10 @@ class FamilyPairingService {
     return success;
   }
 
-  /// Publica a oferta em relays Nostr efêmeros com o canal derivado do PIN
+  /// Publica a oferta em relays Nostr efêmeros com o canal derivado do PIN e payload cifrado
   Future<void> _publishNostrPairingOffer(String pin, String token) async {
+    final sealedContent = _sealTokenWithPin(pin, token);
+    if (sealedContent == null) return;
     final pinHash = sha256.convert(utf8.encode('connotes-pin-$pin')).toString();
 
     for (final url in NostrRelayTransportService.defaultRelays) {
@@ -310,10 +346,10 @@ class FamilyPairingService {
           'tags': [
             ['d', pinHash],
           ],
-          'content': token,
+          'content': sealedContent,
           'pubkey': pinHash,
-          'id': sha256.convert(utf8.encode('$pinHash:$now:$token')).toString(),
-          'sig': pinHash,
+          'id': sha256.convert(utf8.encode('$pinHash:$now:$sealedContent')).toString(),
+          'sig': '${pinHash}${pinHash}',
         };
 
         ws.add(jsonEncode(['EVENT', eventMap]));
@@ -341,7 +377,10 @@ class FamilyPairingService {
               final ev = list[2] as Map<String, dynamic>;
               final content = ev['content'] as String?;
               if (content != null && content.isNotEmpty) {
-                onFound(content);
+                final decrypted = _openTokenWithPin(pin, content);
+                if (decrypted != null && decrypted.isNotEmpty) {
+                  onFound(decrypted);
+                }
               }
             }
           } catch (_) {}

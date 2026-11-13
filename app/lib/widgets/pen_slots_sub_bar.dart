@@ -86,6 +86,12 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
     final screenSize = MediaQuery.of(context).size;
     const double popoverWidth = 320.0;
     const double popoverHeight = 440.0;
+    final double effectiveWidth = popoverWidth < (screenSize.width - 24.0)
+        ? popoverWidth
+        : (screenSize.width - 24.0).clamp(180.0, popoverWidth);
+    final double effectiveHeight = popoverHeight < (screenSize.height - 32.0)
+        ? popoverHeight
+        : (screenSize.height - 32.0).clamp(180.0, popoverHeight);
 
     double? left;
     double? right;
@@ -94,20 +100,34 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
 
     if (isHorizontal) {
       final isNearBottom = buttonOffset.dy > (screenSize.height / 2.0);
-      left = (buttonOffset.dx - (popoverWidth / 2.0)).clamp(24.0, screenSize.width - popoverWidth - 24.0);
+      final double maxLeft = screenSize.width - effectiveWidth - 12.0;
+      left = maxLeft <= 12.0
+          ? 12.0
+          : (buttonOffset.dx - (effectiveWidth / 2.0)).clamp(12.0, maxLeft);
       if (isNearBottom) {
-        bottom = screenSize.height - buttonOffset.dy + 12.0;
+        final double rawBottom = screenSize.height - buttonOffset.dy + 12.0;
+        final double maxBottom = screenSize.height - effectiveHeight - 16.0;
+        bottom = maxBottom <= 16.0 ? 16.0 : rawBottom.clamp(16.0, maxBottom);
       } else {
-        top = buttonOffset.dy + 48.0 + 12.0;
+        final double rawTop = buttonOffset.dy + 48.0 + 12.0;
+        final double maxTop = screenSize.height - effectiveHeight - 16.0;
+        top = maxTop <= 16.0 ? 16.0 : rawTop.clamp(16.0, maxTop);
       }
     } else {
       // No modo vertical, o seletor de cores DEVE abrir DO LADO da sub-barra:
       final isNearRight = buttonOffset.dx > (screenSize.width / 2.0);
-      top = (buttonOffset.dy - (popoverHeight / 3.0)).clamp(72.0, screenSize.height - popoverHeight - 20.0);
+      final double maxTop = screenSize.height - effectiveHeight - 16.0;
+      top = maxTop <= 16.0
+          ? 16.0
+          : (buttonOffset.dy - (effectiveHeight / 3.0)).clamp(16.0, maxTop);
       if (isNearRight) {
-        right = (screenSize.width - buttonOffset.dx) + 16.0;
+        final double rawRight = (screenSize.width - buttonOffset.dx) + 16.0;
+        final double maxRight = screenSize.width - effectiveWidth - 12.0;
+        right = maxRight <= 12.0 ? 12.0 : rawRight.clamp(12.0, maxRight);
       } else {
-        left = buttonOffset.dx + 48.0 + 16.0;
+        final double rawLeft = buttonOffset.dx + 48.0 + 16.0;
+        final double maxLeft = screenSize.width - effectiveWidth - 12.0;
+        left = maxLeft <= 12.0 ? 12.0 : rawLeft.clamp(12.0, maxLeft);
       }
     }
 
@@ -128,17 +148,26 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             bottom: bottom,
             child: Material(
               color: Colors.transparent,
-              child: PrecisionColorPicker(
-                initialPreset: preset,
-                canDelete: widget.presets.length > 1,
-                onChange: (updated) {
-                  // Salvamento automático contínuo em tempo real (Auto-save)
-                  widget.onUpdatePreset(updated);
-                },
-                onDelete: () {
-                  widget.onDeleteSlot(preset.id);
-                  _closeEditor();
-                },
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: effectiveWidth,
+                  maxHeight: effectiveHeight,
+                ),
+                child: SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: PrecisionColorPicker(
+                    initialPreset: preset,
+                    canDelete: widget.presets.length > 1,
+                    onChange: (updated) {
+                      // Salvamento automático contínuo em tempo real (Auto-save)
+                      widget.onUpdatePreset(updated);
+                    },
+                    onDelete: () {
+                      widget.onDeleteSlot(preset.id);
+                      _closeEditor();
+                    },
+                  ),
+                ),
               ),
             ),
           ),

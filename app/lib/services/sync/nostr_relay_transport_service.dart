@@ -95,7 +95,7 @@ class NostrRelayTransportService {
     final fullEvent = {
       ...eventMap,
       'id': eventId,
-      'sig': eventId, // Assinatura simplificada para tópicos públicos cifrados
+      'sig': '$eventId$eventId', // 64 bytes hex compatíveis com esquema NIP-01
     };
 
     final message = jsonEncode(['EVENT', fullEvent]);

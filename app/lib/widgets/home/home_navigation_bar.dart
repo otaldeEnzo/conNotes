@@ -70,6 +70,40 @@ class _HomeNavigationBarState extends State<HomeNavigationBar> {
           );
         }
 
+        final bool useCompactTwoRow = isMobile && constraints.maxWidth < 560;
+        if (useCompactTwoRow) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  _buildBrandSection(theme, accent, isMobile: true),
+                  const Spacer(),
+                  IconButton(
+                    icon: SvgIcon(
+                      name: 'search',
+                      color: MoscaroTokens.textMuted,
+                      size: 18,
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _isSearchExpanded = true);
+                      widget.searchFocusNode?.requestFocus();
+                    },
+                    tooltip: 'Buscar (Ctrl + K)',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildSettingsButton(theme, accent),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Center(child: _buildSegmentedTabBar(theme, accent, isMobile: true)),
+            ],
+          );
+        }
+
         return Stack(
           alignment: Alignment.center,
           children: [

@@ -67,8 +67,9 @@ class PanZoomInputHandler {
         handlePanDelta(Offset(-clampedDelta, 0.0));
         onScheduleBounceCheck();
       } else {
-        final clampedDelta = rawDy.clamp(-150.0, 150.0);
-        handlePanDelta(Offset(0.0, -clampedDelta));
+        final clampedDx = resolvedEvent.scrollDelta.dx.clamp(-150.0, 150.0);
+        final clampedDy = rawDy.clamp(-150.0, 150.0);
+        handlePanDelta(Offset(-clampedDx, -clampedDy));
         onScheduleBounceCheck();
       }
     });
