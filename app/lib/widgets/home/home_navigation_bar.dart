@@ -70,7 +70,7 @@ class _HomeNavigationBarState extends State<HomeNavigationBar> {
           );
         }
 
-        final bool useCompactTwoRow = isMobile && constraints.maxWidth < 560;
+        final bool useCompactTwoRow = isMobile && MediaQuery.sizeOf(context).width < 560;
         if (useCompactTwoRow) {
           return Column(
             mainAxisSize: MainAxisSize.min,

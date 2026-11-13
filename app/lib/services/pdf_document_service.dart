@@ -354,7 +354,7 @@ class PdfDocumentService {
     _pageTextCache.remove(filePath);
     _spatialIndexCache.remove(filePath);
     _outlineCache.remove(filePath);
-    _activeMountedDocuments.remove(filePath);
+    _activeDocRefCounts.remove(filePath);
   }
 
   /// Disposes all cached documents and text fragments.
@@ -366,6 +366,6 @@ class PdfDocumentService {
     _pageTextCache.clear();
     _spatialIndexCache.clear();
     _outlineCache.clear();
-    _activeMountedDocuments.clear();
+    _activeDocRefCounts.clear();
   }
 }
