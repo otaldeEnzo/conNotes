@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import '../../ffi/native_bridge.dart';
@@ -97,7 +96,6 @@ class FamilyPairingService {
 
   String? _sealTokenWithPin(String pin, String token) {
     final bridge = ConnotesNativeBridge.instance;
-    if (!bridge.isAvailable) return null;
     final saltHex = _generateRandomSaltHex();
     final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
     if (pinKeyHex == null) return null;
@@ -108,14 +106,30 @@ class FamilyPairingService {
 
   String? _openTokenWithPin(String pin, String packed) {
     final bridge = ConnotesNativeBridge.instance;
-    if (!bridge.isAvailable) return null;
     final sepIdx = packed.indexOf(':');
     if (sepIdx <= 0 || sepIdx >= packed.length - 1) return null;
     final saltHex = packed.substring(0, sepIdx);
     final sealedHex = packed.substring(sepIdx + 1);
     final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
     if (pinKeyHex == null) return null;
-    return bridge.syncOpenPacket(pinKeyHex, sealedHex);
+
+    // 1. Tenta decifrar com a chave derivada do PIN
+    var decrypted = bridge.syncOpenPacket(pinKeyHex, sealedHex);
+    if (decrypted != null && decrypted.isNotEmpty) {
+      return decrypted;
+    }
+
+    // 2. Fallback caso a chave tenha sido derivada com HMAC puro Dart
+    try {
+      final hmac = Hmac(sha256, utf8.encode(saltHex));
+      final fallbackKeyHex = hmac.convert(utf8.encode('pin-$pin')).toString();
+      decrypted = bridge.syncOpenPacket(fallbackKeyHex, sealedHex);
+      if (decrypted != null && decrypted.isNotEmpty) {
+        return decrypted;
+      }
+    } catch (_) {}
+
+    return null;
   }
 
   /// Interrompe o anúncio
@@ -319,9 +333,25 @@ class FamilyPairingService {
         for (final addr in targets) {
           final parts = addr.address.split('.');
           if (parts.length == 4 && parts[3] == '255') {
+            if (parts[0] == '255' || parts[0] == '127' || parts[0] == '0') continue;
             subnetPrefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
           }
         }
+        try {
+          final ifaces = await NetworkInterface.list(
+            type: InternetAddressType.IPv4,
+            includeLoopback: false,
+          );
+          for (final iface in ifaces) {
+            for (final addr in iface.addresses) {
+              final parts = addr.address.split('.');
+              if (parts.length == 4 && parts[0] != '127' && parts[0] != '0') {
+                subnetPrefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+              }
+            }
+          }
+        } catch (_) {}
+
         for (final prefix in subnetPrefixes) {
           const batchSize = 32;
           for (int start = 1; start <= 254; start += batchSize) {
@@ -332,19 +362,21 @@ class FamilyPairingService {
               final host = '$prefix.$i';
               batchFutures.add(() async {
                 try {
-                  final s = await Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 280));
+                  final s = await Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 400));
                   s.add(utf8.encode('CNPAIR_REQ:$cleanPin\n'));
                   await s.flush();
+                  final buffer = StringBuffer();
                   s.listen((respData) {
                     try {
-                      final resp = utf8.decode(respData);
-                      final token = _extractTokenFromOfferMessage(resp, cleanPin);
+                      buffer.write(utf8.decode(respData));
+                      final fullText = buffer.toString();
+                      final token = _extractTokenFromOfferMessage(fullText, cleanPin);
                       if (token != null && token.isNotEmpty) {
                         founderAddress = s.remoteAddress;
                         if (!completer.isCompleted) completer.complete(token);
+                        s.destroy();
                       }
                     } catch (_) {}
-                    s.destroy();
                   }, onError: (_) => s.destroy(), onDone: () => s.destroy());
                 } catch (_) {}
               }());
@@ -472,6 +504,7 @@ class FamilyPairingService {
         final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
         final tags = [
           ['d', pinSeed],
+          ['t', pinSeed],
         ];
 
         final preSerialized = jsonEncode([
@@ -509,6 +542,12 @@ class FamilyPairingService {
         };
 
         ws.add(jsonEncode(['EVENT', eventMap]));
+
+        final ephMap = {
+          ...eventMap,
+          'kind': 20004,
+        };
+        ws.add(jsonEncode(['EVENT', ephMap]));
       } catch (_) {}
     }
   }
@@ -550,6 +589,11 @@ class FamilyPairingService {
           {
             'kinds': [1, 20004],
             '#d': [pinSeed],
+            'limit': 5,
+          },
+          {
+            'kinds': [1, 20004],
+            '#t': [pinSeed],
             'limit': 5,
           }
         ];

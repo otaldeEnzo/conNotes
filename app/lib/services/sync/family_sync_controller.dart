@@ -76,6 +76,10 @@ class FamilySyncController extends ChangeNotifier {
   List<SyncDeviceModel> _familyMembers = [];
   List<SyncDeviceModel> get familyMembers => _familyMembers;
 
+  Set<String> _currentlyOnlinePeerIds = {};
+  DateTime? _lastSyncAllNotesTime;
+  final Map<String, DateTime> _lastPeerSyncTrigger = {};
+
   int _localLogicalCounter = 0;
 
   /// Inicializa o controlador com o workspace do conNotes
@@ -119,9 +123,13 @@ class FamilySyncController extends ChangeNotifier {
         debugPrint('[FamilySyncController] Aviso ao iniciar transporte no init: $e');
       }
       broadcastPresence();
-      unawaited(Future<void>.delayed(const Duration(milliseconds: 500), () {
-        syncAllNotesWithFamily();
-        broadcastAiKeys();
+      broadcastAiKeys();
+      requestSyncCatchUp();
+      unawaited(Future<void>.delayed(const Duration(milliseconds: 2000), () {
+        if (_isSyncEnabled) {
+          broadcastPresence();
+          requestSyncCatchUp();
+        }
       }));
     }
 
@@ -340,11 +348,89 @@ class FamilySyncController extends ChangeNotifier {
       final allNotes = List<NoteDocument>.from(WorkspaceStorageService.instance.allNotes);
       for (final note in allNotes) {
         await broadcastNoteUpserted(note);
-        await Future<void>.delayed(const Duration(milliseconds: 30));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
       }
     } finally {
       _isSyncingAllNotes = false;
     }
+  }
+
+  /// Retorna o mapa de {noteId: updatedAtMs} de todas as notas locais ativas
+  Map<String, int> getNotesSummary() {
+    final map = <String, int>{};
+    for (final note in WorkspaceStorageService.instance.allNotes) {
+      map[note.id] = note.updatedAt.millisecondsSinceEpoch;
+    }
+    return map;
+  }
+
+  /// Dispara uma solicitação broadcast na família com o sumário leve de notas locais
+  void requestSyncCatchUp() {
+    if (!_isSyncEnabled || deviceId == null) return;
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'syncSummary',
+      noteId: '__family__',
+      payload: {
+        'requesting_device_id': deviceId!,
+        'requesting_device_name': deviceName ?? 'Dispositivo',
+        'notes': getNotesSummary(),
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Agenda sincronização completa com debounce para evitar enxame repetido de pacotes
+  Future<void> scheduleDebouncedSyncAllNotes({Duration delay = const Duration(milliseconds: 300)}) async {
+    if (!_isSyncEnabled) return;
+    final now = DateTime.now();
+    if (_lastSyncAllNotesTime != null && now.difference(_lastSyncAllNotesTime!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _lastSyncAllNotesTime = now;
+    await Future.delayed(delay);
+    if (_isSyncEnabled) {
+      await syncAllNotesWithFamily();
+    }
+  }
+
+  Timer? _heartbeatTimer;
+
+  void _startHeartbeatTimer() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 40), (_) {
+      if (!_isSyncEnabled || _passportData == null) return;
+      broadcastPresence();
+      _registerKnownPersistedPeers();
+    });
+  }
+
+  /// Chamado ao minimizar / pausar o app (economia de recursos exclusivamente em mobile)
+  Future<void> onAppPaused() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    if (!_isSyncEnabled) return;
+    await transport.onAppPaused();
+  }
+
+  /// Chamado ao retomar o app em primeiro plano (reativa sockets no mobile)
+  Future<void> onAppResumed() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (!_isSyncEnabled || _passportData == null) return;
+    debugPrint('[FamilySyncController] App mobile retornou ao primeiro plano. Reativando rede e sincronizando...');
+    try {
+      await transport.onAppResumed();
+    } catch (e) {
+      debugPrint('[FamilySyncController] Aviso ao retomar transporte no onAppResumed: $e');
+    }
+
+    _registerKnownPersistedPeers();
+    unawaited(_probeSubnetPeersTcp());
+    _startHeartbeatTimer();
+
+    broadcastPresence();
+    requestSyncCatchUp();
   }
 
   /// Revoga o acesso de um dispositivo da família, propaga na rede e incrementa a época criptográfica
@@ -388,6 +474,8 @@ class FamilySyncController extends ChangeNotifier {
 
   /// Remove este dispositivo da família atual e encerra o transporte
   Future<void> leaveFamily() async {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _isSyncEnabled = false;
     _passportData = null;
     _familyMembers = [];
@@ -793,6 +881,86 @@ class FamilySyncController extends ChangeNotifier {
       case 'sessionHandoff':
         _applyRemoteHandoff(op);
         break;
+      case 'syncRequest':
+        _applyRemoteSyncRequest(op);
+        break;
+      case 'syncSummary':
+        _applyRemoteSyncSummary(op);
+        break;
+      case 'notesRequest':
+        _applyRemoteNotesRequest(op);
+        break;
+    }
+  }
+
+  void _applyRemoteSyncRequest(SyncOperationModel op) {
+    final requestingId = op.payload['requesting_device_id'] as String?;
+    if (requestingId == null || requestingId == deviceId) return;
+
+    final now = DateTime.now();
+    final lastTime = _lastPeerSyncTrigger[requestingId];
+    if (lastTime != null && now.difference(lastTime) < const Duration(seconds: 3)) {
+      return;
+    }
+    _lastPeerSyncTrigger[requestingId] = now;
+
+    debugPrint('[FamilySyncController] syncRequest recebido de $requestingId. Enviando sumário diferencial...');
+    broadcastAiKeys();
+    requestSyncCatchUp();
+  }
+
+  void _applyRemoteSyncSummary(SyncOperationModel op) {
+    final requestingId = op.payload['requesting_device_id'] as String?;
+    if (requestingId == null || requestingId == deviceId) return;
+
+    final remoteNotes = (op.payload['notes'] as Map<String, dynamic>?) ?? {};
+    final localNotes = WorkspaceStorageService.instance.allNotes;
+    final localSummary = <String, int>{};
+
+    // 1. Envia para o par apenas as notas locais que forem mais recentes do que o par possui
+    for (final note in localNotes) {
+      localSummary[note.id] = note.updatedAt.millisecondsSinceEpoch;
+      final remoteTs = (remoteNotes[note.id] as num?)?.toInt();
+      if (remoteTs == null || note.updatedAt.millisecondsSinceEpoch > remoteTs) {
+        // O par está desatualizado nesta nota (ou não a possui). Envia a nota atualizada!
+        unawaited(broadcastNoteUpserted(note));
+      }
+    }
+
+    // 2. Verifica se o par possui notas mais recentes que não temos ou que estão desatualizadas aqui
+    final missingOrOutdatedNoteIds = <String>[];
+    for (final entry in remoteNotes.entries) {
+      final remoteNoteId = entry.key;
+      final remoteTs = (entry.value as num?)?.toInt() ?? 0;
+      final localTs = localSummary[remoteNoteId];
+      if (localTs == null || remoteTs > localTs) {
+        missingOrOutdatedNoteIds.add(remoteNoteId);
+      }
+    }
+
+    if (missingOrOutdatedNoteIds.isNotEmpty) {
+      transport.broadcastOperation(SyncOperationModel(
+        type: 'notesRequest',
+        noteId: '__family__',
+        payload: {
+          'requesting_device_id': deviceId,
+          'note_ids': missingOrOutdatedNoteIds,
+        },
+        hlc: _generateLocalHlc(),
+      ));
+    }
+  }
+
+  void _applyRemoteNotesRequest(SyncOperationModel op) {
+    final requestingId = op.payload['requesting_device_id'] as String?;
+    if (requestingId == null || requestingId == deviceId) return;
+
+    final requestedIds = (op.payload['note_ids'] as List<dynamic>?)?.cast<String>() ?? [];
+    for (final id in requestedIds) {
+      final note = _findNoteById(id);
+      if (note != null) {
+        unawaited(broadcastNoteUpserted(note));
+      }
     }
   }
 
@@ -957,7 +1125,7 @@ class FamilySyncController extends ChangeNotifier {
   void _applyRemoteMemberJoined(SyncOperationModel op) {
     if (_passportData == null) return;
     final newMemberId = op.payload['device_id'] as String?;
-    if (newMemberId == null || newMemberId.isEmpty) return;
+    if (newMemberId == null || newMemberId.isEmpty || newMemberId == deviceId) return;
 
     final members = List<Map<String, dynamic>>.from(
       (_passportData!['members'] as List<dynamic>? ?? [])
@@ -1029,9 +1197,19 @@ class FamilySyncController extends ChangeNotifier {
 
     notifyListeners();
 
-    if (isTrulyNewMember || op.type == 'memberJoined') {
+    final now = DateTime.now();
+    final lastTrigger = _lastPeerSyncTrigger[newMemberId];
+    final bool shouldTriggerPeerSync = lastTrigger == null || now.difference(lastTrigger) > const Duration(seconds: 4);
+
+    if (isTrulyNewMember || op.type == 'memberJoined' || shouldTriggerPeerSync) {
+      _lastPeerSyncTrigger[newMemberId] = now;
       broadcastAiKeys();
-      syncAllNotesWithFamily();
+      requestSyncCatchUp();
+
+      // Se recebemos presence via LAN com IP do par e não somos nós mesmos, responde com probe/presença
+      if (op.type == 'presence' && peerIp != null && peerIp.isNotEmpty && newMemberId != deviceId) {
+        _probePeerTcp(newMemberId, peerIp, peerPort);
+      }
     }
   }
 
@@ -1064,27 +1242,53 @@ class FamilySyncController extends ChangeNotifier {
       return;
     }
 
-    // Se já existe localmente, faz o merge seguro sem perder traços ou cards locais
+    // Se já existe localmente, faz o merge seguro sem perder traços ou cards locais (CRDT Union)
     if (docMap != null) {
       final remoteDoc = NoteDocument.fromCnCanvasMap(docMap);
       bool changed = false;
 
-      final localStrokeIds = existing.strokes.map((s) => s.id).toSet();
-      for (final s in remoteDoc.strokes) {
-        if (!localStrokeIds.contains(s.id)) {
-          existing.addStroke(s);
+      // 1. Metadados da nota: atualiza apenas se a nota remota for estritamente mais recente
+      if (remoteDoc.updatedAt.isAfter(existing.updatedAt)) {
+        existing.updatedAt = remoteDoc.updatedAt;
+        if (remoteDoc.title.isNotEmpty && existing.title != remoteDoc.title) {
+          existing.title = remoteDoc.title;
+          changed = true;
+        }
+        if (existing.backgroundType != remoteDoc.backgroundType) {
+          existing.backgroundType = remoteDoc.backgroundType;
           changed = true;
         }
       }
 
+      // 2. Traços: União aditiva segura (nunca apaga traços locais por ausência no snapshot remoto;
+      //    remoções explícitas chegam via operação delta 'strokesRemoved')
+      final localStrokeIds = existing.strokes.map((s) => s.id).toSet();
+      final strokesToAdd = <InkStroke>[];
+      for (final s in remoteDoc.strokes) {
+        if (!localStrokeIds.contains(s.id)) {
+          strokesToAdd.add(s);
+          changed = true;
+        }
+      }
+      if (strokesToAdd.isNotEmpty) {
+        existing.addAllStrokes(strokesToAdd);
+      }
+
+      // 3. Cards: Adiciona novos ou atualiza existentes se a versão remota do card for estritamente mais recente
       for (final remoteCard in remoteDoc.cards) {
         final idx = existing.cards.indexWhere((c) => c.id == remoteCard.id);
         if (idx < 0) {
           existing.cards.add(remoteCard);
           changed = true;
-        } else if (existing.cards[idx].casBlobHash == null && remoteCard.casBlobHash != null) {
-          existing.cards[idx] = existing.cards[idx].copyWith(casBlobHash: remoteCard.casBlobHash);
-          changed = true;
+        } else {
+          final localCard = existing.cards[idx];
+          if (remoteCard.updatedAt.millisecondsSinceEpoch > localCard.updatedAt.millisecondsSinceEpoch) {
+            existing.cards[idx] = remoteCard;
+            changed = true;
+          } else if (localCard.casBlobHash == null && remoteCard.casBlobHash != null) {
+            existing.cards[idx] = localCard.copyWith(casBlobHash: remoteCard.casBlobHash);
+            changed = true;
+          }
         }
         final hash = remoteCard.casBlobHash;
         if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
@@ -1286,15 +1490,28 @@ class FamilySyncController extends ChangeNotifier {
       }
     }
 
+    bool newPeerOnline = false;
+    for (final peer in activePeers) {
+      if (authorizedMemberIds.contains(peer.id) && peer.id != deviceId) {
+        if (!_currentlyOnlinePeerIds.contains(peer.id)) {
+          newPeerOnline = true;
+        }
+      }
+    }
+    _currentlyOnlinePeerIds = activePeers
+        .map((p) => p.id)
+        .where((id) => id != deviceId && authorizedMemberIds.contains(id))
+        .toSet();
+
     _familyMembers = updatedMembers;
     if (shouldSaveState) {
       _saveSyncState();
     }
     notifyListeners();
 
-    if (newPeerFound) {
+    if (newPeerFound || newPeerOnline) {
       broadcastAiKeys();
-      syncAllNotesWithFamily();
+      requestSyncCatchUp();
     }
   }
 
@@ -1309,6 +1526,7 @@ class FamilySyncController extends ChangeNotifier {
 
     _registerKnownPersistedPeers();
     unawaited(_probeSubnetPeersTcp());
+    _startHeartbeatTimer();
   }
 
   void _registerKnownPersistedPeers() {
@@ -1435,6 +1653,8 @@ class FamilySyncController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     transport.dispose();
     super.dispose();
   }

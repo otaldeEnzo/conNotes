@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import '../../ffi/native_bridge.dart';
 import '../../models/sync/sync_device_model.dart';
@@ -84,19 +84,30 @@ class SyncTransportCoordinator {
     // Marca localmente para não reprocessar reflexos
     _processedHlcTimestamps.add(op.hlc.toCanonicalString());
 
-    final opJson = jsonEncode(op.toJson());
+    final String opJson;
+    if (op.type == 'noteUpserted' || op.type == 'blobChunk') {
+      final opMap = op.toJson();
+      opJson = await Isolate.run(() => jsonEncode(opMap));
+    } else {
+      opJson = jsonEncode(op.toJson());
+    }
     // Criptografa com ChaCha20-Poly1305 + compressão LZ4 via Rust FFI
     final sealedHex = bridge.syncSealPacket(_familyKeyHex!, opJson);
     if (sealedHex == null) return false;
 
     bool sentLan = false;
     // 1. Transmite direto via LAN para todos os peers conhecidos (latência < 5ms)
-    final sealedBytes = Uint8List.fromList(utf8.encode(sealedHex));
+    final sealedBytes = utf8.encode(sealedHex);
     await lanTransport.broadcastPacket(sealedBytes);
     sentLan = activeLanPeers.isNotEmpty;
 
     // 2. Publica no Nostr Relay para garantir sincronização assíncrona (com aparelhos desligados)
-    final sentNostr = await nostrTransport.publishEnvelope(sealedHex);
+    // Relays públicos possuem limite estrito de payload (NIP-01: max 64KB).
+    // Documentos inteiros pesados (com megabytes de traços) trafegam exclusivamente via LAN TCP direto.
+    bool sentNostr = false;
+    if (sealedHex.length <= 65536) {
+      sentNostr = await nostrTransport.publishEnvelope(sealedHex);
+    }
 
     return sentLan || sentNostr;
   }
@@ -126,7 +137,7 @@ class SyncTransportCoordinator {
     _processSealedEnvelope(sealedHex);
   }
 
-  void _processSealedEnvelope(String sealedHex, {String? peerAddress}) {
+  Future<void> _processSealedEnvelope(String sealedHex, {String? peerAddress}) async {
     if (_familyKeyHex == null) return;
 
     // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (ou envelope autenticado CN1)
@@ -134,7 +145,12 @@ class SyncTransportCoordinator {
     if (plainJson == null) return;
 
     try {
-      final opMap = jsonDecode(plainJson) as Map<String, dynamic>;
+      final Map<String, dynamic> opMap;
+      if (plainJson.length > 32768) {
+        opMap = await Isolate.run(() => jsonDecode(plainJson) as Map<String, dynamic>);
+      } else {
+        opMap = jsonDecode(plainJson) as Map<String, dynamic>;
+      }
       final op = SyncOperationModel.fromJson(opMap);
 
       // Se recebido via LAN, garante que o endereço IP real de origem esteja disponível no payload

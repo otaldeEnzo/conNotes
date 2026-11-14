@@ -228,7 +228,9 @@ pub fn nostr_sign_schnorr(seed_32: &[u8; 32], event_id_32: &[u8; 32]) -> Result<
         .map_err(|e| CryptoError::KdfError(e.to_string()))?;
     let verifying_key = signing_key.verifying_key();
     let pubkey_bytes: [u8; 32] = verifying_key.to_bytes().into();
-    let sig: k256::schnorr::Signature = signing_key.sign(event_id_32);
+    let sig = signing_key
+        .sign_raw(event_id_32, &Default::default())
+        .map_err(|e| CryptoError::KdfError(e.to_string()))?;
     let sig_bytes: [u8; 64] = sig.to_bytes().into();
     Ok((pubkey_bytes, sig_bytes))
 }
@@ -330,5 +332,8 @@ mod tests {
         let (pubkey, sig) = nostr_sign_schnorr(&seed, &event_id).expect("Schnorr signing should succeed");
         assert_eq!(pubkey.len(), 32);
         assert_eq!(sig.len(), 64);
+        let verifying_key = k256::schnorr::VerifyingKey::from_bytes(&pubkey).unwrap();
+        let signature = k256::schnorr::Signature::try_from(sig.as_slice()).unwrap();
+        assert!(verifying_key.verify_raw(&event_id, &signature).is_ok());
     }
 }

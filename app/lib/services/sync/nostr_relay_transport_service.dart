@@ -8,9 +8,9 @@ import '../../ffi/native_bridge.dart';
 /// Cliente leve de transporte assíncrono sobre Relays Nostr públicos (WebSocket E2EE)
 class NostrRelayTransportService {
   static const List<String> defaultRelays = [
-    'wss://relay.damus.io',
-    'wss://nos.lol',
     'wss://relay.primal.net',
+    'wss://nos.lol',
+    'wss://relay.damus.io',
   ];
 
   final Map<String, WebSocket> _activeSockets = {};
@@ -48,7 +48,7 @@ class NostrRelayTransportService {
     _dailyChannelTimer = Timer.periodic(const Duration(minutes: 30), (_) {
       final todayUtc = DateTime.now().toUtc();
       final todayStr = '${todayUtc.year}-${todayUtc.month.toString().padLeft(2, '0')}-${todayUtc.day.toString().padLeft(2, '0')}';
-      final newChannel = channelDeriver(familyKeyHex, todayStr);
+      final newChannel = channelDeriver(_familyKeyHex ?? familyKeyHex, todayStr);
       if (newChannel != _currentDailyChannel) {
         _currentDailyChannel = newChannel;
         _resubscribeAll();
@@ -65,7 +65,12 @@ class NostrRelayTransportService {
 
   /// Publica um envelope criptografado selado em todos os relays conectados
   Future<bool> publishEnvelope(String sealedHexPayload) async {
-    if (_activeSockets.isEmpty || _currentDailyChannel == null) return false;
+    if (_activeSockets.isEmpty || _currentDailyChannel == null) {
+      if (_currentDailyChannel != null && _activeSockets.isEmpty) {
+        await _connectAllRelays();
+      }
+      if (_activeSockets.isEmpty || _currentDailyChannel == null) return false;
+    }
 
     final createdAt = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
     final expirationTimestamp = createdAt + (7 * 24 * 3600); // Expira em 7 dias (NIP-40)
@@ -120,6 +125,7 @@ class NostrRelayTransportService {
       } catch (_) {}
     }
 
+    debugPrint('[NostrRelayTransportService] Envelope publicado para $successfulSends relays (canal: $_currentDailyChannel)');
     return successfulSends > 0;
   }
 
@@ -129,28 +135,34 @@ class NostrRelayTransportService {
   }
 
   Future<void> _connectAllRelays() async {
+    final futures = <Future<void>>[];
     for (final url in _relayUrls) {
       if (_isAlreadyConnected(url) || _connectingUrls.contains(url)) continue;
 
       _connectingUrls.add(url);
-      try {
-        final socket = await WebSocket.connect(url).timeout(const Duration(seconds: 4));
-        _activeSockets[url] = socket;
-        _isConnected = true;
+      futures.add(() async {
+        try {
+          final socket = await WebSocket.connect(url).timeout(const Duration(seconds: 4));
+          _activeSockets[url] = socket;
+          _isConnected = true;
 
-        _subscribeRelay(socket);
+          _subscribeRelay(socket);
 
-        socket.listen(
-          (message) => _handleRelayMessage(message, url),
-          onError: (_) => _removeSocket(url, socket),
-          onDone: () => _removeSocket(url, socket),
-          cancelOnError: true,
-        );
-      } catch (_) {
-        // Ignora falhas pontuais de relay individual
-      } finally {
-        _connectingUrls.remove(url);
-      }
+          socket.listen(
+            (message) => _handleRelayMessage(message, url),
+            onError: (_) => _removeSocket(url, socket),
+            onDone: () => _removeSocket(url, socket),
+            cancelOnError: true,
+          );
+        } catch (_) {
+          // Ignora falhas pontuais de relay individual
+        } finally {
+          _connectingUrls.remove(url);
+        }
+      }());
+    }
+    if (futures.isNotEmpty) {
+      await Future.wait(futures);
     }
   }
 

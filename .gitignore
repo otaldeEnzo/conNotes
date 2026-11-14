@@ -46,6 +46,8 @@ app/settings.json
 *.sqlite3
 .connotes/
 **/.connotes/
+.sync/
+**/.sync/
 
 # Local test canvases / notes created during dev
 Cadernos/
