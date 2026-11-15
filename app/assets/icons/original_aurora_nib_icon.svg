@@ -1,0 +1,147 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Wide Ambient Bloom Filter -->
+    <filter id="wideBloom" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16" result="blur1"/>
+      <feGaussianBlur stdDeviation="8" result="blur2"/>
+      <feMerge>
+        <feMergeNode in="blur1"/>
+        <feMergeNode in="blur2"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Neon Arc Glow Filter -->
+    <filter id="arcGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="9" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+
+    <!-- Pen Drop Shadow -->
+    <filter id="penShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="-4" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.9"/>
+    </filter>
+
+    <!-- Outer Aurora Gradient (Cyan top-left -> Blue -> Violet/Magenta bottom-right) -->
+    <linearGradient id="outerAuroraGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2EE5D6"/>
+      <stop offset="25%" stop-color="#38BDF8"/>
+      <stop offset="55%" stop-color="#6366F1"/>
+      <stop offset="80%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#D946EF"/>
+    </linearGradient>
+
+    <!-- Inner Bezel Highlight Gradient -->
+    <linearGradient id="innerBezelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.9"/>
+      <stop offset="35%" stop-color="#22D3EE" stop-opacity="0.6"/>
+      <stop offset="70%" stop-color="#818CF8" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0.8"/>
+    </linearGradient>
+
+    <!-- Inner Canvas Background Gradient -->
+    <linearGradient id="innerCanvasBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#12141f"/>
+      <stop offset="50%" stop-color="#0a0b12"/>
+      <stop offset="100%" stop-color="#06070a"/>
+    </linearGradient>
+
+    <!-- Arc Gradient (Fading in from top to vibrant cyan at the bottom dot) -->
+    <linearGradient id="arcGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.15"/>
+      <stop offset="40%" stop-color="#2EE5D6" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#00F2FE"/>
+    </linearGradient>
+
+    <!-- Pen Nib Gradient -->
+    <linearGradient id="penNibGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+
+    <!-- Pen Barrel Gradient -->
+    <linearGradient id="penBarrelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#262358"/>
+    </linearGradient>
+  </defs>
+
+  <!-- ================= BASE CANVAS ================= -->
+  <rect width="512" height="512" rx="120" fill="#040508"/>
+
+  <!-- ================= 1. BORDA EXTERNA NEON (HALO + CONTORNO) ================= -->
+  <g id="Outer-Neon-Rim">
+    <!-- Halo difuso externo -->
+    <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="url(#outerAuroraGlow)" stroke-width="18" opacity="0.38" filter="url(#wideBloom)"/>
+    <!-- Contorno principal espesso -->
+    <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="url(#outerAuroraGlow)" stroke-width="10"/>
+    <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.4"/>
+  </g>
+
+  <!-- ================= 2. CANAL PROFUNDO ESCURO ================= -->
+  <rect id="Recessed-Trench" x="35" y="35" width="442" height="442" rx="94" fill="#08090e"/>
+
+  <!-- ================= 3. BORDA INTERNA CHANFRADA (BEZEL FRAME) ================= -->
+  <g id="Inner-Bezel-Frame">
+    <rect x="52" y="52" width="408" height="408" rx="80" fill="url(#innerCanvasBg)"/>
+    <rect x="52" y="52" width="408" height="408" rx="80" fill="none" stroke="url(#innerBezelGrad)" stroke-width="5"/>
+    <rect x="54" y="54" width="404" height="404" rx="78" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-opacity="0.12"/>
+  </g>
+
+  <!-- ================= 4. GRADE TÉCNICA 3x3 STEM DOT GRID ================= -->
+  <g id="STEM-Dot-Grid" opacity="0.22" fill="#FFFFFF">
+    <!-- Linha 1 -->
+    <circle cx="150" cy="140" r="14"/>
+    <circle cx="256" cy="140" r="14"/>
+    <circle cx="362" cy="140" r="14"/>
+
+    <!-- Linha 2 -->
+    <circle cx="150" cy="256" r="14"/>
+    <circle cx="256" cy="256" r="14"/>
+    <circle cx="362" cy="256" r="14"/>
+
+    <!-- Linha 3 -->
+    <circle cx="150" cy="372" r="14"/>
+    <circle cx="362" cy="372" r="14"/>
+  </g>
+
+  <!-- ================= 5. ARCO LUMINOSO SEMICIRCULAR DA FOTO ================= -->
+  <g id="Luminous-Arc">
+    <!-- Glow sob o arco -->
+    <path d="M 230,140 C 130,140 115,280 230,372" fill="none" stroke="url(#arcGrad)" stroke-width="24" stroke-linecap="round" opacity="0.4" filter="url(#arcGlow)"/>
+    <!-- Arco principal sólido -->
+    <path d="M 230,140 C 130,140 115,280 230,372" fill="none" stroke="url(#arcGrad)" stroke-width="14" stroke-linecap="round"/>
+    <!-- Núcleo de brilho branco/ciano -->
+    <path d="M 230,140 C 130,140 115,280 230,372" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round" opacity="0.5"/>
+  </g>
+
+  <!-- ================= 6. NÓ ATIVO BRILHANTE (cx=250 cy=372) ================= -->
+  <g id="Active-Glowing-Dot">
+    <circle cx="250" cy="372" r="34" fill="#00F2FE" opacity="0.25" filter="url(#arcGlow)"/>
+    <circle cx="250" cy="372" r="16" fill="#22D3EE" opacity="0.7"/>
+    <circle cx="250" cy="372" r="9" fill="#E0F2FE"/>
+  </g>
+
+  <!-- ================= 7. CANETA TINTEIRO / DRAFTING PEN A 45° ================= -->
+  <!-- A ponta toca exatamente cx=250 cy=372, corpo estende a -45° para o canto superior direito -->
+  <g id="Drafting-Fountain-Pen" transform="translate(254, 368) rotate(-45)" filter="url(#penShadow)">
+    <!-- Corpo / Empunhadura cilíndrica -->
+    <rect x="-24" y="-280" width="48" height="150" rx="4" fill="url(#penBarrelGrad)"/>
+    <rect x="-24" y="-280" width="16" height="150" fill="#FFFFFF" opacity="0.14"/>
+    
+    <!-- Anel / Colarinho Metálico -->
+    <rect x="-27" y="-130" width="54" height="16" rx="3" fill="#131522"/>
+    <rect x="-26" y="-128" width="52" height="4" fill="#38BDF8" opacity="0.5"/>
+    
+    <!-- Bico Metálico Simétrico Facetado -->
+    <path d="M -24,-114 L -24,-80 C -24,-45 -14,-20 0,0 C 14,-20 24,-45 24,-80 L 24,-114 Z" fill="url(#penNibGrad)"/>
+    <!-- Faceta de luz especular esquerda -->
+    <path d="M -24,-114 L -24,-80 C -24,-45 -14,-20 0,0 L 0,-114 Z" fill="#FFFFFF" opacity="0.16"/>
+    
+    <!-- Orifício de Respiro e Fenda Central -->
+    <circle cx="0" cy="-60" r="6" fill="#08090E"/>
+    <line x1="0" y1="0" x2="0" y2="-54" stroke="#08090E" stroke-width="3" stroke-linecap="round"/>
+    <line x1="0" y1="-66" x2="0" y2="-110" stroke="#08090E" stroke-width="2"/>
+  </g>
+</svg>

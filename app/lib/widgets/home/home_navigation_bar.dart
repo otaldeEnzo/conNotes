@@ -148,36 +148,23 @@ class _HomeNavigationBarState extends State<HomeNavigationBar> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                accent.withValues(alpha: 0.35),
-                theme.accentSecondary.withValues(alpha: 0.15),
-              ],
-            ),
-            border: Border.all(
-              color: accent.withValues(alpha: 0.6),
-              width: 1.2,
-            ),
+            borderRadius: BorderRadius.circular(9),
             boxShadow: [
               BoxShadow(
-                color: accent.withValues(alpha: 0.25),
-                blurRadius: 12,
+                color: accent.withValues(alpha: 0.3),
+                blurRadius: 10,
                 spreadRadius: -2,
               ),
             ],
           ),
-          child: Center(
-            child: SvgIcon(
-              assetName: 'app_logo',
-              color: accent,
-              size: 20,
-            ),
+          clipBehavior: Clip.antiAlias,
+          child: const SvgIcon(
+            name: 'app_icon',
+            size: 34,
+            preserveOriginalColors: true,
           ),
         ),
         if (!isMobile) ...[

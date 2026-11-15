@@ -238,54 +238,21 @@ class AiSidebarState extends State<AiSidebar> {
     }
   }
 
-  /// Rola o chat o suficiente para caber o máximo da resposta na tela.
-  /// Se a resposta não couber em uma tela só, para na pergunta enviada para baixo.
+  /// Rola o chat suavemente para o final para acompanhar novas mensagens e o streaming da IA.
   void _scrollToNewResponse({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
       final maxExtent = _scrollController.position.maxScrollExtent;
-      final targetContext = _latestResponseKey.currentContext;
-      double targetOffset = maxExtent;
+      if ((_scrollController.offset - maxExtent).abs() < 2.0) return;
 
-      if (targetContext != null) {
-        final renderObj = targetContext.findRenderObject();
-        if (renderObj != null && renderObj.attached) {
-          final viewport = RenderAbstractViewport.of(renderObj);
-          final anchorTop = viewport.getOffsetToReveal(renderObj, 0.0).offset - 8.0;
-          targetOffset = math.min(anchorTop.clamp(0.0, maxExtent), maxExtent);
-        }
-      } else {
-        _scrollController.jumpTo(maxExtent);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_scrollController.hasClients) return;
-          final ctx = _latestResponseKey.currentContext;
-          final renderObj = ctx?.findRenderObject();
-          if (renderObj != null && renderObj.attached) {
-            final newMax = _scrollController.position.maxScrollExtent;
-            final viewport = RenderAbstractViewport.of(renderObj);
-            final anchorTop = viewport.getOffsetToReveal(renderObj, 0.0).offset - 8.0;
-            final nextOffset = math.min(anchorTop.clamp(0.0, newMax), newMax);
-            if ((_scrollController.offset - nextOffset).abs() >= 2.0) {
-              _scrollController.animateTo(
-                nextOffset,
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-              );
-            }
-          }
-        });
-        return;
-      }
-
-      if ((_scrollController.offset - targetOffset).abs() < 2.0) return;
       if (animate) {
         _scrollController.animateTo(
-          targetOffset,
-          duration: const Duration(milliseconds: 280),
+          maxExtent,
+          duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
         );
       } else {
-        _scrollController.jumpTo(targetOffset);
+        _scrollController.jumpTo(maxExtent);
       }
     });
   }

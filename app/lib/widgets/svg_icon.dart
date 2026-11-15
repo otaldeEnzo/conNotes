@@ -7,7 +7,8 @@ class SvgIcon extends StatelessWidget {
   final String? name;
   final String? assetName;
   final double size;
-  final Color color;
+  final Color? color;
+  final bool preserveOriginalColors;
 
   String get iconKey {
     final raw = name ?? assetName ?? 'file';
@@ -583,11 +584,12 @@ class SvgIcon extends StatelessWidget {
     this.assetName,
     this.size = 20.0,
     this.color = Colors.white,
+    this.preserveOriginalColors = false,
   });
 
   static final Map<String, SvgLoader> _loaderCache = {};
   static const Set<String> _physicalIconAssets = {
-    'add', 'ai', 'duplicate', 'eraser', 'grid', 'home', 'laser', 'palette', 'pen',
+    'add', 'ai', 'app_icon', 'aurora_nib', 'duplicate', 'eraser', 'grid', 'home', 'laser', 'palette', 'pen',
     'select_lasso', 'select_rect', 'shapes', 'shape_arrow', 'shape_circle', 'shape_diamond',
     'shape_double_arrow', 'shape_ellipse', 'shape_hexagon', 'shape_line', 'shape_rect',
     'shape_triangle', 'shape_triangle_right', 'trash', 'typography'
@@ -597,6 +599,10 @@ class SvgIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final key = iconKey;
     final normalized = key.replaceAll('-', '_');
+    final filter = preserveOriginalColors
+        ? null
+        : ColorFilter.mode(color ?? Colors.white, BlendMode.srcIn);
+
     final inlineSvg = _builtinSvgStrings[key] ?? _builtinSvgStrings[normalized];
     if (inlineSvg != null) {
       final loader = _loaderCache.putIfAbsent(
@@ -607,7 +613,7 @@ class SvgIcon extends StatelessWidget {
         loader,
         width: size,
         height: size,
-        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        colorFilter: filter,
       );
     }
 
@@ -622,7 +628,7 @@ class SvgIcon extends StatelessWidget {
         assetLoader,
         width: size,
         height: size,
-        colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+        colorFilter: filter,
         errorBuilder: (context, error, stackTrace) => _buildFallback(),
       );
     }
@@ -636,11 +642,14 @@ class SvgIcon extends StatelessWidget {
       'str:file_fallback',
       () => SvgStringLoader(fallbackSvg),
     );
+    final filter = preserveOriginalColors
+        ? null
+        : ColorFilter.mode(color ?? Colors.white, BlendMode.srcIn);
     return SvgPicture(
       fallbackLoader,
       width: size,
       height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+      colorFilter: filter,
     );
   }
 }

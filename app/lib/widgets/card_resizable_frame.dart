@@ -106,17 +106,6 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
     super.dispose();
   }
 
-  double? _resolveMediaAspectRatio() {
-    final explicit = widget.card.originalAspectRatio;
-    if (explicit != null && explicit > 0) return explicit;
-    final w = _initialWidth ?? widget.card.width;
-    final bodyH = (_initialHeight ?? widget.card.height) - CanvasCardModel.mediaHeaderHeight;
-    if (w > 0 && bodyH > 10.0) {
-      return w / bodyH;
-    }
-    return null;
-  }
-
   void _onPanStart(DragStartDetails details, {bool isRight = false, bool isBottom = false, bool isCorner = false}) {
     _dragStartPos = details.globalPosition;
     _initialWidth = widget.card.width;
@@ -124,11 +113,8 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
 
     if (widget.card.cardType == CardType.media) {
       const mediaHeaderH = CanvasCardModel.mediaHeaderHeight;
-      final ratio = widget.card.lockAspectRatio ? _resolveMediaAspectRatio() : null;
       _cachedDragMinHeight = mediaHeaderH + 60.0;
-      _initialHeight = (ratio != null && ratio > 0)
-          ? ((widget.card.width / ratio) + mediaHeaderH)
-          : math.max(widget.card.height, mediaHeaderH + 60.0);
+      _initialHeight = math.max(widget.card.height, mediaHeaderH + 60.0);
       _wasAutoFitAtDragStart = false;
     } else {
       final startMin = widget.card.effectiveMinHeight;
@@ -163,38 +149,16 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
       const minMediaWidth = 120.0;
       const minMediaBodyHeight = 60.0;
       const mediaHeaderH = CanvasCardModel.mediaHeaderHeight;
-      final ratio = widget.card.lockAspectRatio ? _resolveMediaAspectRatio() : null;
-
-      if (widget.card.lockAspectRatio && ratio != null && ratio > 0) {
-        if (isCorner) {
-          final avgDelta = (delta.dx + (delta.dy * ratio)) / 2.0;
-          newWidth = (_initialWidth! + avgDelta).clamp(minMediaWidth, 2400.0);
-          newHeight = (newWidth / ratio) + mediaHeaderH;
-        } else if (isRight) {
-          newWidth = (_initialWidth! + delta.dx).clamp(minMediaWidth, 2400.0);
-          newHeight = (newWidth / ratio) + mediaHeaderH;
-        } else if (isBottom) {
-          final rawBodyHeight = ((_initialHeight! - mediaHeaderH) + delta.dy).clamp(minMediaBodyHeight, 2400.0);
-          newWidth = (rawBodyHeight * ratio).clamp(minMediaWidth, 2400.0);
-          newHeight = (newWidth / ratio) + mediaHeaderH;
-        }
-        if (newHeight - mediaHeaderH < minMediaBodyHeight) {
-          final clampedW = (minMediaBodyHeight * ratio).clamp(minMediaWidth, 2400.0);
-          newWidth = clampedW;
-          newHeight = (clampedW / ratio) + mediaHeaderH;
-        }
-      } else {
-        const minTotalMediaH = minMediaBodyHeight + mediaHeaderH;
-        if (isCorner) {
-          newWidth = (_initialWidth! + delta.dx).clamp(minMediaWidth, 2400.0);
-          newHeight = (_initialHeight! + delta.dy).clamp(minTotalMediaH, 2400.0);
-        } else if (isRight) {
-          newWidth = (_initialWidth! + delta.dx).clamp(minMediaWidth, 2400.0);
-          newHeight = _initialHeight!;
-        } else if (isBottom) {
-          newHeight = (_initialHeight! + delta.dy).clamp(minTotalMediaH, 2400.0);
-          newWidth = _initialWidth!;
-        }
+      const minTotalMediaH = minMediaBodyHeight + mediaHeaderH;
+      if (isCorner) {
+        newWidth = (_initialWidth! + delta.dx).clamp(minMediaWidth, 2400.0);
+        newHeight = (_initialHeight! + delta.dy).clamp(minTotalMediaH, 2400.0);
+      } else if (isRight) {
+        newWidth = (_initialWidth! + delta.dx).clamp(minMediaWidth, 2400.0);
+        newHeight = _initialHeight!;
+      } else if (isBottom) {
+        newHeight = (_initialHeight! + delta.dy).clamp(minTotalMediaH, 2400.0);
+        newWidth = _initialWidth!;
       }
     } else if (widget.card.lockAspectRatio &&
         widget.card.originalAspectRatio != null &&
@@ -259,12 +223,7 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
 
       if (widget.card.cardType == CardType.media) {
         const mediaHeaderH = CanvasCardModel.mediaHeaderHeight;
-        final ratio = widget.card.lockAspectRatio ? _resolveMediaAspectRatio() : null;
-        if (widget.card.lockAspectRatio && ratio != null && ratio > 0) {
-          finalHeight = (finalWidth / ratio) + mediaHeaderH;
-        } else {
-          finalHeight = math.max(finalHeight, mediaHeaderH + 60.0);
-        }
+        finalHeight = math.max(finalHeight, mediaHeaderH + 60.0);
         _cachedStaticMinHeight = widget.card.copyWith(width: finalWidth, height: finalHeight).cachedMinHeight;
       } else {
         final hasExactMeasured = widget.card.measuredContentMinHeight != null &&
@@ -350,10 +309,6 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
           const mediaHeaderH = CanvasCardModel.mediaHeaderHeight;
           if (dragSize != null) {
             currentHeight = math.max(dragSize.height, mediaHeaderH + 60.0);
-          } else if (widget.card.lockAspectRatio &&
-              widget.card.originalAspectRatio != null &&
-              widget.card.originalAspectRatio! > 0) {
-            currentHeight = (currentWidth / widget.card.originalAspectRatio!) + mediaHeaderH;
           } else {
             currentHeight = math.max(widget.card.height, mediaHeaderH + 60.0);
           }
