@@ -21,6 +21,14 @@ import 'sync_transport_coordinator.dart';
 class FamilySyncController extends ChangeNotifier {
   static final FamilySyncController instance = FamilySyncController._internal();
   FamilySyncController._internal();
+  final Set<String> _deletedStrokeIds = {};
+
+  void _persistDeletedStrokeIds() {
+    final wp = _workspacePath;
+    if (wp == null) return;
+    final file = File(p.join(wp, '.sync', 'deleted_strokes.json'));
+    file.writeAsString(jsonEncode(_deletedStrokeIds.toList())).catchError((_) => file);
+  }
 
   final ConnotesNativeBridge bridge = ConnotesNativeBridge.instance;
   late final SyncTransportCoordinator transport = SyncTransportCoordinator(nativeBridge: bridge);
@@ -105,6 +113,16 @@ class FamilySyncController extends ChangeNotifier {
       try {
         _passportData = jsonDecode(await passportFile.readAsString()) as Map<String, dynamic>?;
         _parseFamilyMembers();
+      } catch (_) {}
+    }
+
+    final deletedStrokesFile = File(p.join(syncDir.path, 'deleted_strokes.json'));
+    if (deletedStrokesFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(await deletedStrokesFile.readAsString());
+        if (decoded is List) {
+          _deletedStrokeIds.addAll(decoded.map((e) => e.toString()));
+        }
       } catch (_) {}
     }
 
@@ -532,12 +550,15 @@ class FamilySyncController extends ChangeNotifier {
         hlc: hlc,
       ));
     } else if (command is RemoveStrokesCommand) {
+      final removedIds = command.strokes.map((s) => s.id).toList();
+      _deletedStrokeIds.addAll(removedIds);
+      _persistDeletedStrokeIds();
       ops.add(SyncOperationModel(
         type: 'strokesRemoved',
         noteId: note.id,
         payload: {
           'note_title': note.title,
-          'stroke_ids': command.strokes.map((s) => s.id).toList(),
+          'stroke_ids': removedIds,
         },
         hlc: hlc,
       ));
@@ -581,12 +602,18 @@ class FamilySyncController extends ChangeNotifier {
         ));
       }
     } else if (command is SyncCardStrokesCommand) {
+      final oldIds = command.oldStrokes.map((s) => s.id).toList();
+      _deletedStrokeIds.addAll(oldIds);
+      for (final s in command.newStrokes) {
+        _deletedStrokeIds.remove(s.id);
+      }
+      _persistDeletedStrokeIds();
       ops.add(SyncOperationModel(
         type: 'strokesRemoved',
         noteId: note.id,
         payload: {
           'note_title': note.title,
-          'stroke_ids': command.oldStrokes.map((s) => s.id).toList(),
+          'stroke_ids': oldIds,
         },
         hlc: hlc,
       ));
@@ -864,9 +891,21 @@ class FamilySyncController extends ChangeNotifier {
         _applyRemoteNoteUpserted(op);
         break;
       case 'strokeAdded':
-        _applyRemoteStroke(op);
+        final addedId = op.payload['stroke'] is Map
+            ? (op.payload['stroke'] as Map)['id']?.toString()
+            : null;
+        if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
+          _applyRemoteStroke(op);
+        }
         break;
       case 'strokesRemoved':
+        final removedIds = op.payload['stroke_ids'];
+        if (removedIds is List) {
+          for (final id in removedIds) {
+            _deletedStrokeIds.add(id.toString());
+          }
+          _persistDeletedStrokeIds();
+        }
         _applyRemoteStrokeRemoval(op);
         break;
       case 'strokesUpdated':
@@ -1265,7 +1304,7 @@ class FamilySyncController extends ChangeNotifier {
       final localStrokeIds = existing.strokes.map((s) => s.id).toSet();
       final strokesToAdd = <InkStroke>[];
       for (final s in remoteDoc.strokes) {
-        if (!localStrokeIds.contains(s.id)) {
+        if (!localStrokeIds.contains(s.id) && !_deletedStrokeIds.contains(s.id)) {
           strokesToAdd.add(s);
           changed = true;
         }

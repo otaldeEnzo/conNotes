@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import '../models/ai_provider_models.dart';
 import '../models/ai_message_model.dart';
 import '../widgets/settings_models.dart';
+import 'ai/ai_model_discovery_service.dart';
+import 'ai/ai_rate_limit_handler.dart';
 import 'settings_service.dart';
 
 /// Ponte Unificada de IA Multi-Provedor com suporte a Streaming SSE e System Prompts STEM.
@@ -62,18 +64,7 @@ class AiServiceBridge {
 
   /// Retorna a lista de modelos atualmente disponíveis com base nas chaves preenchidas e ativadas
   List<AiModelDefinition> getAvailableModels(AppSettingsState settings) {
-    return AiModelDefinition.allModels.where((model) {
-      switch (model.provider) {
-        case AiProviderType.gemini:
-          return settings.enableGemini && _isValidGeminiKey(settings.geminiApiKey);
-        case AiProviderType.openAi:
-          return settings.enableOpenAi && _isValidOpenAiKey(settings.openAiApiKey);
-        case AiProviderType.claude:
-          return settings.enableClaude && _isValidClaudeKey(settings.claudeApiKey);
-        case AiProviderType.ollama:
-          return settings.enableOllama && _isValidOllamaUrl(settings.ollamaEndpointUrl);
-      }
-    }).toList();
+    return AiModelDiscoveryService.instance.getMergedModels(settings);
   }
 
   bool _isValidGeminiKey(String key) => key.trim().startsWith('AIzaSy') && key.trim().length > 20;
@@ -91,7 +82,28 @@ class AiServiceBridge {
     return valid;
   }
 
-  /// Ponto de entrada unificado para streaming de resposta de qualquer modelo configurado
+  /// Seleciona o modelo ideal com base no perfil da tarefa (rápida vs. raciocínio profundo)
+  AiModelDefinition resolveModelForTask(
+    AiModelDefinition preferred,
+    AppSettingsState settings, {
+    bool isQuickTask = false,
+  }) {
+    if (AiRateLimitHandler.instance.isRateLimited(preferred.id)) {
+      return AiRateLimitHandler.instance.selectFallbackModel(preferred, settings) ?? preferred;
+    }
+    if (isQuickTask) {
+      final available = getAvailableModels(settings);
+      for (final m in available) {
+        if (m.provider == preferred.provider &&
+            (m.id.contains('flash') || m.id.contains('mini') || m.id.contains('haiku'))) {
+          return m;
+        }
+      }
+    }
+    return preferred;
+  }
+
+  /// Ponto de entrada unificado para streaming de resposta com retry e fallback automático em HTTP 429
   Stream<String> streamPrompt({
     required String userPrompt,
     required AiModelDefinition model,
@@ -101,9 +113,15 @@ class AiServiceBridge {
     List<String>? imagesBase64,
     String? customSystemPrompt,
     int? maxOutputTokens,
-  }) {
+    bool enableTwoPassAudit = false,
+  }) async* {
     final settings = SettingsService.instance.settings;
-    final systemPrompt = customSystemPrompt ?? buildStemSystemPrompt(settings, scopeContext: scopeContext);
+    var systemPrompt = customSystemPrompt ?? buildStemSystemPrompt(settings, scopeContext: scopeContext);
+    if (enableTwoPassAudit) {
+      systemPrompt = '$systemPrompt\n\nMODO AUDITORIA EM DUAS ETAPAS ATIVO:\n'
+          'Etapa 1: Transcreva exatamente cada linha/fórmula escrita em LaTeX puro antes de avaliar.\n'
+          'Etapa 2: Audite termo a termo e aponte qualquer erro algébrico ou de sinal.';
+    }
 
     final allImages = <String>[];
     if (imageBase64 != null && imageBase64.isNotEmpty) {
@@ -117,10 +135,52 @@ class AiServiceBridge {
       }
     }
 
-    final Stream<String> rawStream;
+    var activeModel = resolveModelForTask(model, settings);
+    for (int attempt = 0; attempt < 2; attempt++) {
+      final rawStream = _dispatchProviderStream(
+        userPrompt: userPrompt,
+        model: activeModel,
+        systemPrompt: systemPrompt,
+        settings: settings,
+        conversationHistory: conversationHistory,
+        allImages: allImages,
+        maxOutputTokens: maxOutputTokens,
+      );
+
+      bool emittedAny = false;
+      try {
+        await for (final chunk in _bufferStream(rawStream)) {
+          emittedAny = true;
+          yield chunk;
+        }
+        return;
+      } catch (e) {
+        final msg = e.toString().toLowerCase();
+        final isRateLimit = msg.contains('429') || msg.contains('quota') || msg.contains('rate');
+        if (!isRateLimit || emittedAny || attempt == 1) {
+          rethrow;
+        }
+        AiRateLimitHandler.instance.markRateLimited(activeModel.id);
+        final fallback = AiRateLimitHandler.instance.selectFallbackModel(activeModel, settings);
+        if (fallback == null) rethrow;
+        await Future<void>.delayed(AiRateLimitHandler.instance.computeBackoff(attempt));
+        activeModel = fallback;
+      }
+    }
+  }
+
+  Stream<String> _dispatchProviderStream({
+    required String userPrompt,
+    required AiModelDefinition model,
+    required String systemPrompt,
+    required AppSettingsState settings,
+    List<AiMessage>? conversationHistory,
+    required List<String> allImages,
+    int? maxOutputTokens,
+  }) {
     switch (model.provider) {
       case AiProviderType.gemini:
-        rawStream = _streamGemini(
+        return _streamGemini(
           userPrompt,
           model.id,
           systemPrompt,
@@ -129,9 +189,8 @@ class AiServiceBridge {
           imagesBase64: allImages,
           maxOutputTokens: maxOutputTokens,
         );
-        break;
       case AiProviderType.openAi:
-        rawStream = _streamOpenAi(
+        return _streamOpenAi(
           userPrompt,
           model.id,
           systemPrompt,
@@ -140,9 +199,8 @@ class AiServiceBridge {
           imageBase64: allImages.isNotEmpty ? allImages.first : null,
           maxOutputTokens: maxOutputTokens,
         );
-        break;
       case AiProviderType.claude:
-        rawStream = _streamClaude(
+        return _streamClaude(
           userPrompt,
           model.id,
           systemPrompt,
@@ -151,18 +209,15 @@ class AiServiceBridge {
           imageBase64: allImages.isNotEmpty ? allImages.first : null,
           maxOutputTokens: maxOutputTokens,
         );
-        break;
       case AiProviderType.ollama:
-        rawStream = _streamOllama(
+        return _streamOllama(
           userPrompt,
           model.id,
           systemPrompt,
           settings.ollamaEndpointUrl,
           conversationHistory: conversationHistory,
         );
-        break;
     }
-    return _bufferStream(rawStream);
   }
 
   /// Agrupa blocos de tokens SSE com janela de 24ms para garantir fluidez máxima de renderização

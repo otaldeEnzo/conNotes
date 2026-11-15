@@ -35,9 +35,19 @@ class WorkspaceStorageService extends ChangeNotifier {
 
   /// Retorna todas as notas ativas do workspace (da raiz e de todos os cadernos)
   List<NoteDocument> get allNotes {
-    final list = <NoteDocument>[..._rootNotes];
+    final seenIds = <String>{};
+    final list = <NoteDocument>[];
+    void addUnique(Iterable<NoteDocument> notes) {
+      for (final n in notes) {
+        if (seenIds.add(n.id)) {
+          list.add(n);
+        }
+      }
+    }
+
+    addUnique(_rootNotes);
     for (final nb in _notebooks) {
-      list.addAll(_flattenFolderNotes(nb));
+      addUnique(_flattenFolderNotes(nb));
     }
     return list;
   }
@@ -361,6 +371,7 @@ class WorkspaceStorageService extends ChangeNotifier {
 
   /// Agenda o salvamento contínuo (Autosave com debounce de ~400ms) de todas as notas pendentes
   void queueAutosave(NoteDocument doc, {String? targetFolderName}) {
+    doc.updatedAt = DateTime.now();
     if ((doc.filePath == null || doc.filePath!.isEmpty) && _workspacePath.isNotEmpty) {
       final safeFolder = targetFolderName != null && targetFolderName.isNotEmpty
           ? sanitizeFileSystemName(targetFolderName)
@@ -848,14 +859,21 @@ class WorkspaceStorageService extends ChangeNotifier {
       ignoreCurrentPath: currentPath,
     );
     if (currentPath != newPath) {
+      _pendingDocs.remove(note.id);
+      _pendingSaveDocIds.remove(note.id);
+      _mtimeCache.remove(currentPath.replaceAll('\\', '/').toLowerCase());
       final file = File(currentPath);
       try {
         await file.rename(newPath);
       } catch (_) {
         await file.copy(newPath);
-        await file.delete();
+        if (file.existsSync()) {
+          await file.delete();
+        }
       }
       note.filePath = newPath;
+      _liveNoteMetadata[note.id] = (title: note.title, filePath: newPath);
+      _recordInternalWrite(newPath, note);
       await scanWorkspace();
       notesListNotifier.notifyListeners();
     }
@@ -884,6 +902,25 @@ class WorkspaceStorageService extends ChangeNotifier {
 
   /// Lixeira Etapa 1: Move a nota fisicamente para a pasta .trash/ sem colidir com arquivos de mesmo nome
   Future<void> moveToTrash(NoteDocument doc) async {
+    _pendingDocs.remove(doc.id);
+    _pendingSaveDocIds.remove(doc.id);
+    await _moveSingleToTrashFile(doc);
+    await scanWorkspace();
+    notesListNotifier.notifyListeners();
+  }
+
+  Future<void> moveMultipleToTrash(List<NoteDocument> docs) async {
+    if (docs.isEmpty) return;
+    for (final doc in docs) {
+      _pendingDocs.remove(doc.id);
+      _pendingSaveDocIds.remove(doc.id);
+      await _moveSingleToTrashFile(doc);
+    }
+    await scanWorkspace();
+    notesListNotifier.notifyListeners();
+  }
+
+  Future<void> _moveSingleToTrashFile(NoteDocument doc) async {
     if (doc.filePath != null && File(doc.filePath!).existsSync()) {
       final trashDir = Directory('$_workspacePath/.trash');
       if (!trashDir.existsSync()) {
@@ -899,14 +936,11 @@ class WorkspaceStorageService extends ChangeNotifier {
         await file.rename(trashPath);
         doc.filePath = trashPath;
       } catch (_) {
-        // Se rename falhar entre unidades, faz copy + delete
         await file.copy(trashPath);
         await file.delete();
         doc.filePath = trashPath;
       }
     }
-    await scanWorkspace();
-    notesListNotifier.notifyListeners();
   }
 
   /// Lixeira Etapa 2: Restaura uma nota da .trash/ de volta para a pasta de Cadernos sem sobrescrever notas existentes

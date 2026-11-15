@@ -291,6 +291,8 @@ class AppSettingsState {
 
   // 5. Inteligência Artificial STEM (Multi-Provedor & Privacidade)
   final String geminiApiKey;
+  final String selectedAiModelId;
+  final String aiRagMode;
   final String openAiApiKey;
   final String claudeApiKey;
   final String ollamaEndpointUrl;
@@ -356,6 +358,8 @@ class AppSettingsState {
     this.angleSnapStepDegrees = 15.0,
     this.inkSnapTolerance = 24.0,
     this.geminiApiKey = '',
+    this.selectedAiModelId = '',
+    this.aiRagMode = 'localBm25',
     this.openAiApiKey = '',
     this.claudeApiKey = '',
     this.ollamaEndpointUrl = '',
@@ -422,6 +426,8 @@ class AppSettingsState {
     double? angleSnapStepDegrees,
     double? inkSnapTolerance,
     String? geminiApiKey,
+    String? selectedAiModelId,
+    String? aiRagMode,
     String? openAiApiKey,
     String? claudeApiKey,
     String? ollamaEndpointUrl,
@@ -485,6 +491,8 @@ class AppSettingsState {
       angleSnapStepDegrees: angleSnapStepDegrees ?? this.angleSnapStepDegrees,
       inkSnapTolerance: (inkSnapTolerance ?? this.inkSnapTolerance).clamp(12.0, 40.0),
       geminiApiKey: geminiApiKey ?? this.geminiApiKey,
+      selectedAiModelId: selectedAiModelId ?? this.selectedAiModelId,
+      aiRagMode: aiRagMode ?? this.aiRagMode,
       openAiApiKey: openAiApiKey ?? this.openAiApiKey,
       claudeApiKey: claudeApiKey ?? this.claudeApiKey,
       ollamaEndpointUrl: ollamaEndpointUrl ?? this.ollamaEndpointUrl,
@@ -551,6 +559,8 @@ class AppSettingsState {
       'angleSnapStepDegrees': angleSnapStepDegrees,
       'inkSnapTolerance': inkSnapTolerance,
       'geminiApiKey': geminiApiKey,
+      'selectedAiModelId': selectedAiModelId,
+      'aiRagMode': aiRagMode,
       'openAiApiKey': openAiApiKey,
       'claudeApiKey': claudeApiKey,
       'ollamaEndpointUrl': ollamaEndpointUrl,
@@ -683,6 +693,8 @@ class AppSettingsState {
       angleSnapStepDegrees: (json['angleSnapStepDegrees'] as num?)?.toDouble() ?? 15.0,
       inkSnapTolerance: (json['inkSnapTolerance'] as num?)?.toDouble() ?? 24.0,
       geminiApiKey: json['geminiApiKey'] as String? ?? '',
+      selectedAiModelId: json['selectedAiModelId'] as String? ?? '',
+      aiRagMode: json['aiRagMode'] as String? ?? 'localBm25',
       openAiApiKey: json['openAiApiKey'] as String? ?? '',
       claudeApiKey: json['claudeApiKey'] as String? ?? '',
       ollamaEndpointUrl: json['ollamaEndpointUrl'] as String? ?? '',

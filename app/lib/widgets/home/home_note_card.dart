@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
@@ -97,7 +98,14 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                       ),
                     );
                   },
-                  child: Container(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: MoscaroTokens.blurSigma,
+                        sigmaY: MoscaroTokens.blurSigma,
+                      ),
+                      child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: MoscaroTokens.glassTint,
@@ -167,6 +175,8 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                 ),
               ),
             ),
+          ),
+          ),
           ),
         );
       },
@@ -662,9 +672,30 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
         );
 
         return RepaintBoundary(
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
+          child: GestureDetector(
+            onSecondaryTapUp: (details) {
+              _cancelOverlay();
+              final pos = details.globalPosition;
+              showMenu<String>(
+                context: context,
+                position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx, pos.dy),
+                color: MoscaroTokens.glassTint,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: accent.withValues(alpha: 0.35)),
+                ),
+                items: [
+                  const PopupMenuItem(value: 'rename', child: Text('Renomear')),
+                  const PopupMenuItem(value: 'delete', child: Text('Excluir')),
+                ],
+              ).then((val) {
+                if (val == 'rename') widget.onRename();
+                if (val == 'delete') widget.onDelete();
+              });
+            },
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
               onTap: () {
                 _cancelOverlay();
                 widget.onTap();
@@ -692,7 +723,14 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                         return AnimatedOpacity(
                           opacity: isHovered ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 200),
-                          child: Container(
+                          child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(
+                        sigmaX: MoscaroTokens.blurSigma,
+                        sigmaY: MoscaroTokens.blurSigma,
+                      ),
+                      child: Container(
                             decoration: BoxDecoration(
                               color: theme.glassColor,
                               borderRadius: BorderRadius.circular(16.0),
@@ -702,6 +740,8 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                               ),
                             ),
                           ),
+                          ),
+                          ),
                         );
                       },
                     ),
@@ -710,6 +750,7 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                 ],
               ),
             ),
+          ),
           ),
         );
       },

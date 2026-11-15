@@ -16,13 +16,14 @@ class NoteTabBar extends StatefulWidget {
   final Map<String, String> noteTitles;
   final ValueChanged<String> onSelectNote;
   final ValueChanged<String> onCloseNote;
+  final void Function(int oldIndex, int newIndex)? onReorderTabs;
   final VoidCallback onAddNote;
   final VoidCallback onToggleSidebar;
   final VoidCallback onOpenSettings;
   final VoidCallback? onBackToHome;
   final bool isSidebarOpen;
 
-  static const double tabItemWidth = 96.0;
+  static const double tabItemWidth = 148.0;
 
   const NoteTabBar({
     super.key,
@@ -31,6 +32,7 @@ class NoteTabBar extends StatefulWidget {
     required this.noteTitles,
     required this.onSelectNote,
     required this.onCloseNote,
+    this.onReorderTabs,
     required this.onAddNote,
     required this.onToggleSidebar,
     required this.onOpenSettings,
@@ -243,18 +245,31 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                         },
                                         scrollbars: false,
                                       ),
-                                      child: SingleChildScrollView(
-                                        controller: _scrollController,
+                                      child: ReorderableListView.builder(
+                                        scrollController: _scrollController,
                                         scrollDirection: Axis.horizontal,
                                         physics: const BouncingScrollPhysics(),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: widget.activeNoteIds.map((noteId) {
-                                            final isSelected = noteId == widget.selectedNoteId;
-                                            final title = _resolveTabTitle(noteId);
+                                        buildDefaultDragHandles: false,
+                                        proxyDecorator: (child, index, animation) {
+                                          return Material(
+                                            color: Colors.transparent,
+                                            child: child,
+                                          );
+                                        },
+                                        onReorderItem: (oldIndex, newIndex) {
+                                          HapticFeedback.selectionClick();
+                                          widget.onReorderTabs?.call(oldIndex, newIndex);
+                                        },
+                                        itemCount: widget.activeNoteIds.length,
+                                        itemBuilder: (context, index) {
+                                          final noteId = widget.activeNoteIds[index];
+                                          final isSelected = noteId == widget.selectedNoteId;
+                                          final title = _resolveTabTitle(noteId);
 
-                                            return _NoteTabItem(
-                                              key: ValueKey('tab_$noteId'),
+                                          return ReorderableDragStartListener(
+                                            key: ValueKey('tab_$noteId'),
+                                            index: index,
+                                            child: _NoteTabItem(
                                               noteId: noteId,
                                               title: title,
                                               isSelected: isSelected,
@@ -264,9 +279,9 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                               textSecondary: textSecondary,
                                               onSelect: widget.onSelectNote,
                                               onClose: widget.onCloseNote,
-                                            );
-                                          }).toList(),
-                                        ),
+                                            ),
+                                          );
+                                        },
                                       ),
                                     ),
                                   ),
@@ -407,7 +422,7 @@ class _NoteTabItemState extends State<_NoteTabItem> {
               curve: Curves.easeOutCubic,
               margin: const EdgeInsets.only(right: 6),
               width: NoteTabBar.tabItemWidth,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
               decoration: BoxDecoration(
                 color: widget.isSelected
                     ? (widget.isLight
@@ -451,7 +466,7 @@ class _NoteTabItemState extends State<_NoteTabItem> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 5),
+                  const SizedBox(width: 4),
                   MouseRegion(
                     cursor: SystemMouseCursors.click,
                     onEnter: (_) => setState(() => _isCloseHovered = true),
@@ -463,7 +478,7 @@ class _NoteTabItemState extends State<_NoteTabItem> {
                         widget.onClose(widget.noteId);
                       },
                       child: Container(
-                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                        constraints: const BoxConstraints(minWidth: 20, minHeight: 24),
                         alignment: Alignment.center,
                         child: AnimatedScale(
                           scale: _isCloseHovered ? 1.2 : 1.0,

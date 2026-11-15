@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:async';
+import '../services/ai/home_ai_chat_controller.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 import 'dart:io';
@@ -60,6 +61,7 @@ import '../controllers/floating_toolbar_dock_controller.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
+import '../services/ai/ai_model_discovery_service.dart';
 import '../services/ai_service_bridge.dart';
 import 'cards_debug_overlay.dart';
 import '../services/cards_telemetry_controller.dart';
@@ -565,11 +567,30 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkPendingHighlightTarget();
+    });
     WidgetsBinding.instance.addObserver(this);
     if (widget.initialNote != null) {
       _currentBackground = widget.initialNote!.backgroundType;
     }
     final initialSettings = SettingsService.instance.currentSettings;
+    final savedModel = AiModelDiscoveryService.instance.resolveById(
+      initialSettings.selectedAiModelId,
+    );
+    if (savedModel != null) {
+      _activeAiModel = savedModel;
+    }
+    AiModelDiscoveryService.instance.refreshModels(initialSettings).then((_) {
+      if (!mounted) return;
+      final refreshed = AiModelDiscoveryService.instance.resolveById(
+        SettingsService.instance.currentSettings.selectedAiModelId,
+      );
+      if (refreshed != null) {
+        _activeAiModel = refreshed;
+      }
+      _aiChatRevisionNotifier.value++;
+    });
     final initialEraserMode = EraserMode.values.firstWhere(
       (m) => m.name == initialSettings.lastEraserMode,
       orElse: () => EraserMode.stroke,
@@ -895,8 +916,48 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     SchedulerBinding.instance.addPostFrameCallback((_) => processSlice());
   }
 
+  void _checkPendingHighlightTarget() {
+    final targetCardId =
+        HomeAiChatController.instance.consumePendingHighlightCardId();
+    final targetRect =
+        HomeAiChatController.instance.consumePendingHighlightRect();
+    final note = _currentNote;
+    if (note == null || !mounted) return;
+
+    if (targetCardId != null) {
+      final card = note.cards.cast<CanvasCardModel?>().firstWhere(
+            (c) => c?.id == targetCardId,
+            orElse: () => null,
+          );
+      if (card != null) {
+        final size = MediaQuery.of(context).size;
+        final zoom = _zoomNotifier.value;
+        final cardCenterX = card.x + card.width / 2;
+        final cardCenterY = card.y + card.height / 2;
+        _panNotifier.value = Offset(
+          size.width / 2 - cardCenterX * zoom,
+          size.height / 2 - cardCenterY * zoom,
+        );
+        setState(() {
+          _selectedCardId = card.id;
+        });
+        return;
+      }
+    }
+
+    if (targetRect != null) {
+      final size = MediaQuery.of(context).size;
+      final zoom = _zoomNotifier.value;
+      _panNotifier.value = Offset(
+        size.width / 2 - targetRect.center.dx * zoom,
+        size.height / 2 - targetRect.center.dy * zoom,
+      );
+    }
+  }
+
   @override
   void dispose() {
+    WorkspaceStorageService.instance.flushPendingSaves();
     WidgetsBinding.instance.removeObserver(this);
     _aiStreamSubscription?.cancel();
     DevHubServer.instance.onInjectStrokes = null;
@@ -2751,6 +2812,18 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 });
                               }
                             },
+                            onReorderTabs: (oldIndex, newIndex) {
+                              setState(() {
+                                final movedId = _activeNoteIds.removeAt(oldIndex);
+                                _activeNoteIds.insert(newIndex, movedId);
+                              });
+                              AppSessionService.instance.saveSession(
+                                activeScreen: 'canvas',
+                                lastActiveNoteId: _selectedNoteId,
+                                selectedTabNoteId: _selectedNoteId,
+                                openTabNoteIds: List<String>.from(_activeNoteIds),
+                              );
+                            },
                             onCloseNote: (noteId) {
                               setState(() {
                                 _activeNoteIds.remove(noteId);
@@ -3297,6 +3370,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   availableNoteTitles: _notes.map((n) => n.title).toList(),
                   onSelectModel: (m) {
                     _activeAiModel = m;
+                    SettingsService.instance.updateSettings(
+                      SettingsService.instance.currentSettings.copyWith(
+                        selectedAiModelId: m.id,
+                      ),
+                    );
                     _aiChatRevisionNotifier.value++;
                   },
                   onSelectScope: (s) {
@@ -3499,12 +3577,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final userMsg = AiMessage(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       role: AiMessageRole.user,
-      content: promptText.trim().isNotEmpty
-          ? promptText.trim()
-          : (userAttachedImagesBase64 != null && userAttachedImagesBase64.length > 1
-              ? '(${userAttachedImagesBase64.length} imagens enviadas para análise)'
-              : '(Imagem enviada para análise)'),
+      content: promptText.trim(),
       timestamp: DateTime.now(),
+      attachedImagesBase64: userAttachedImagesBase64 ?? const [],
     );
 
     final assistantMsgId = (DateTime.now().millisecondsSinceEpoch + 1).toString();

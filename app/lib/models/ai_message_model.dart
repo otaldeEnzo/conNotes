@@ -65,6 +65,7 @@ class AiMessage {
   final String? modelName;
   final String? errorMessage;
   final List<AiDynamicAction> dynamicActions;
+  final List<String> attachedImagesBase64;
 
   const AiMessage({
     required this.id,
@@ -75,6 +76,7 @@ class AiMessage {
     this.modelName,
     this.errorMessage,
     this.dynamicActions = const [],
+    this.attachedImagesBase64 = const [],
   });
 
   AiMessage copyWith({
@@ -86,6 +88,7 @@ class AiMessage {
     String? modelName,
     String? errorMessage,
     List<AiDynamicAction>? dynamicActions,
+    List<String>? attachedImagesBase64,
   }) {
     return AiMessage(
       id: id ?? this.id,
@@ -96,6 +99,7 @@ class AiMessage {
       modelName: modelName ?? this.modelName,
       errorMessage: errorMessage ?? this.errorMessage,
       dynamicActions: dynamicActions ?? this.dynamicActions,
+      attachedImagesBase64: attachedImagesBase64 ?? this.attachedImagesBase64,
     );
   }
 
@@ -126,6 +130,8 @@ class AiMessage {
       'modelName': modelName,
       'errorMessage': errorMessage,
       'dynamicActions': dynamicActions.map((a) => a.toJson()).toList(),
+      if (attachedImagesBase64.isNotEmpty)
+        'attachedImagesBase64': attachedImagesBase64,
     };
   }
 
@@ -146,6 +152,9 @@ class AiMessage {
       dynamicActions: (json['dynamicActions'] as List<dynamic>?)
               ?.map((a) => AiDynamicAction.fromJson(Map<String, dynamic>.from(a as Map)))
               .toList() ??
+          const [],
+      attachedImagesBase64: (json['attachedImagesBase64'] as List<dynamic>?)
+              ?.cast<String>() ??
           const [],
     );
   }

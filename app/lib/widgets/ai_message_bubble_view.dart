@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/ai_message_model.dart';
+import 'ai/ai_canvas_insert_button.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -18,6 +19,7 @@ class AiMessageBubbleView extends StatefulWidget {
   final ValueChanged<AiMessage>? onInsertIntoCanvas;
   final ValueChanged<AiMediaDragData>? onInsertMediaIntoCanvas;
   final ValueChanged<String>? onFollowUpPrompt;
+  final void Function(String noteId, String? cardId)? onNavigateToNoteTarget;
   final double fontSize;
 
   const AiMessageBubbleView({
@@ -26,6 +28,7 @@ class AiMessageBubbleView extends StatefulWidget {
     this.onInsertIntoCanvas,
     this.onInsertMediaIntoCanvas,
     this.onFollowUpPrompt,
+    this.onNavigateToNoteTarget,
     this.fontSize = 14.5,
   });
 
@@ -91,13 +94,68 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                 ),
               ],
             ),
-            child: Text(
-              message.content,
-              style: TextStyle(
-                color: textPrimary,
-                fontSize: (fontSize * 0.92).clamp(11.0, 18.0),
-                height: 1.38,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (message.attachedImagesBase64.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: message.content.trim().isNotEmpty ? 8.0 : 0.0,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: message.attachedImagesBase64.map((b64) {
+                        try {
+                          final cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
+                              .replaceAll(RegExp(r'\s+'), '');
+                          final bytes = base64Decode(cleanB64);
+                          return GestureDetector(
+                            onTap: () {
+                              MediaLightboxModal.show(
+                                context,
+                                mediaData: 'data:image/png;base64,$cleanB64',
+                                title: 'Mídia enviada',
+                                initialStrokes: const [],
+                                cardX: 0,
+                                cardY: 0,
+                                cardWidth: 800,
+                                cardHeight: 600,
+                                parentCardId: 'ai_chat_${message.id}',
+                              );
+                            },
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  maxWidth: 220,
+                                  maxHeight: 160,
+                                ),
+                                child: Image.memory(
+                                  bytes,
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                ),
+                              ),
+                            ),
+                          );
+                        } catch (_) {
+                          return const SizedBox.shrink();
+                        }
+                      }).toList(),
+                    ),
+                  ),
+                if (message.content.trim().isNotEmpty)
+                  Text(
+                    message.content,
+                    style: TextStyle(
+                      color: textPrimary,
+                      fontSize: (fontSize * 0.92).clamp(11.0, 18.0),
+                      height: 1.38,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -220,39 +278,19 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
               // Ações da Mensagem: Inserir no Canvas (com Draggable) + Copiar Silencioso
               Row(
                 children: [
-                  // Inserir no Canvas com suporte a Drag and Drop nativo
-                  LongPressDraggable<AiMessage>(
-                    delay: const Duration(milliseconds: 450),
+                  // Inserir no Canvas com suporte a clique (auto-insert) e segurar+arrastar (drag-and-drop)
+                  AiCanvasInsertButton<AiMessage>(
                     data: message,
-                    feedback: Material(
-                      type: MaterialType.transparency,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: glassFilm,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: accent, width: 1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accent.withValues(alpha: 0.35),
-                              blurRadius: 18,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SvgIcon(assetName: 'grid', color: accent, size: 16),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Solte para criar Card (${_getCardTypeName(message.inferredCardType)})',
-                              style: TextStyle(color: textPrimary, fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    label: 'Inserir no Canvas',
+                    dragFeedbackLabel: 'Solte para criar Card (${_getCardTypeName(message.inferredCardType)})',
+                    iconName: 'grid',
+                    accentColor: accent,
+                    glassColor: glassFilm,
+                    textPrimaryColor: textPrimary,
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      onInsertIntoCanvas?.call(message);
+                    },
                     child: _buildActionPill(
                       label: 'Inserir no Canvas',
                       iconName: 'grid',
@@ -430,6 +468,48 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     required Color accent,
     required VoidCallback onTap,
   }) {
+    final hasLatex = label.contains(r'$') ||
+        label.contains('_') ||
+        label.contains('^') ||
+        label.contains(r'\');
+    if (hasLatex) {
+      final normalized = label.contains(r'$')
+          ? label
+          : label.replaceAllMapped(
+              RegExp(r'([A-Za-z0-9\\]+(?:_\{[^}]+\}|_[A-Za-z0-9]+|\^\{[^}]+\}|\^[A-Za-z0-9]+)+)'),
+              (m) => '\$${m.group(0)}\$',
+            );
+      final textColor = MoscaroTokens.textPrimary;
+      final rawSpans = _parseInlineSpans(
+        normalized,
+        accent,
+        textColor,
+        baseFontSize: 12.0,
+        fontWeight: FontWeight.w500,
+      );
+      final alignedSpans = rawSpans.map((span) {
+        if (span is WidgetSpan) {
+          return WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: span.child,
+          );
+        }
+        return span;
+      }).toList();
+      return _MoscaroDynamicActionChip(
+        icon: icon,
+        label: label,
+        accent: accent,
+        onTap: onTap,
+        customLabel: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Text.rich(
+            TextSpan(children: alignedSpans),
+          ),
+        ),
+      );
+    }
     return _MoscaroDynamicActionChip(
       icon: icon,
       label: label,
@@ -1582,6 +1662,83 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     FontWeight? fontWeight,
     FontStyle? fontStyle,
   }) {
+    final citeRegex = RegExp(r'\[\[([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]');
+    if (citeRegex.hasMatch(text)) {
+      final result = <InlineSpan>[];
+      int cursor = 0;
+      for (final m in citeRegex.allMatches(text)) {
+        if (m.start > cursor) {
+          result.addAll(_parseInlineSpans(
+            text.substring(cursor, m.start),
+            accent,
+            textColor,
+            baseFontSize: baseFontSize,
+            fontWeight: fontWeight,
+            fontStyle: fontStyle,
+          ));
+        }
+        final label = m.group(1)!.trim();
+        final noteId = m.group(2)!.trim();
+        final cardId = m.group(3)?.trim();
+        result.add(
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  widget.onNavigateToNoteTarget?.call(
+                    noteId,
+                    (cardId != null && cardId.isNotEmpty) ? cardId : null,
+                  );
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.45),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SvgIcon(name: 'locate', size: 11, color: accent),
+                      const SizedBox(width: 4),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: baseFontSize * 0.92,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        cursor = m.end;
+      }
+      if (cursor < text.length) {
+        result.addAll(_parseInlineSpans(
+          text.substring(cursor),
+          accent,
+          textColor,
+          baseFontSize: baseFontSize,
+          fontWeight: fontWeight,
+          fontStyle: fontStyle,
+        ));
+      }
+      return result;
+    }
+
     final spans = <InlineSpan>[];
     int lastIndex = 0;
     final textPrimary = MoscaroTokens.textPrimary;
@@ -1894,12 +2051,14 @@ class _MoscaroDynamicActionChip extends StatefulWidget {
   final String label;
   final Color accent;
   final VoidCallback onTap;
+  final Widget? customLabel;
 
   const _MoscaroDynamicActionChip({
     required this.icon,
     required this.label,
     required this.accent,
     required this.onTap,
+    this.customLabel,
   });
 
   @override
@@ -1972,19 +2131,20 @@ class _MoscaroDynamicActionChipState extends State<_MoscaroDynamicActionChip> {
                     size: 11.5,
                   ),
                   const SizedBox(width: 5.5),
-                  Flexible(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _isHovered ? Colors.white : Colors.white.withValues(alpha: 0.95),
-                        fontSize: 10.5,
-                        fontWeight: _isHovered ? FontWeight.bold : FontWeight.w600,
-                        letterSpacing: -0.1,
+                  widget.customLabel ??
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _isHovered ? Colors.white : Colors.white.withValues(alpha: 0.95),
+                            fontSize: 10.5,
+                            fontWeight: _isHovered ? FontWeight.bold : FontWeight.w600,
+                            letterSpacing: -0.1,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
                 ],
               ),
             ),

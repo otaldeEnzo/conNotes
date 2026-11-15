@@ -9,6 +9,9 @@ import 'settings_shortcuts_view.dart';
 import 'settings_sandbox_card.dart';
 import 'settings_theme_view.dart';
 import 'ai_provider_help_button.dart';
+import '../models/ai_rag_settings.dart';
+import '../services/ai/ai_rag_index_service.dart';
+import '../services/settings_service.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../services/workspace_storage_service.dart';
 import '../services/windows_file_dialog_service.dart';
@@ -1542,6 +1545,82 @@ class _SettingsPageViewState extends State<SettingsPageView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       key: const ValueKey('ai_settings'),
       children: [
+        // Seletor de Modo RAG (Local Offline vs Híbrido Nuvem)
+        Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withValues(alpha: 0.25)),
+          ),
+          child: Row(
+            children: [
+              SvgIcon(name: 'search', color: accent, size: 18),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Indexação & Busca Semântica (RAG)',
+                      style: TextStyle(
+                        color: MoscaroTokens.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${AiRagIndexService.instance.mode.label} • ${AiRagIndexService.instance.indexedNotesCount} notas / ${AiRagIndexService.instance.indexedChunksCount} blocos',
+                      style: TextStyle(
+                        color: MoscaroTokens.textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SegmentedButton<AiRagMode>(
+                style: ButtonStyle(
+                  backgroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return accent.withValues(alpha: 0.22);
+                    }
+                    return Colors.transparent;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return accent;
+                    }
+                    return MoscaroTokens.textSecondary;
+                  }),
+                  side: WidgetStateProperty.all(
+                    BorderSide(color: accent.withValues(alpha: 0.35)),
+                  ),
+                ),
+                segments: const [
+                  ButtonSegment(
+                    value: AiRagMode.localBm25,
+                    label: Text('Local'),
+                  ),
+                  ButtonSegment(
+                    value: AiRagMode.cloudHybrid,
+                    label: Text('Híbrido'),
+                  ),
+                ],
+                selected: {AiRagIndexService.instance.mode},
+                onSelectionChanged: (sel) {
+                  setState(() {
+                    AiRagIndexService.instance.setMode(sel.first);
+                  });
+                  SettingsService.instance.updateSettings(
+                    widget.settings.copyWith(aiRagMode: sel.first.name),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
         // 1. Banner de Privacidade Local-First & Master Switch
         Container(
           margin: const EdgeInsets.only(bottom: 16),

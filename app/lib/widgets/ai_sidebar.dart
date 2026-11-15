@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
 import '../services/ai_service_bridge.dart';
@@ -11,6 +12,7 @@ import '../theme/moscaro_theme_controller.dart';
 import 'ai_message_bubble_view.dart';
 import 'ai_model_selector_pill.dart';
 import 'ai_scope_selector_pill.dart';
+import 'moscaro_sleek_scrollbar.dart';
 import 'moscaro_window_title_bar.dart';
 import 'prompt_input_box.dart';
 import 'settings_models.dart';
@@ -85,9 +87,14 @@ class AiSidebar extends StatefulWidget {
 
 class AiSidebarState extends State<AiSidebar> {
   final ScrollController _scrollController = ScrollController();
+  int _lastMessageCount = 0;
+  String _lastMessageContent = '';
+  bool _shouldAutoRoll = false;
   final GlobalKey<PromptInputBoxState> promptInputKey = GlobalKey<PromptInputBoxState>();
   final GlobalKey _latestResponseKey = GlobalKey();
   bool _isModelMenuOpen = false;
+  bool _showDiscoveredModels = false;
+  final ScrollController _modelListScrollController = ScrollController();
   bool _isScopeMenuOpen = false;
   final ValueNotifier<bool> _showScrollToBottomNotifier = ValueNotifier<bool>(false);
   late final ValueNotifier<double> _widthNotifier;
@@ -123,6 +130,7 @@ class AiSidebarState extends State<AiSidebar> {
   @override
   void initState() {
     super.initState();
+    _lastMessageCount = widget.messages.length;
     _scrollController.addListener(_checkScrollPosition);
     final settings = SettingsService.instance.settings;
     _widthNotifier = ValueNotifier<double>(settings.aiSidebarWidth);
@@ -165,7 +173,11 @@ class AiSidebarState extends State<AiSidebar> {
     }
     final isNotAtBottom = _scrollController.offset < position.maxScrollExtent - 60;
     if (isNotAtBottom != _showScrollToBottomNotifier.value) {
-      _showScrollToBottomNotifier.value = isNotAtBottom;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && isNotAtBottom != _showScrollToBottomNotifier.value) {
+          _showScrollToBottomNotifier.value = isNotAtBottom;
+        }
+      });
     }
   }
 
@@ -198,31 +210,82 @@ class AiSidebarState extends State<AiSidebar> {
         }
       });
     }
-    if (widget.messages.length != oldWidget.messages.length) {
+    final currentLastContent = widget.messages.isNotEmpty ? widget.messages.last.content : '';
+    if (widget.messages.length != _lastMessageCount) {
+      final hasNew = widget.messages.length > _lastMessageCount;
+      _lastMessageCount = widget.messages.length;
+      _lastMessageContent = currentLastContent;
+      final isUserMessage = widget.messages.isNotEmpty &&
+          widget.messages.last.role == AiMessageRole.user;
+      final wasAtBottom = !_scrollController.hasClients ||
+          _scrollController.offset >=
+              _scrollController.position.maxScrollExtent - 60;
+      if (hasNew && (wasAtBottom || isUserMessage)) {
+        _shouldAutoRoll = true;
+        _scrollToNewResponse();
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _checkScrollPosition();
       });
+    } else if (_shouldAutoRoll &&
+        widget.isStreaming &&
+        currentLastContent != _lastMessageContent) {
+      _lastMessageContent = currentLastContent;
+      _scrollToNewResponse(animate: false);
+    } else if (_shouldAutoRoll && !widget.isStreaming && oldWidget.isStreaming) {
+      _scrollToNewResponse();
+      _shouldAutoRoll = false;
     }
   }
 
-  /// Rola o chat suavemente priorizando a visualização do topo da resposta gerada
-  void _scrollToNewResponse() {
+  /// Rola o chat o suficiente para caber o máximo da resposta na tela.
+  /// Se a resposta não couber em uma tela só, para na pergunta enviada para baixo.
+  void _scrollToNewResponse({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
       final targetContext = _latestResponseKey.currentContext;
+      double targetOffset = maxExtent;
+
       if (targetContext != null) {
-        Scrollable.ensureVisible(
-          targetContext,
-          alignment: 0.05,
-          duration: const Duration(milliseconds: 320),
+        final renderObj = targetContext.findRenderObject();
+        if (renderObj != null && renderObj.attached) {
+          final viewport = RenderAbstractViewport.of(renderObj);
+          final anchorTop = viewport.getOffsetToReveal(renderObj, 0.0).offset - 8.0;
+          targetOffset = math.min(anchorTop.clamp(0.0, maxExtent), maxExtent);
+        }
+      } else {
+        _scrollController.jumpTo(maxExtent);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          final ctx = _latestResponseKey.currentContext;
+          final renderObj = ctx?.findRenderObject();
+          if (renderObj != null && renderObj.attached) {
+            final newMax = _scrollController.position.maxScrollExtent;
+            final viewport = RenderAbstractViewport.of(renderObj);
+            final anchorTop = viewport.getOffsetToReveal(renderObj, 0.0).offset - 8.0;
+            final nextOffset = math.min(anchorTop.clamp(0.0, newMax), newMax);
+            if ((_scrollController.offset - nextOffset).abs() >= 2.0) {
+              _scrollController.animateTo(
+                nextOffset,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+              );
+            }
+          }
+        });
+        return;
+      }
+
+      if ((_scrollController.offset - targetOffset).abs() < 2.0) return;
+      if (animate) {
+        _scrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
         );
       } else {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOutCubic,
-        );
+        _scrollController.jumpTo(targetOffset);
       }
     });
   }
@@ -420,19 +483,31 @@ class AiSidebarState extends State<AiSidebar> {
                           ? _buildEmptyState(accent)
                           : RepaintBoundary(
                               child: SelectionArea(
-                                child: ListView.builder(
-                                  controller: _scrollController,
-                                  addAutomaticKeepAlives: false,
-                                  cacheExtent: 400.0,
-                                  addRepaintBoundaries: true,
-                                  padding: const EdgeInsets.only(top: 8, bottom: 24),
-                                  itemCount: widget.messages.length,
-                                  itemBuilder: (context, index) {
-                                    final msg = widget.messages[index];
-                                    final isLatest = index == widget.messages.length - 1;
-                                    return RepaintBoundary(
-                                      child: KeyedSubtree(
-                                        key: isLatest ? _latestResponseKey : ValueKey(msg.id),
+                                child: NotificationListener<UserScrollNotification>(
+                                  onNotification: (notification) {
+                                    if (notification.direction != ScrollDirection.idle) {
+                                      _shouldAutoRoll = false;
+                                    }
+                                    return false;
+                                  },
+                                  child: ListView.builder(
+                                    controller: _scrollController,
+                                    addAutomaticKeepAlives: false,
+                                    cacheExtent: 400.0,
+                                    addRepaintBoundaries: true,
+                                    padding: const EdgeInsets.only(top: 8, bottom: 24),
+                                    itemCount: widget.messages.length,
+                                    itemBuilder: (context, index) {
+                                      final msg = widget.messages[index];
+                                      final lastUserIndex = widget.messages
+                                          .lastIndexWhere((m) => m.role == AiMessageRole.user);
+                                      final anchorIndex = lastUserIndex >= 0
+                                          ? lastUserIndex
+                                          : widget.messages.length - 1;
+                                      final isAnchor = index == anchorIndex;
+                                      return RepaintBoundary(
+                                        child: KeyedSubtree(
+                                          key: isAnchor ? _latestResponseKey : ValueKey(msg.id),
                                         child: AiMessageBubbleView(
                                           message: msg,
                                           fontSize: currentFontSize,
@@ -446,31 +521,32 @@ class AiSidebarState extends State<AiSidebar> {
                                 ),
                               ),
                             ),
+                            ),
                     ),
 
                     // Botao Flutuante Moscaro v2 Scroll-to-Bottom
                     Positioned(
                       bottom: 8,
+                      left: 0,
+                      right: 0,
                       child: ValueListenableBuilder<bool>(
                         valueListenable: _showScrollToBottomNotifier,
                         builder: (context, showScroll, _) {
-                          return IgnorePointer(
-                            ignoring: !showScroll,
-                            child: AnimatedOpacity(
-                              opacity: showScroll ? 1.0 : 0.0,
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeInOut,
-                              child: AnimatedScale(
-                                scale: showScroll ? 1.0 : 0.6,
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutBack,
-                                child: SelectionContainer.disabled(
-                                  child: _MoscaroScrollToBottomButton(
-                                    accent: accent,
-                                    onTap: _scrollToNewResponse,
-                                  ),
-                                ),
-                              ),
+                          if (!showScroll) return const SizedBox.shrink();
+                          return Center(
+                            child: _MoscaroScrollToBottomButton(
+                              accent: accent,
+                              onTap: () {
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  if (mounted && _scrollController.hasClients) {
+                                    _scrollController.animateTo(
+                                      _scrollController.position.maxScrollExtent,
+                                      duration: const Duration(milliseconds: 280),
+                                      curve: Curves.easeOutCubic,
+                                    );
+                                  }
+                                });
+                              },
                             ),
                           );
                         },
@@ -755,7 +831,14 @@ class AiSidebarState extends State<AiSidebar> {
   ) {
     return Material(
       type: MaterialType.transparency,
-      child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 380),
+        child: MoscaroSleekScrollbar(
+          controller: _modelListScrollController,
+          child: SingleChildScrollView(
+            controller: _modelListScrollController,
+            physics: const BouncingScrollPhysics(),
+            child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -895,6 +978,9 @@ class AiSidebarState extends State<AiSidebar> {
           ),
         ],
       ),
+          ),
+        ),
+      ),
     ).moscaroV2(
       borderRadius: 16,
       padding: const EdgeInsets.all(8),
@@ -930,7 +1016,14 @@ class AiSidebarState extends State<AiSidebar> {
 
     return Material(
       type: MaterialType.transparency,
-      child: Column(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 380),
+        child: MoscaroSleekScrollbar(
+          controller: _modelListScrollController,
+          child: SingleChildScrollView(
+            controller: _modelListScrollController,
+            physics: const BouncingScrollPhysics(),
+            child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: scopes.map((item) {
@@ -1006,6 +1099,9 @@ class AiSidebarState extends State<AiSidebar> {
             ),
           );
         }).toList(),
+      ),
+          ),
+        ),
       ),
     ).moscaroV2(
       borderRadius: 16,

@@ -58,6 +58,8 @@ class NoteSidebar extends StatefulWidget {
 class _NoteSidebarState extends State<NoteSidebar> {
   final Set<String> _expandedFolderIds = {};
   final Set<String> _expandedNoteIds = {};
+  bool _isSelectionMode = false;
+  final Set<String> _selectedNoteIds = {};
   bool _isTrashExpanded = false;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
@@ -222,7 +224,7 @@ class _NoteSidebarState extends State<NoteSidebar> {
             child: TapRegion(
               groupId: 'note_sidebar_region',
               onTapOutside: (_) {
-                if (widget.isOpen) {
+                if (widget.isOpen && _activeMenuOverlay == null) {
                   widget.onClose?.call();
                 }
               },
@@ -850,56 +852,125 @@ class _NoteSidebarState extends State<NoteSidebar> {
     final isSelected = widget.selectedNoteId != null && widget.selectedNoteId == note.id;
 
     // Cores e Estilo Moscaro Adaptativo ao Tema
-    final Color bgColor = isSelected
-        ? (isLight ? themeAccent.withValues(alpha: 0.14) : themeAccent.withValues(alpha: 0.18))
-        : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.04));
-
-    final Color borderColor = isSubnoteHighlight
-        ? themeAccent
+    final Color bgColor = isGhost
+        ? Color.alphaBlend(
+            themeAccent.withValues(alpha: isLight ? 0.14 : 0.18),
+            MoscaroTokens.glassTint.withValues(alpha: isLight ? 0.88 : 0.78),
+          )
         : (isSelected
-            ? themeAccent.withValues(alpha: 0.8)
-            : (isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.08)));
+            ? (isLight ? themeAccent.withValues(alpha: 0.14) : themeAccent.withValues(alpha: 0.18))
+            : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.04)));
 
-    final Color textColor = isSelected
+    final Color borderColor = isGhost
+        ? themeAccent.withValues(alpha: 0.85)
+        : (isSubnoteHighlight
+            ? themeAccent
+            : (isSelected
+                ? themeAccent.withValues(alpha: 0.8)
+                : (isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.08))));
+
+    final Color textColor = (isSelected || isGhost)
         ? (isLight ? Colors.black : Colors.white)
         : MoscaroTokens.textPrimary;
 
-    final FontWeight fontWeight = isSelected ? FontWeight.w600 : FontWeight.normal;
-    final Color iconColor = isSelected ? themeAccent : MoscaroTokens.textSecondary.withValues(alpha: 0.7);
+    final FontWeight fontWeight = (isSelected || isGhost) ? FontWeight.w600 : FontWeight.normal;
+    final Color iconColor = (isSelected || isGhost)
+        ? themeAccent
+        : MoscaroTokens.textSecondary.withValues(alpha: 0.7);
 
-    return AnimatedContainer(
+    final pillContainer = AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       height: 38,
-      margin: EdgeInsets.only(left: indent, bottom: 4),
+      margin: isGhost ? EdgeInsets.zero : EdgeInsets.only(left: indent, bottom: 4),
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: borderColor,
-          width: (isSubnoteHighlight || isSelected) ? 1.4 : 1.0,
+          width: (isSubnoteHighlight || isSelected || isGhost) ? 1.4 : 1.0,
         ),
-        boxShadow: isSelected
+        boxShadow: isGhost
             ? [
                 BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+                BoxShadow(
                   color: themeAccent.withValues(alpha: 0.25),
-                  blurRadius: 10,
-                  spreadRadius: 0,
+                  blurRadius: 12,
                 ),
               ]
-            : null,
+            : (isSelected
+                ? [
+                    BoxShadow(
+                      color: themeAccent.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      spreadRadius: 0,
+                    ),
+                  ]
+                : null),
       ),
-      child: InkWell(
-        onTap: () {
-          _closeActiveMenu();
-          widget.onSelectNote(note);
+      child: GestureDetector(
+        onSecondaryTapUp: (details) {
+          _showMoscaroRightOverlayMenu(
+            context,
+            note,
+            WorkspaceStorageService.instance,
+            anchorDy: details.globalPosition.dy,
+          );
         },
-        onDoubleTap: () => _startInlineRename(note),
+        child: InkWell(
+          onTap: () {
+            _closeActiveMenu();
+            if (_isSelectionMode) {
+              setState(() {
+                if (_selectedNoteIds.contains(note.id)) {
+                  _selectedNoteIds.remove(note.id);
+                } else {
+                  _selectedNoteIds.add(note.id);
+                }
+              });
+              return;
+            }
+            widget.onSelectNote(note);
+          },
+          onDoubleTap: () => _startInlineRename(note),
         borderRadius: BorderRadius.circular(10),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           child: Row(
             children: [
+              if (_isSelectionMode)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: _selectedNoteIds.contains(note.id)
+                          ? themeAccent
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: _selectedNoteIds.contains(note.id)
+                            ? themeAccent
+                            : MoscaroTokens.iconInactive,
+                        width: 1.4,
+                      ),
+                    ),
+                    child: _selectedNoteIds.contains(note.id)
+                        ? const Center(
+                            child: SvgIcon(
+                              name: 'check',
+                              size: 11,
+                              color: Colors.black,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
               if (hasChildren)
                 InkWell(
                   onTap: onToggleExpand,
@@ -933,7 +1004,25 @@ class _NoteSidebarState extends State<NoteSidebar> {
           ),
         ),
       ),
+      ),
     );
+
+    if (isGhost) {
+      final blur = (MoscaroTokens.enableSidebarBlur && MoscaroTokens.blurSigma > 0)
+          ? MoscaroTokens.blurSigma
+          : 0.0;
+      if (blur > 0) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            child: pillContainer,
+          ),
+        );
+      }
+    }
+
+    return pillContainer;
   }
 
   Widget _buildMoscaroMenuTrigger(NoteDocument note, WorkspaceStorageService storage) {
@@ -952,7 +1041,12 @@ class _NoteSidebarState extends State<NoteSidebar> {
     );
   }
 
-  void _showMoscaroRightOverlayMenu(BuildContext btnContext, NoteDocument note, WorkspaceStorageService storage) {
+  void _showMoscaroRightOverlayMenu(
+    BuildContext btnContext,
+    NoteDocument note,
+    WorkspaceStorageService storage, {
+    double? anchorDy,
+  }) {
     _closeActiveMenu();
 
     final RenderBox renderBox = btnContext.findRenderObject() as RenderBox;
@@ -967,11 +1061,14 @@ class _NoteSidebarState extends State<NoteSidebar> {
 
     // Posicionar à direita da sidebar (Sidebar 340px + 24px margem + 8px gap = 372px)
     final double left = 372.0;
-    final double top = offset.dy.clamp(24.0, size.height - 180.0);
+    final double top = (anchorDy ?? offset.dy).clamp(24.0, size.height - 180.0);
 
     _activeMenuOverlay = OverlayEntry(
       builder: (ctx) {
-        Widget content = Padding(
+        Widget content = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) {},
+          child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -996,6 +1093,19 @@ class _NoteSidebarState extends State<NoteSidebar> {
                 onTap: () {
                   _closeActiveMenu();
                   _startInlineRename(note);
+                },
+              ),
+              const SizedBox(height: 2),
+              _buildMenuItem(
+                icon: 'check_square',
+                iconColor: themeAccent,
+                label: 'Selecionar Várias',
+                onTap: () {
+                  _closeActiveMenu();
+                  setState(() {
+                    _isSelectionMode = true;
+                    _selectedNoteIds.add(note.id);
+                  });
                 },
               ),
               if (storage.findParentNote(note.id) != null) ...[
@@ -1030,10 +1140,13 @@ class _NoteSidebarState extends State<NoteSidebar> {
               ),
             ],
           ),
+        ),
         );
 
-        return Stack(
-          children: [
+        return TapRegion(
+          groupId: 'note_sidebar_region',
+          child: Stack(
+            children: [
             // Barreira Invisível para fechar ao clicar em qualquer lugar fora (Sem piscar em branco)
             Positioned.fill(
               child: GestureDetector(
@@ -1083,6 +1196,7 @@ class _NoteSidebarState extends State<NoteSidebar> {
               ),
             ),
           ],
+          ),
         );
       },
     );

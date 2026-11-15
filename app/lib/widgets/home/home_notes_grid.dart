@@ -1,4 +1,6 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../theme/moscaro_theme_controller.dart';
 import '../../services/workspace_storage_service.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../note_models.dart';
@@ -107,15 +109,22 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: isLight ? const Color(0xF8FFFFFF) : const Color(0xF8121622),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: MoscaroTokens.auroraBlue.withValues(alpha: 0.4),
-            width: 1.0,
+      builder: (ctx) {
+        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+        return BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: MoscaroTokens.blurSigma,
+            sigmaY: MoscaroTokens.blurSigma,
           ),
-        ),
+          child: AlertDialog(
+            backgroundColor: MoscaroTokens.glassTint,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: accent.withValues(alpha: 0.45),
+                width: 1.0,
+              ),
+            ),
         title: Text(
           'Renomear Nota',
           style: TextStyle(
@@ -170,7 +179,9 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
             child: const Text('Salvar'),
           ),
         ],
-      ),
+          ),
+        );
+      },
     );
   }
 

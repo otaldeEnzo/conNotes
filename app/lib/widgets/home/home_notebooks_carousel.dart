@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import '../../services/workspace_storage_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
@@ -327,9 +328,21 @@ class HomeNotebooksCarousel extends StatelessWidget {
               // Carrossel Horizontal de Cards de Cadernos
               SizedBox(
                 height: 84,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
+                child: Builder(
+                  builder: (context) {
+                    final scrollCtrl = ScrollController();
+                    return Listener(
+                      onPointerSignal: (event) {
+                        if (event is PointerScrollEvent && scrollCtrl.hasClients) {
+                          final next = (scrollCtrl.offset + event.scrollDelta.dy)
+                              .clamp(0.0, scrollCtrl.position.maxScrollExtent);
+                          scrollCtrl.jumpTo(next);
+                        }
+                      },
+                      child: ListView(
+                        controller: scrollCtrl,
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
                   children: [
                     // Card 1: "Todos os Cadernos"
                     _buildNotebookCard(
@@ -359,6 +372,9 @@ class HomeNotebooksCarousel extends StatelessWidget {
                       );
                     }),
                   ],
+                ),
+                    );
+                  },
                 ),
               ),
             ],
