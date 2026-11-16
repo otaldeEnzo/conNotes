@@ -11,6 +11,7 @@ import '../services/pdf_page_spatial_index.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'canvas_layers.dart';
+import 'card_anchored_strokes_painter.dart';
 import 'ink_models.dart';
 import 'pdf_search_highlight_painter.dart';
 import 'pdf_smart_cursor_overlay.dart';
@@ -495,13 +496,7 @@ class _PdfPageSubcardWidgetState extends State<PdfPageSubcardWidget> {
                           child: IgnorePointer(
                             child: RepaintBoundary(
                               child: CustomPaint(
-                                painter: _PdfPageStrokesPainter(
-                                  strokes: strokes,
-                                  pageX: widget.pageX,
-                                  pageY: widget.pageY,
-                                  pageWidth: widget.width,
-                                  pageHeight: effectiveHeight,
-                                ),
+                                painter: CardAnchoredStrokesPainter(strokes: strokes, cardX: widget.pageX, cardY: widget.pageY, baseWidth: widget.width, baseHeight: effectiveHeight),
                               ),
                             ),
                           ),

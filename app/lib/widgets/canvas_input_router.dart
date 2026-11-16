@@ -624,6 +624,15 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               canvasPoint.dy >= (cardUnderPointer.y + 28.0) &&
               (cardHit.zone == CardHoverZone.none || cardHit.zone == CardHoverZone.body);
 
+          final bool isSisterPdf = cardUnderPointer != null &&
+              cardUnderPointer.cardType == CardType.pdf &&
+              cardUnderPointer.sourceMasterCardId != null &&
+              !cardUnderPointer.isDetached;
+          final bool isOverPdfBody = cardUnderPointer != null &&
+              cardUnderPointer.cardType == CardType.pdf &&
+              canvasPoint.dy >= (cardUnderPointer.y + (isSisterPdf ? 0.0 : 28.0)) &&
+              (cardHit.zone == CardHoverZone.none || cardHit.zone == CardHoverZone.body);
+
           if (isOverMediaImage) {
             final now = DateTime.now().millisecondsSinceEpoch;
             final isDoubleTap = _lastMediaClickCardId == cardUnderPointer.id &&
@@ -659,11 +668,13 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             _lastMediaClickPos = null;
           }
 
-          final bool isDrawOverMediaCard = isOverMediaImage &&
+          final bool isDrawOverMediaCard = (isOverMediaImage || isOverPdfBody) &&
               (ctx.activeTool == 'pen' ||
+                  ctx.activeTool == 'highlighter' ||
                   ctx.activeTool == 'eraser' ||
                   ctx.activeTool == 'laser' ||
                   ctx.activeTool == 'shapes' ||
+                  ctx.activeTool == 'shape' ||
                   cardUnderPointer.isDrawOverMode == true);
 
           if (isDrawOverMediaCard) {
@@ -1452,10 +1463,10 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   ? finishedStroke.copyWith(parentCardId: targetCardId)
                   : finishedStroke;
 
+              widget.onCommitStroke(strokeToCommit);
               if (targetCardId != null) {
                 ctx.attachStrokeToCard(targetCardId, strokeToCommit.id);
               }
-              widget.onCommitStroke(strokeToCommit);
             }
           } else if (ctx.activeTool == 'eraser') {
             ctx.scheduleEraseCommit();

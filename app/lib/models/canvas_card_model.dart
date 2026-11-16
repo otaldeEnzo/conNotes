@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'card_annotation_models.dart';
 
 /// Variável global para rastrear se algum campo de texto (bloco, título, etc) está sendo editado.
 /// Utilizada para impedir que atalhos globais (como Delete/Backspace) interfiram na digitação.
@@ -246,6 +247,7 @@ class CanvasCardModel {
   bool isFlippedHorizontal;
   bool isFlippedVertical;
   final List<String> attachedStrokeIds;
+  final List<AnchoredTextNote> anchoredTextNotes;
   final bool isProcessing;
   // Propriedades especificas de CardType.pdf
   String? pdfPath;
@@ -303,6 +305,7 @@ class CanvasCardModel {
     this.isFlippedHorizontal = false,
     this.isFlippedVertical = false,
     this.attachedStrokeIds = const [],
+    this.anchoredTextNotes = const [],
     this.pdfPath,
     this.pdfDisplayMode = PdfDisplayMode.singlePage,
     this.currentPdfPage = 1,
@@ -394,9 +397,6 @@ class CanvasCardModel {
     if (isCollapsed) return 36.0;
 
     if (cardType == CardType.media) {
-      if (lockAspectRatio && originalAspectRatio != null && originalAspectRatio! > 0) {
-        return math.max(100.0, width / originalAspectRatio!);
-      }
       return 100.0;
     }
 
@@ -847,6 +847,7 @@ class CanvasCardModel {
     bool? isFlippedHorizontal,
     bool? isFlippedVertical,
     List<String>? attachedStrokeIds,
+    List<AnchoredTextNote>? anchoredTextNotes,
     String? pdfPath,
     PdfDisplayMode? pdfDisplayMode,
     int? currentPdfPage,
@@ -913,6 +914,7 @@ class CanvasCardModel {
       isFlippedHorizontal: isFlippedHorizontal ?? this.isFlippedHorizontal,
       isFlippedVertical: isFlippedVertical ?? this.isFlippedVertical,
       attachedStrokeIds: attachedStrokeIds ?? this.attachedStrokeIds,
+      anchoredTextNotes: anchoredTextNotes ?? this.anchoredTextNotes,
       pdfPath: pdfPath ?? this.pdfPath,
       pdfDisplayMode: pdfDisplayMode ?? this.pdfDisplayMode,
       currentPdfPage: currentPdfPage ?? this.currentPdfPage,
@@ -982,6 +984,8 @@ class CanvasCardModel {
       'isFlippedHorizontal': isFlippedHorizontal,
       'isFlippedVertical': isFlippedVertical,
       'attachedStrokeIds': attachedStrokeIds,
+      if (anchoredTextNotes.isNotEmpty)
+        'anchoredTextNotes': anchoredTextNotes.map((n) => n.toJson()).toList(),
       'pdfPath': pdfPath,
       'pdfDisplayMode': pdfDisplayMode.name,
       'currentPdfPage': currentPdfPage,

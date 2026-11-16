@@ -8,6 +8,8 @@ import '../models/canvas_card_model.dart';
 import '../services/sync/blob_cas_service.dart';
 import '../services/sync/family_sync_controller.dart';
 import 'svg_icon.dart';
+import 'anchored_text_note_overlay.dart';
+import 'card_anchored_strokes_painter.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
 
@@ -324,24 +326,43 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
         : <InkStroke>[];
 
     Widget finalContent = imageContent;
-    if (attachedStrokes.isNotEmpty) {
+    if (attachedStrokes.isNotEmpty || card.anchoredTextNotes.isNotEmpty) {
       finalContent = Stack(
         fit: StackFit.expand,
         children: [
           imageContent,
-          IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                painter: _CardMediaStrokesPainter(
-                  strokes: attachedStrokes,
-                  cardX: card.x,
-                  cardY: card.y,
-                  baseWidth: card.width,
-                  baseHeight: card.height,
+          if (attachedStrokes.isNotEmpty)
+            IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: CardAnchoredStrokesPainter(
+                    strokes: attachedStrokes,
+                    cardX: card.x,
+                    cardY: card.y,
+                    baseWidth: card.width,
+                    baseHeight: card.height,
+                    quarterTurns: card.imageRotationQuarterTurns,
+                    flipH: card.isFlippedHorizontal,
+                    flipV: card.isFlippedVertical,
+                    headerOffset: CanvasCardModel.mediaHeaderHeight,
+                  ),
                 ),
               ),
             ),
-          ),
+          if (card.anchoredTextNotes.isNotEmpty && widget.onUpdateCard != null)
+            AnchoredTextNoteOverlay(
+              notes: card.anchoredTextNotes,
+              onUpdateNote: (updated) {
+                final next = card.anchoredTextNotes
+                    .map((n) => n.id == updated.id ? updated : n)
+                    .toList();
+                widget.onUpdateCard!(card.copyWith(anchoredTextNotes: next));
+              },
+              onDeleteNote: (noteId) {
+                final next = card.anchoredTextNotes.where((n) => n.id != noteId).toList();
+                widget.onUpdateCard!(card.copyWith(anchoredTextNotes: next));
+              },
+            ),
         ],
       );
     }

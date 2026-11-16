@@ -172,6 +172,11 @@ class AiSidebarState extends State<AiSidebar> {
       return;
     }
     final isNotAtBottom = _scrollController.offset < position.maxScrollExtent - 60;
+    if (isNotAtBottom) {
+      _shouldAutoRoll = false;
+    } else if (widget.isStreaming) {
+      _shouldAutoRoll = true;
+    }
     if (isNotAtBottom != _showScrollToBottomNotifier.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && isNotAtBottom != _showScrollToBottomNotifier.value) {

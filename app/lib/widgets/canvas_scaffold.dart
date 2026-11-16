@@ -51,6 +51,7 @@ import 'modals/media_source_picker_sheet.dart';
 import 'canvas_media_loading_pulse.dart';
 import '../dev_hub/dev_hub_server.dart';
 import '../models/canvas_card_model.dart';
+import '../models/card_annotation_models.dart';
 import 'card_format_floating_pill.dart';
 import 'pdf_card_floating_pill.dart';
 import 'contextual_bar_ghost_preview.dart';
@@ -2267,7 +2268,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           final cardIdx = n.cards.indexWhere((c) => c.id == strokeToAdd.parentCardId);
                           if (cardIdx >= 0) {
                             final card = n.cards[cardIdx];
-                            if (!card.attachedStrokeIds.contains(strokeToAdd.id)) {
+                            if (card.cardType != CardType.pdf && !card.attachedStrokeIds.contains(strokeToAdd.id)) {
                               n.cards[cardIdx] = card.copyWith(
                                 attachedStrokeIds: [...card.attachedStrokeIds, strokeToAdd.id],
                               );
@@ -2336,13 +2337,47 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             final turnsDelta = (updated.imageRotationQuarterTurns - prev.imageRotationQuarterTurns) % 4;
                             final flipHChanged = updated.isFlippedHorizontal != prev.isFlippedHorizontal;
                             final flipVChanged = updated.isFlippedVertical != prev.isFlippedVertical;
-                            final attachedIds = {...prev.attachedStrokeIds, ...updated.attachedStrokeIds};
+                            final attachedIds = {...prev.allAttachedStrokeIds, ...updated.allAttachedStrokeIds};
                             final mediaCenter = isMedia
                                 ? Offset(updated.x + updated.width / 2.0, updated.y + 28.0 + updatedMediaH / 2.0)
                                 : updated.center;
 
                             bool strokesChanged = false;
                             final newStrokes = List.of(n.strokes);
+
+                            // Auto-migra traços legados em mídia que ainda não possuíam normalizedPoints
+                            if (isMedia && attachedIds.isNotEmpty) {
+                              final prevRect = CardCoordinateMapper.getContentRect(prev);
+                              if (prevRect != null) {
+                                for (int i = 0; i < newStrokes.length; i++) {
+                                  final s = newStrokes[i];
+                                  if (attachedIds.contains(s.id) &&
+                                      (s.normalizedPoints == null || s.normalizedPoints!.isEmpty) &&
+                                      s.points.isNotEmpty) {
+                                    final normPts = s.points
+                                        .map(
+                                          (sp) => StrokePoint(
+                                            point: CardCoordinateMapper.canvasToNormalized(
+                                              sp.point + s.transform,
+                                              prevRect,
+                                              quarterTurns: prev.imageRotationQuarterTurns,
+                                              flipH: prev.isFlippedHorizontal,
+                                              flipV: prev.isFlippedVertical,
+                                            ),
+                                            pressure: sp.pressure,
+                                            tilt: sp.tilt,
+                                          ),
+                                        )
+                                        .toList();
+                                    newStrokes[i] = s.copyWith(
+                                      parentCardId: updated.id,
+                                      normalizedPoints: normPts,
+                                    );
+                                    strokesChanged = true;
+                                  }
+                                }
+                              }
+                            }
 
                             // Se for Rotação Interna de 90° (Quarter Turns)
                             if (turnsDelta != 0 && attachedIds.isNotEmpty) {
@@ -4223,13 +4258,53 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     double eraserRadius, {
     EraserMode? mode,
   }) {
-    final candidateIds = note.spatialIndex.queryRect(sweptBox);
+    final candidateIds = note.spatialIndex.queryRect(sweptBox).toSet();
+
+    // Inclui traços ancorados no card/página sob o cursor (que podem ter sido movidos/redimensionados)
+    final Map<String, InkStroke> remappedAnchored = {};
+    for (final pt in samplePoints) {
+      final hit = CardCoordinateMapper.hitTestCardContent(pt, note.cards);
+      if (hit != null) {
+        final card = hit.card;
+        final isMedia = card.cardType == CardType.media;
+        final ids = (card.cardType == CardType.pdf && hit.pageNumber != null)
+            ? (card.pageAttachedStrokeIds[hit.pageNumber!] ?? const <String>[])
+            : card.attachedStrokeIds;
+        for (final id in ids) {
+          candidateIds.add(id);
+          final orig = note.getStroke(id);
+          if (orig != null &&
+              orig.normalizedPoints != null &&
+              orig.normalizedPoints!.isNotEmpty &&
+              !remappedAnchored.containsKey(id)) {
+            final currentPts = orig.normalizedPoints!
+                .map(
+                  (sp) => StrokePoint(
+                    point: hit.contentRect.topLeft +
+                        CardCoordinateMapper.normalizedToLocal(
+                          sp.point,
+                          hit.contentRect.size,
+                          quarterTurns: isMedia ? card.imageRotationQuarterTurns : 0,
+                          flipH: isMedia ? card.isFlippedHorizontal : false,
+                          flipV: isMedia ? card.isFlippedVertical : false,
+                        ),
+                    pressure: sp.pressure,
+                    tilt: sp.tilt,
+                  ),
+                )
+                .toList();
+            remappedAnchored[id] = orig.copyWith(points: currentPts, transform: Offset.zero);
+          }
+        }
+      }
+    }
+
     if (candidateIds.isEmpty) return;
 
     final candidateStrokes = <InkStroke>[];
     final highlighterOnly = _eraserConfig.eraseHighlighterOnly;
     for (final id in candidateIds) {
-      final s = note.getStroke(id);
+      final s = remappedAnchored[id] ?? note.getStroke(id);
       if (s != null && (!highlighterOnly || s.toolType == InkToolType.highlighter)) {
         candidateStrokes.add(s);
       }
@@ -4265,11 +4340,33 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         }
         bool anyCardUpdated = false;
         for (int cIdx = 0; cIdx < note.cards.length; cIdx++) {
-          final c = note.cards[cIdx];
+          var c = note.cards[cIdx];
+          bool changed = false;
           if (c.attachedStrokeIds.any(removedIds.contains)) {
-            note.cards[cIdx] = c.copyWith(
+            c = c.copyWith(
               attachedStrokeIds: c.attachedStrokeIds.where((id) => !removedIds.contains(id)).toList(),
             );
+            changed = true;
+          }
+          if (c.pageAttachedStrokeIds.isNotEmpty) {
+            final nextPages = <int, List<String>>{};
+            bool pageChanged = false;
+            c.pageAttachedStrokeIds.forEach((p, ids) {
+              if (ids.any(removedIds.contains)) {
+                pageChanged = true;
+                final filtered = ids.where((id) => !removedIds.contains(id)).toList();
+                if (filtered.isNotEmpty) nextPages[p] = filtered;
+              } else {
+                nextPages[p] = ids;
+              }
+            });
+            if (pageChanged) {
+              c = c.copyWith(pageAttachedStrokeIds: nextPages);
+              changed = true;
+            }
+          }
+          if (changed) {
+            note.cards[cIdx] = c;
             anyCardUpdated = true;
           }
         }
@@ -4278,6 +4375,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         if (anyCardUpdated) {
           _canvasUpdateNotifier.value++;
         }
+        if (mounted) setState(() {});
       }
     } else {
       // 2. Borracha de Precisão / Segmentação em Lote
@@ -4383,23 +4481,64 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final note = _currentNote;
     if (note == null) return;
     final idx = note.cards.indexWhere((c) => c.id == cardId);
-    if (idx != -1) {
-      final card = note.cards[idx];
-      if (!card.attachedStrokeIds.contains(strokeId)) {
-        final updatedList = List<String>.from(card.attachedStrokeIds)..add(strokeId);
-        final updatedCard = card.copyWith(attachedStrokeIds: updatedList);
-        note.cards[idx] = updatedCard;
+    if (idx == -1) return;
 
-        final sIdx = note.strokes.indexWhere((s) => s.id == strokeId);
-        if (sIdx != -1) {
-          note.strokes[sIdx] = note.strokes[sIdx].copyWith(parentCardId: cardId);
-        }
+    final sIdx = note.strokes.indexWhere((s) => s.id == strokeId);
+    if (sIdx == -1) return;
+    final stroke = note.strokes[sIdx];
+    final card = note.cards[idx];
 
-        _strokesVersion++;
-        _committedStrokesNotifier.value++;
-        WorkspaceStorageService.instance.scheduleAutoSave(note);
-      }
+    final firstPt = stroke.points.isNotEmpty ? stroke.points.first.point : Offset.zero;
+    final hit = CardCoordinateMapper.hitTestCardContent(firstPt, [card]);
+    final targetRect = hit?.contentRect ?? CardCoordinateMapper.getContentRect(card, pageNumber: hit?.pageNumber);
+    final pageNum = hit?.pageNumber;
+
+    List<StrokePoint>? normPts;
+    if (targetRect != null && stroke.points.isNotEmpty) {
+      final isMedia = card.cardType == CardType.media;
+      normPts = stroke.points
+          .map(
+            (sp) => StrokePoint(
+              point: CardCoordinateMapper.canvasToNormalized(
+                sp.point,
+                targetRect,
+                quarterTurns: isMedia ? card.imageRotationQuarterTurns : 0,
+                flipH: isMedia ? card.isFlippedHorizontal : false,
+                flipV: isMedia ? card.isFlippedVertical : false,
+              ),
+              pressure: sp.pressure,
+              tilt: sp.tilt,
+            ),
+          )
+          .toList();
     }
+
+    if (card.cardType == CardType.pdf && pageNum != null) {
+      final updatedPageMap = Map<int, List<String>>.from(card.pageAttachedStrokeIds);
+      final pageList = List<String>.from(updatedPageMap[pageNum] ?? const []);
+      if (!pageList.contains(strokeId)) {
+        pageList.add(strokeId);
+        updatedPageMap[pageNum] = pageList;
+        note.cards[idx] = card.copyWith(pageAttachedStrokeIds: updatedPageMap);
+      }
+    } else if (!card.attachedStrokeIds.contains(strokeId)) {
+      final updatedList = List<String>.from(card.attachedStrokeIds)..add(strokeId);
+      note.cards[idx] = card.copyWith(attachedStrokeIds: updatedList);
+    }
+
+    note.updateStroke(
+      stroke.copyWith(
+        parentCardId: cardId,
+        parentPageNumber: pageNum,
+        normalizedPoints: normPts,
+      ),
+    );
+
+    _strokesVersion++;
+    _committedStrokesNotifier.value++;
+    _canvasUpdateNotifier.value++;
+    if (mounted) setState(() {});
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
   }
 
   @override

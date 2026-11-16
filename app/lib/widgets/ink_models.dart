@@ -104,7 +104,9 @@ class InkStroke {
   final bool enablePressure;
   final bool isShape; // Flag para formas geométricas (devem ser renderizadas como stroke, não fill)
   final Offset transform; // Usado para Flyweight pattern (compartilha a geometria realocando apenas a posição visual)
-  final String? parentCardId; // ID do card associado (modo anotação sobre mídia)
+  final String? parentCardId; // ID do card associado (modo anotação sobre mídia/PDF)
+  final int? parentPageNumber; // Página (1-based) associada quando parentCardId é um PDF
+  final List<StrokePoint>? normalizedPoints; // Pontos em coordenadas normalizadas [0.0..1.0] relativas ao card/página
   Rect? boundingBox; // Para Viewport Culling (BoundingBox final JÁ INCLUI o transform)
   Path? cachedPath; // Caminho pré-calculado (no espaço local, SEM transform) para renderização instantânea durante Pan/Zoom
   Float32List? cachedRawPoints; // Geometria compacta para drawRawPoints sem alocação no paint
@@ -133,6 +135,8 @@ class InkStroke {
     this.isShape = false,
     this.transform = Offset.zero,
     this.parentCardId,
+    this.parentPageNumber,
+    this.normalizedPoints,
     this.boundingBox,
     this.cachedPath,
     this.cachedRawPoints,
@@ -148,10 +152,13 @@ class InkStroke {
     bool? isShape,
     Offset? transform,
     String? parentCardId,
+    int? parentPageNumber,
+    List<StrokePoint>? normalizedPoints,
     Rect? boundingBox,
     Path? cachedPath,
     Float32List? cachedRawPoints,
   }) {
+    final pointsChanged = points != null && !identical(points, this.points);
     return InkStroke(
       id: id ?? this.id,
       points: points ?? this.points,
@@ -162,9 +169,11 @@ class InkStroke {
       isShape: isShape ?? this.isShape,
       transform: transform ?? this.transform,
       parentCardId: parentCardId ?? this.parentCardId,
-      boundingBox: boundingBox ?? this.boundingBox,
-      cachedPath: cachedPath ?? this.cachedPath,
-      cachedRawPoints: cachedRawPoints ?? this.cachedRawPoints,
+      parentPageNumber: parentPageNumber ?? this.parentPageNumber,
+      normalizedPoints: normalizedPoints ?? this.normalizedPoints,
+      boundingBox: boundingBox ?? (pointsChanged ? null : this.boundingBox),
+      cachedPath: cachedPath ?? (pointsChanged ? null : this.cachedPath),
+      cachedRawPoints: cachedRawPoints ?? (pointsChanged ? null : this.cachedRawPoints),
     );
   }
 
@@ -177,6 +186,9 @@ class InkStroke {
       'enablePressure': enablePressure,
       'isShape': isShape,
       'parentCardId': parentCardId,
+      if (parentPageNumber != null) 'parentPageNumber': parentPageNumber,
+      if (normalizedPoints != null)
+        'normalizedPoints': normalizedPoints!.map((p) => p.toJson()).toList(),
       'transform': {'x': transform.dx, 'y': transform.dy},
       'points': points.map((p) => p.toJson()).toList(),
     };
@@ -210,6 +222,9 @@ class InkStroke {
       orElse: () => InkToolType.technical,
     );
 
+    final rawNorm = json['normalizedPoints'] as List?;
+    final normPts = rawNorm?.map((e) => StrokePoint.fromJson(e as Map<String, dynamic>)).toList();
+
     return InkStroke(
       id: json['id'] as String? ?? 'stroke_${DateTime.now().microsecondsSinceEpoch}',
       points: pts,
@@ -220,6 +235,8 @@ class InkStroke {
       isShape: json['isShape'] as bool? ?? false,
       transform: trans,
       parentCardId: json['parentCardId'] as String?,
+      parentPageNumber: json['parentPageNumber'] as int?,
+      normalizedPoints: normPts,
     );
   }
 

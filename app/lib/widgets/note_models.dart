@@ -123,10 +123,15 @@ class NoteDocument {
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now() {
     // Inicializar mapa e índice se houver traços prévios
+    final attachedToCardIds = <String>{
+      for (final c in this.cards) ...c.allAttachedStrokeIds,
+    };
     for (final stroke in _strokesList) {
       _strokeMap[stroke.id] = stroke;
       _strokeIndex[stroke.id] = _strokeIndex.length;
-      pictureCache.insertStrokeToTiles(stroke);
+      if (stroke.parentCardId == null && !attachedToCardIds.contains(stroke.id)) {
+        pictureCache.insertStrokeToTiles(stroke);
+      }
     }
     spatialIndex.bulkLoad(_strokesList);
   }
@@ -156,7 +161,9 @@ class NoteDocument {
     _cachedPointCount += stroke.points.length;
     _strokesVersion++;
     spatialIndex.insert(stroke.id, stroke.boundingBox!);
-    pictureCache.insertStrokeToTiles(stroke);
+    if (stroke.parentCardId == null) {
+      pictureCache.insertStrokeToTiles(stroke);
+    }
   }
 
   /// Adiciona múltiplos traços em lote sem destruir o cache dos tiles existentes
@@ -170,7 +177,9 @@ class NoteDocument {
       _strokeIndex[s.id] = _strokesList.length - 1;
       _cachedPointCount += s.points.length;
       spatialIndex.insert(s.id, s.boundingBox!);
-      pictureCache.insertStrokeToTiles(s);
+      if (s.parentCardId == null) {
+        pictureCache.insertStrokeToTiles(s);
+      }
     }
     _strokesVersion++;
   }
@@ -244,8 +253,12 @@ class NoteDocument {
         final newBounds = updated.boundingBox ?? SelectionGeometry.computeStrokeBounds(updated);
         spatialIndex.update(updated.id, oldBounds, newBounds);
 
-        oldBoundsMap[updated.id] = oldBounds;
-        validUpdates.add(updated);
+        if (old.parentCardId == null && updated.parentCardId == null) {
+          oldBoundsMap[updated.id] = oldBounds;
+          validUpdates.add(updated);
+        } else if (old.parentCardId == null && updated.parentCardId != null) {
+          pictureCache.removeStrokesFromTiles({updated.id: oldBounds});
+        }
       }
     }
 

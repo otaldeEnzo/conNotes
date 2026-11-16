@@ -1050,6 +1050,15 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
       widget.onUpdateCard(widget.card.copyWith(currentPdfPage: page));
     }
 
+    final isInkTool = widget.activeTool == 'pen' ||
+        widget.activeTool == 'highlighter' ||
+        widget.activeTool == 'eraser' ||
+        widget.activeTool == 'lasso' ||
+        widget.activeTool == 'shapes' ||
+        widget.activeTool == 'shape';
+
+    final interactiveBody = IgnorePointer(ignoring: isInkTool, child: body);
+
     if (widget.isCropActive || widget.isTocOpen) {
       final pageNum = _activePageNumber;
       final double cropTop;
@@ -1092,7 +1101,7 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            body,
+            interactiveBody,
             if (widget.isCropActive)
               Positioned(
                 top: cropTop,
@@ -1126,7 +1135,7 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
       );
     }
 
-    return body;
+    return interactiveBody;
   }
 
   Widget _buildGridLayout(List<int> activePages) {
