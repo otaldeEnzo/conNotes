@@ -90,6 +90,73 @@ class FamilySyncController extends ChangeNotifier {
 
   int _localLogicalCounter = 0;
 
+  // Batching de traços para reduzir tráfego em relays Nostr
+  final Map<String, List<Map<String, dynamic>>> _pendingStrokeBatchByNote = {};
+  final Map<String, String> _pendingBatchNoteTitles = {};
+  final Map<String, Timer> _pendingStrokeBatchTimers = {};
+  static const int _maxStrokeBatchSize = 20;
+  static const Duration _strokeBatchWindow = Duration(milliseconds: 350);
+
+  // Coalescência de atualizações de cards (evita rajadas durante resize/drag/edição)
+  final Map<String, Timer> _pendingCardUpdateTimers = {};
+  static const Duration _cardUpdateDebounceWindow = Duration(milliseconds: 300);
+
+  void _scheduleCardUpdateBroadcast(CanvasCardModel card, NoteDocument note) {
+    _pendingCardUpdateTimers[card.id]?.cancel();
+    _pendingCardUpdateTimers[card.id] = Timer(_cardUpdateDebounceWindow, () {
+      _pendingCardUpdateTimers.remove(card.id);
+      if (_isSyncEnabled) {
+        unawaited(_ingestAndBroadcastCardWithBlob(card, note));
+      }
+    });
+  }
+
+  void _enqueueStrokeForBatch(NoteDocument note, InkStroke stroke) {
+    final list = _pendingStrokeBatchByNote.putIfAbsent(note.id, () => []);
+    list.add(stroke.toSyncJson());
+    _pendingBatchNoteTitles[note.id] = note.title;
+
+    if (list.length >= _maxStrokeBatchSize) {
+      _flushStrokeBatch(note.id);
+      return;
+    }
+
+    _pendingStrokeBatchTimers[note.id]?.cancel();
+    _pendingStrokeBatchTimers[note.id] = Timer(_strokeBatchWindow, () {
+      _flushStrokeBatch(note.id);
+    });
+  }
+
+  void _flushStrokeBatch(String noteId) {
+    _pendingStrokeBatchTimers.remove(noteId)?.cancel();
+    final strokes = _pendingStrokeBatchByNote.remove(noteId);
+    final noteTitle = _pendingBatchNoteTitles.remove(noteId) ?? '';
+    if (strokes == null || strokes.isEmpty || !_isSyncEnabled) return;
+
+    final hlc = _generateLocalHlc();
+    if (strokes.length == 1) {
+      transport.broadcastOperation(SyncOperationModel(
+        type: 'strokeAdded',
+        noteId: noteId,
+        payload: {
+          'note_title': noteTitle,
+          'stroke': strokes.first,
+        },
+        hlc: hlc,
+      ));
+    } else {
+      transport.broadcastOperation(SyncOperationModel(
+        type: 'strokesBatchAdded',
+        noteId: noteId,
+        payload: {
+          'note_title': noteTitle,
+          'strokes': strokes,
+        },
+        hlc: hlc,
+      ));
+    }
+  }
+
   /// Inicializa o controlador com o workspace do conNotes
   Future<void> init(String workspacePath) async {
     _workspacePath = workspacePath;
@@ -540,15 +607,8 @@ class FamilySyncController extends ChangeNotifier {
     final List<SyncOperationModel> ops = [];
 
     if (command is AddStrokeCommand) {
-      ops.add(SyncOperationModel(
-        type: 'strokeAdded',
-        noteId: note.id,
-        payload: {
-          'note_title': note.title,
-          'stroke': command.stroke.toJson(),
-        },
-        hlc: hlc,
-      ));
+      _enqueueStrokeForBatch(note, command.stroke);
+      return;
     } else if (command is RemoveStrokesCommand) {
       final removedIds = command.strokes.map((s) => s.id).toList();
       _deletedStrokeIds.addAll(removedIds);
@@ -564,23 +624,16 @@ class FamilySyncController extends ChangeNotifier {
       ));
     } else if (command is DuplicateStrokesCommand) {
       for (final s in command.duplicatedStrokes) {
-        ops.add(SyncOperationModel(
-          type: 'strokeAdded',
-          noteId: note.id,
-          payload: {
-            'note_title': note.title,
-            'stroke': s.toJson(),
-          },
-          hlc: _generateLocalHlc(),
-        ));
+        _enqueueStrokeForBatch(note, s);
       }
+      return;
     } else if (command is MoveStrokesCommand) {
       ops.add(SyncOperationModel(
         type: 'strokesUpdated',
         noteId: note.id,
         payload: {
           'note_title': note.title,
-          'strokes': command.updatedStrokes.map((s) => s.toJson()).toList(),
+          'strokes': command.updatedStrokes.map((s) => s.toSyncJson()).toList(),
         },
         hlc: hlc,
       ));
@@ -588,7 +641,7 @@ class FamilySyncController extends ChangeNotifier {
       final updatedList = <Map<String, dynamic>>[];
       for (final id in command.newColors.keys) {
         final s = note.getStroke(id);
-        if (s != null) updatedList.add(s.toJson());
+        if (s != null) updatedList.add(s.toSyncJson());
       }
       if (updatedList.isNotEmpty) {
         ops.add(SyncOperationModel(
@@ -631,7 +684,7 @@ class FamilySyncController extends ChangeNotifier {
     } else if (command is AddCardCommand) {
       unawaited(_ingestAndBroadcastCardWithBlob(command.card, note));
     } else if (command is UpdateCardCommand) {
-      unawaited(_ingestAndBroadcastCardWithBlob(command.newCard, note));
+      _scheduleCardUpdateBroadcast(command.newCard, note);
     } else if (command is RemoveCardCommand) {
       ops.add(SyncOperationModel(
         type: 'cardRemoved',
@@ -896,6 +949,28 @@ class FamilySyncController extends ChangeNotifier {
             : null;
         if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
           _applyRemoteStroke(op);
+        }
+        break;
+      case 'strokesBatchAdded':
+        final batch = op.payload['strokes'];
+        if (batch is List) {
+          final noteTitle = op.payload['note_title'];
+          for (final raw in batch) {
+            if (raw is Map) {
+              final addedId = raw['id']?.toString();
+              if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
+                _applyRemoteStroke(SyncOperationModel(
+                  type: 'strokeAdded',
+                  noteId: op.noteId,
+                  payload: {
+                    if (noteTitle != null) 'note_title': noteTitle,
+                    'stroke': Map<String, dynamic>.from(raw),
+                  },
+                  hlc: op.hlc,
+                ));
+              }
+            }
+          }
         }
         break;
       case 'strokesRemoved':

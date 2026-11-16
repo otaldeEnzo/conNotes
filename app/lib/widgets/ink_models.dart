@@ -194,6 +194,41 @@ class InkStroke {
     };
   }
 
+  /// Serialização compacta para sincronização (quantiza coordenadas para reduzir payload).
+  Map<String, dynamic> toSyncJson() {
+    double r2(double v) => (v * 100.0).roundToDouble() / 100.0;
+    double r4(double v) => (v * 10000.0).roundToDouble() / 10000.0;
+
+    return {
+      'id': id,
+      'color': '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}',
+      'strokeWidth': r2(strokeWidth),
+      'toolType': toolType.name,
+      'enablePressure': enablePressure,
+      'isShape': isShape,
+      if (parentCardId != null) 'parentCardId': parentCardId,
+      if (parentPageNumber != null) 'parentPageNumber': parentPageNumber,
+      if (normalizedPoints != null)
+        'normalizedPoints': normalizedPoints!
+            .map((p) => {
+                  'x': r4(p.point.dx),
+                  'y': r4(p.point.dy),
+                  if (p.pressure != 0.5) 'p': r2(p.pressure),
+                  if (p.tilt != 0.0) 't': r2(p.tilt),
+                })
+            .toList(),
+      'transform': {'x': r2(transform.dx), 'y': r2(transform.dy)},
+      'points': points
+          .map((p) => {
+                'x': r2(p.point.dx),
+                'y': r2(p.point.dy),
+                if (p.pressure != 0.5) 'p': r2(p.pressure),
+                if (p.tilt != 0.0) 't': r2(p.tilt),
+              })
+          .toList(),
+    };
+  }
+
   factory InkStroke.fromJson(Map<String, dynamic> json) {
     Color parseHex(String? hex) {
       if (hex == null) return Colors.white;

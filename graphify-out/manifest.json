@@ -870,9 +870,9 @@
     "semantic_hash": "a237b0f73c39843e1a7e74f39885fa0c"
   },
   "app/lib/widgets/ink_models.dart": {
-    "mtime": 1794782208.1258085,
-    "seen": 1794782290.5679946,
-    "ast_hash": "3b5fb083c4432da2ff81e003231f7e9c",
+    "mtime": 1794796865.8325593,
+    "seen": 1794796933.2635725,
+    "ast_hash": "21454d8d1d8e181bdee9e9831b5c319a",
     "semantic_hash": ""
   },
   "app/lib/widgets/interactive_dot_grid_glow_painter.dart": {
@@ -2802,9 +2802,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/sync/family_sync_controller.dart": {
-    "mtime": 1794714109.6329594,
-    "seen": 1794716577.6127155,
-    "ast_hash": "ff2342d6d0d9555979aa0e3fb39dc196",
+    "mtime": 1794796962.1292453,
+    "seen": 1794796981.8034575,
+    "ast_hash": "33ea5adc26b2d4d2fdfba1aff5b6b3b8",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/device_pairing_modal.dart": {
@@ -4188,14 +4188,14 @@
     "semantic_hash": ""
   },
   ".sync/device_identity.json": {
-    "mtime": 1794621854.6771913,
-    "seen": 1794717455.7140229,
+    "mtime": 1794789891.9676461,
+    "seen": 1794796933.2630181,
     "ast_hash": "c70348333023ba2aa6d215551843a199",
     "semantic_hash": ""
   },
   ".sync/family_passport.json": {
-    "mtime": 1794621855.20004,
-    "seen": 1794717455.714025,
+    "mtime": 1794789892.0980961,
+    "seen": 1794796933.2630243,
     "ast_hash": "46c8a1711913146b636610d615f1ceff",
     "semantic_hash": ""
   },
