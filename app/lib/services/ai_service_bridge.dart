@@ -8,6 +8,7 @@ import '../widgets/settings_models.dart';
 import 'ai/ai_model_discovery_service.dart';
 import 'ai/ai_rate_limit_handler.dart';
 import 'settings_service.dart';
+import 'sync/blob_cas_service.dart';
 
 /// Ponte Unificada de IA Multi-Provedor com suporte a Streaming SSE e System Prompts STEM.
 class AiServiceBridge {
@@ -123,15 +124,29 @@ class AiServiceBridge {
           'Etapa 2: Audite termo a termo e aponte qualquer erro algébrico ou de sinal.';
     }
 
-    final allImages = <String>[];
+    final rawImages = <String>[];
     if (imageBase64 != null && imageBase64.isNotEmpty) {
-      allImages.add(imageBase64);
+      rawImages.add(imageBase64);
     }
     if (imagesBase64 != null && imagesBase64.isNotEmpty) {
       for (final img in imagesBase64) {
-        if (img.isNotEmpty && !allImages.contains(img)) {
-          allImages.add(img);
+        if (img.isNotEmpty && !rawImages.contains(img)) {
+          rawImages.add(img);
         }
+      }
+    }
+
+    final allImages = <String>[];
+    for (final img in rawImages) {
+      if (img.startsWith('cas://')) {
+        final hash = img.substring('cas://'.length);
+        final blobFile = BlobCasService.instance.getBlobFile(hash);
+        if (blobFile != null && await blobFile.exists()) {
+          final bytes = await blobFile.readAsBytes();
+          allImages.add(base64Encode(bytes));
+        }
+      } else {
+        allImages.add(img);
       }
     }
 
@@ -220,8 +235,8 @@ class AiServiceBridge {
     }
   }
 
-  /// Agrupa blocos de tokens SSE com janela de 24ms para garantir fluidez máxima de renderização
-  static Stream<String> _bufferStream(Stream<String> source, {Duration duration = const Duration(milliseconds: 24)}) {
+  /// Agrupa blocos de tokens SSE com janela de 50ms para garantir fluidez máxima de renderização
+  static Stream<String> _bufferStream(Stream<String> source, {Duration duration = const Duration(milliseconds: 50)}) {
     late StreamController<String> controller;
     StreamSubscription<String>? subscription;
     final StringBuffer buffer = StringBuffer();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../ffi/native_bridge.dart';
@@ -15,6 +16,7 @@ class BlobCasService {
   Directory? _blobsDir;
 
   final Map<String, SyncBlobManifest> _manifestCache = {};
+  final Map<String, Set<int>> _receivedChunkIndices = {};
   final ValueNotifier<Map<String, double>> downloadProgressNotifier = ValueNotifier({});
 
   /// Inicializa o diretório local de blobs em `<workspace>/.sync/blobs/`
@@ -78,6 +80,55 @@ class BlobCasService {
     }
   }
 
+  /// Importa bytes brutos (PDF ou imagem Base64 decodificada) para o armazenamento central CAS.
+  Future<SyncBlobManifest?> ingestBytes(Uint8List bytes) async {
+    if (_blobsDir == null || bytes.isEmpty) return null;
+
+    try {
+      final metadataMap = ConnotesNativeBridge.instance.syncSliceBlob(bytes);
+      final String blobHash;
+      final int sizeBytes;
+      final int chunkCount;
+      final List<String> chunkHashes;
+
+      if (metadataMap != null && metadataMap['blob_hash'] != null) {
+        blobHash = metadataMap['blob_hash'] as String;
+        sizeBytes = (metadataMap['size_bytes'] as num?)?.toInt() ?? bytes.length;
+        chunkCount = (metadataMap['chunk_count'] as num?)?.toInt() ?? 1;
+        chunkHashes = (metadataMap['chunk_hashes'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [];
+      } else {
+        // Fallback em Dart puro caso símbolos FFI não estejam disponíveis
+        blobHash = sha256.convert(bytes).toString();
+        sizeBytes = bytes.length;
+        chunkCount = (bytes.length / (16 * 1024)).ceil().clamp(1, 1000000);
+        chunkHashes = const [];
+      }
+
+      final targetFile = File(p.join(_blobsDir!.path, blobHash));
+      if (!targetFile.existsSync()) {
+        await targetFile.writeAsBytes(bytes, flush: true);
+      }
+
+      final manifest = SyncBlobManifest(
+        blobHash: blobHash,
+        sizeBytes: sizeBytes,
+        chunkCount: chunkCount,
+        chunkHashes: chunkHashes,
+        isCachedLocally: true,
+        downloadProgress: 1.0,
+      );
+
+      _manifestCache[blobHash] = manifest;
+      return manifest;
+    } catch (e) {
+      debugPrint('[BlobCasService] Erro ao ingerir bytes CAS: $e');
+      return null;
+    }
+  }
+
   /// Importa um arquivo local pesado (PDF ou imagem), calcula seu hash BLAKE3 no Rust
   /// e o move/copia para o armazenamento central do CAS.
   Future<SyncBlobManifest?> ingestFile(File sourceFile) async {
@@ -85,30 +136,7 @@ class BlobCasService {
 
     try {
       final bytes = await sourceFile.readAsBytes();
-      final metadataMap = ConnotesNativeBridge.instance.syncSliceBlob(bytes);
-      if (metadataMap == null) return null;
-
-      final blobHash = metadataMap['blob_hash'] as String;
-      final targetFile = File(p.join(_blobsDir!.path, blobHash));
-
-      if (!targetFile.existsSync()) {
-        await targetFile.writeAsBytes(bytes, flush: true);
-      }
-
-      final manifest = SyncBlobManifest(
-        blobHash: blobHash,
-        sizeBytes: (metadataMap['size_bytes'] as num?)?.toInt() ?? bytes.length,
-        chunkCount: (metadataMap['chunk_count'] as num?)?.toInt() ?? 1,
-        chunkHashes: (metadataMap['chunk_hashes'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            const [],
-        isCachedLocally: true,
-        downloadProgress: 1.0,
-      );
-
-      _manifestCache[blobHash] = manifest;
-      return manifest;
+      return await ingestBytes(bytes);
     } catch (e) {
       debugPrint('[BlobCasService] Erro ao ingerir arquivo CAS: $e');
       return null;
@@ -156,35 +184,46 @@ class BlobCasService {
     final chunkFile = File(p.join(tempDir.path, '$chunkIndex.part'));
     await chunkFile.writeAsBytes(chunkData, flush: true);
 
+    final received = _receivedChunkIndices.putIfAbsent(blobHash, () {
+      return tempDir
+          .listSync()
+          .whereType<File>()
+          .map((f) => int.tryParse(p.basenameWithoutExtension(f.path)))
+          .whereType<int>()
+          .toSet();
+    });
+    received.add(chunkIndex);
+
     // Atualiza progresso
-    final parts = tempDir.listSync().whereType<File>().toList();
-    final progress = parts.length / totalChunks;
+    final progress = (received.length / totalChunks).clamp(0.0, 1.0);
     downloadProgressNotifier.value = {
       ...downloadProgressNotifier.value,
       blobHash: progress,
     };
 
-    if (parts.length >= totalChunks) {
+    if (received.length >= totalChunks) {
       // Todos os blocos chegaram: remonta o arquivo original
-      final finalBuffer = <int>[];
+      final finalBuffer = BytesBuilder(copy: false);
       for (int i = 0; i < totalChunks; i++) {
         final part = File(p.join(tempDir.path, '$i.part'));
         if (part.existsSync()) {
-          finalBuffer.addAll(await part.readAsBytes());
+          finalBuffer.add(await part.readAsBytes());
         } else {
           return false;
         }
       }
 
+      final finalBytes = finalBuffer.takeBytes();
       final finalFile = File(p.join(_blobsDir!.path, blobHash));
-      await finalFile.writeAsBytes(finalBuffer, flush: true);
+      await finalFile.writeAsBytes(finalBytes, flush: true);
 
-      // Limpa chunks temporários
+      // Limpa chunks temporários e índice em memória
+      _receivedChunkIndices.remove(blobHash);
       await tempDir.delete(recursive: true);
 
       _manifestCache[blobHash] = SyncBlobManifest(
         blobHash: blobHash,
-        sizeBytes: finalBuffer.length,
+        sizeBytes: finalBytes.length,
         chunkCount: totalChunks,
         isCachedLocally: true,
         downloadProgress: 1.0,

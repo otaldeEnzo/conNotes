@@ -43,6 +43,8 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
   static final RegExp _leadingNonWordRegex = RegExp(r'^[^\w\s\$\\]+', unicode: true);
   static final RegExp _orderedListRegex = RegExp(r'^\d+\.\s+');
   static final RegExp _orderedListItemRegex = RegExp(r'^(\d+\.)\s+(.*)$');
+  static final RegExp _markdownImageRegex = RegExp(r'^!\[(.*?)\]\((.*?)\)$');
+  static final RegExp _citeRegex = RegExp(r'\[\[([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]');
   static final RegExp _inlineMarkdownMathRegex = RegExp(r'(\$\$(?:\\\$|[^\$])+\$\$|\\\[(?:\\\]|[\s\S])+?\\\]|\$(?:\\\$|[^\$])+\$|\\\((?:\\\)|[\s\S])+?\\\)|`[^`]+`|\*\*[^\*]+\*\*|\*[^\*]+\*)');
 
   Widget? _cachedFormattedContent;
@@ -164,14 +166,20 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
 
     // Cache e memoizacao de alta performance: re-parse O(1) durante resize da sidebar
     final int accentValue = accent.toARGB32();
+    final bool visualStyleChanged = _lastFontSize != fontSize ||
+        _lastAccentValue != accentValue ||
+        _lastIsLight != isLight;
     final bool shouldRecompute = _cachedFormattedContent == null ||
         _lastContent != message.content ||
-        _lastFontSize != fontSize ||
-        _lastAccentValue != accentValue ||
-        _lastIsLight != isLight ||
+        visualStyleChanged ||
         _lastIsStreaming != message.isStreaming;
 
     if (shouldRecompute) {
+      if (visualStyleChanged) {
+        _memoizedCompletedBlocks.clear();
+        _memoizedLineIndex = 0;
+        _memoizedPrefix = '';
+      }
       _lastContent = message.content;
       _lastFontSize = fontSize;
       _lastAccentValue = accentValue;
@@ -580,18 +588,12 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     final widgets = <Widget>[];
     int i = 0;
 
-    if (isStreaming) {
-      if (_memoizedPrefix.isNotEmpty &&
-          text.startsWith(_memoizedPrefix) &&
-          _memoizedLineIndex > 0 &&
-          _memoizedLineIndex < rawLines.length) {
-        widgets.addAll(_memoizedCompletedBlocks);
-        i = _memoizedLineIndex;
-      } else {
-        _memoizedCompletedBlocks.clear();
-        _memoizedLineIndex = 0;
-        _memoizedPrefix = '';
-      }
+    if (_memoizedPrefix.isNotEmpty &&
+        text.startsWith(_memoizedPrefix) &&
+        _memoizedLineIndex > 0 &&
+        _memoizedLineIndex <= rawLines.length) {
+      widgets.addAll(_memoizedCompletedBlocks);
+      i = _memoizedLineIndex;
     } else {
       _memoizedCompletedBlocks.clear();
       _memoizedLineIndex = 0;
@@ -1080,7 +1082,7 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
       }
 
       // 7. Imagens Markdown ![alt](src)
-      final imageMatch = RegExp(r'^!\[(.*?)\]\((.*?)\)$').firstMatch(trimmed);
+      final imageMatch = _markdownImageRegex.firstMatch(trimmed);
       if (imageMatch != null) {
         final alt = imageMatch.group(1) ?? 'Imagem';
         final src = imageMatch.group(2) ?? '';
@@ -1662,11 +1664,10 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     FontWeight? fontWeight,
     FontStyle? fontStyle,
   }) {
-    final citeRegex = RegExp(r'\[\[([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]');
-    if (citeRegex.hasMatch(text)) {
+    if (_citeRegex.hasMatch(text)) {
       final result = <InlineSpan>[];
       int cursor = 0;
-      for (final m in citeRegex.allMatches(text)) {
+      for (final m in _citeRegex.allMatches(text)) {
         if (m.start > cursor) {
           result.addAll(_parseInlineSpans(
             text.substring(cursor, m.start),

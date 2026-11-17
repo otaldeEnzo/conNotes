@@ -133,34 +133,29 @@ class CanvasLayerStack extends StatelessWidget {
           ),
 
         // Camada 1: Fundo (DotGrid / Linhas / Branco) com suporte a Temas e Texturas STEM
-        ListenableBuilder(
-          listenable: Listenable.merge([panNotifier, zoomNotifier, MoscaroThemeController.instance]),
-          builder: (context, _) {
-            final pan = panNotifier.value;
-            final zoom = zoomNotifier.value;
-            final themeCtrl = MoscaroThemeController.instance;
-
-            return RepaintBoundary(
-              child: CustomPaint(
-                size: Size.infinite,
-                painter: CanvasDotGridPainter(
-                  panOffset: pan,
-                  zoomScale: zoom,
-                  mousePosition: null, // Passado null para desativar o CPU loop lento
-                  backgroundType: backgroundType,
-                  gridSpacing: settings?.gridSpacing ?? 28.0,
-                  enableMouseGlow: false,
-                  mouseGlowRadius: settings?.mouseGlowRadius ?? 120.0,
-                  theme: themeCtrl.currentTheme,
-                  backgroundMode: themeCtrl.backgroundMode,
-                  customSolidColor: themeCtrl.customSolidColor,
-                  customGradientStart: themeCtrl.customGradientStart,
-                  customGradientEnd: themeCtrl.customGradientEnd,
-                  textureType: themeCtrl.textureType,
-                ),
-              ),
-            );
-          },
+        RepaintBoundary(
+          child: CustomPaint(
+            size: Size.infinite,
+            painter: CanvasDotGridPainter(
+              panOffset: panNotifier.value,
+              zoomScale: zoomNotifier.value,
+              panNotifier: panNotifier,
+              zoomNotifier: zoomNotifier,
+              themeController: MoscaroThemeController.instance,
+              mousePosition: null, // Passado null para desativar o CPU loop lento
+              backgroundType: backgroundType,
+              gridSpacing: settings?.gridSpacing ?? 28.0,
+              enableMouseGlow: false,
+              mouseGlowRadius: settings?.mouseGlowRadius ?? 120.0,
+              theme: MoscaroThemeController.instance.currentTheme,
+              backgroundMode: MoscaroThemeController.instance.backgroundMode,
+              customSolidColor: MoscaroThemeController.instance.customSolidColor,
+              customGradientStart: MoscaroThemeController.instance.customGradientStart,
+              customGradientEnd: MoscaroThemeController.instance.customGradientEnd,
+              textureType: MoscaroThemeController.instance.textureType,
+              repaint: Listenable.merge([panNotifier, zoomNotifier, MoscaroThemeController.instance]),
+            ),
+          ),
         ),
 
         // Camada 1.5: Efeito de Brilho Orgânico e Vivo dos Pontos do Dot Grid (O(K) acelerado)
@@ -200,52 +195,44 @@ class CanvasLayerStack extends StatelessWidget {
           ),
 
         // Camada 2.5: Traços Transitórios
-        ListenableBuilder(
-            listenable: Listenable.merge([panNotifier, zoomNotifier, transientUpdateNotifier]),
-            builder: (context, _) {
-              final pan = panNotifier.value;
-              final zoom = zoomNotifier.value;
-              return IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: TransientStrokesPainter(
-                      cache: transientPictureCache,
-                      panOffset: pan,
-                      zoomScale: zoom,
-                      updateNotifier: transientUpdateNotifier,
-                    ),
-                  ),
-                ),
-              );
-            },
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: TransientStrokesPainter(
+                cache: transientPictureCache,
+                panOffset: panNotifier.value,
+                zoomScale: zoomNotifier.value,
+                panNotifier: panNotifier,
+                zoomNotifier: zoomNotifier,
+                updateNotifier: transientUpdateNotifier,
+                repaint: Listenable.merge([panNotifier, zoomNotifier, transientUpdateNotifier]),
+              ),
+            ),
           ),
+        ),
 
 
         // Camada 4: Overlay de Seleção
         if (!isSettingsOpen && note != null)
-          ListenableBuilder(
-            listenable: Listenable.merge([panNotifier, zoomNotifier, selectionUpdateNotifier]),
-            builder: (context, _) {
-              final pan = panNotifier.value;
-              final zoom = zoomNotifier.value;
-              return IgnorePointer(
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: SelectionOverlayPainter(
-                      selectionState: selectionState,
-                      getSelectionState: getSelectionState ?? (() => selectionState),
-                      note: note!,
-                      panOffset: pan,
-                      zoomScale: zoom,
-                      repaintNotifier: selectionUpdateNotifier,
-                      dragCache: dragPictureCache,
-                    ),
-                  ),
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: SelectionOverlayPainter(
+                  selectionState: selectionState,
+                  getSelectionState: getSelectionState ?? (() => selectionState),
+                  note: note!,
+                  panOffset: panNotifier.value,
+                  zoomScale: zoomNotifier.value,
+                  panNotifier: panNotifier,
+                  zoomNotifier: zoomNotifier,
+                  repaintNotifier: selectionUpdateNotifier,
+                  dragCache: dragPictureCache,
+                  repaint: Listenable.merge([panNotifier, zoomNotifier, selectionUpdateNotifier]),
                 ),
-              );
-            },
+              ),
+            ),
           ),
 
         // Camada 5: Cursor Halo da Borracha (Sub-camada isolada ultra-fluida sem widget rebuilds)
@@ -519,14 +506,10 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
-        widget.panNotifier,
-        widget.zoomNotifier,
         widget.committedStrokesNotifier,
         _hideStateNotifier,
       ]),
       builder: (context, _) {
-        final pan = widget.panNotifier.value;
-        final zoom = widget.zoomNotifier.value;
         final activeSel = widget.getSelectionState?.call() ?? widget.selectionState;
         final hideSelected = activeSel.isDraggingSelection || activeSel.isTransforming;
 
@@ -541,11 +524,17 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
                 strokesCount: widget.note.strokes.length,
                 strokesVersion: widget.committedStrokesNotifier.value,
                 hiddenStrokeIds: _resolveHiddenStrokeIds(activeSel, hideSelected),
-                panOffset: pan,
-                zoomScale: zoom,
+                panOffset: widget.panNotifier.value,
+                zoomScale: widget.zoomNotifier.value,
+                panNotifier: widget.panNotifier,
+                zoomNotifier: widget.zoomNotifier,
                 pictureCache: widget.note.pictureCache,
                 isInteracting: false,
-                repaint: widget.committedStrokesNotifier,
+                repaint: Listenable.merge([
+                  widget.panNotifier,
+                  widget.zoomNotifier,
+                  widget.committedStrokesNotifier,
+                ]),
               ),
             ),
           ),

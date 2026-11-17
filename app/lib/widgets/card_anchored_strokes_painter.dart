@@ -17,6 +17,8 @@ class CardAnchoredStrokesPainter extends CustomPainter {
   final double headerOffset;
 
   final Paint _reusablePaint = Paint();
+  static final Map<String, Path> _localPathCache = {};
+  static const int _maxLocalPathCache = 500;
 
   CardAnchoredStrokesPainter({
     required this.strokes,
@@ -47,13 +49,26 @@ class CardAnchoredStrokesPainter extends CustomPainter {
 
     // 1. Traços modernos com coordenadas normalizadas [0..1]
     if (normalizedStrokes.isNotEmpty) {
+      final actualBaseHeight = (baseHeight - headerOffset).clamp(1.0, double.infinity);
+      final useBaseRef = baseWidth > 1.0 && actualBaseHeight > 1.0;
+      final refSize = useBaseRef ? Size(baseWidth, actualBaseHeight) : size;
+      final needsScale = useBaseRef &&
+          ((size.width - refSize.width).abs() > 0.5 ||
+              (size.height - refSize.height).abs() > 0.5);
+
       final mapped = normalizedStrokes.map((s) {
+        final cacheKey =
+            '${s.id}_${refSize.width.toStringAsFixed(1)}_${refSize.height.toStringAsFixed(1)}_${quarterTurns}_${flipH}_${flipV}_${s.normalizedPoints!.length}';
+        var cached = _localPathCache[cacheKey];
+        if (cached != null) {
+          return s.copyWith(cachedPath: cached, transform: Offset.zero);
+        }
         final localPts = s.normalizedPoints!
             .map(
               (sp) => StrokePoint(
                 point: CardCoordinateMapper.normalizedToLocal(
                   sp.point,
-                  size,
+                  refSize,
                   quarterTurns: quarterTurns,
                   flipH: flipH,
                   flipV: flipV,
@@ -63,20 +78,48 @@ class CardAnchoredStrokesPainter extends CustomPainter {
               ),
             )
             .toList();
-        return s.copyWith(points: localPts, transform: Offset.zero)
+        final mappedStroke = s.copyWith(points: localPts, transform: Offset.zero)
           ..cachedPath = null
           ..cachedRawPoints = null;
+        if (_localPathCache.length >= _maxLocalPathCache) {
+          _localPathCache.remove(_localPathCache.keys.first);
+        }
+        // Será populado por StrokePictureCache.drawSingleStroke na primeira passada
+        return mappedStroke;
       }).toList();
 
-      for (final s in mapped) {
+      if (needsScale) {
+        canvas.save();
+        canvas.scale(size.width / refSize.width, size.height / refSize.height);
+      }
+
+      for (int i = 0; i < mapped.length; i++) {
+        final s = mapped[i];
         if (s.toolType == InkToolType.highlighter) {
           StrokePictureCache.drawSingleStroke(canvas, s, _reusablePaint);
+          if (s.cachedPath != null) {
+            final orig = normalizedStrokes[i];
+            final cacheKey =
+                '${orig.id}_${refSize.width.toStringAsFixed(1)}_${refSize.height.toStringAsFixed(1)}_${quarterTurns}_${flipH}_${flipV}_${orig.normalizedPoints!.length}';
+            _localPathCache[cacheKey] = s.cachedPath!;
+          }
         }
       }
-      for (final s in mapped) {
+      for (int i = 0; i < mapped.length; i++) {
+        final s = mapped[i];
         if (s.toolType != InkToolType.highlighter) {
           StrokePictureCache.drawSingleStroke(canvas, s, _reusablePaint);
+          if (s.cachedPath != null) {
+            final orig = normalizedStrokes[i];
+            final cacheKey =
+                '${orig.id}_${refSize.width.toStringAsFixed(1)}_${refSize.height.toStringAsFixed(1)}_${quarterTurns}_${flipH}_${flipV}_${orig.normalizedPoints!.length}';
+            _localPathCache[cacheKey] = s.cachedPath!;
+          }
         }
+      }
+
+      if (needsScale) {
+        canvas.restore();
       }
     }
 

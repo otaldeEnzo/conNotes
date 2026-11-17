@@ -20,6 +20,8 @@ class LanTransportService {
   String Function(String familyKey, int hourTimestamp)? _beaconDeriver;
 
   final Map<String, SyncDeviceModel> _discoveredPeers = {};
+  final Map<String, int> _peerFailureCounts = {};
+  final Map<String, DateTime> _peerCooldownUntil = {};
   final List<void Function(Uint8List packet, String peerId)> _packetListeners = [];
   final List<void Function(List<SyncDeviceModel> peers)> _peerListeners = [];
 
@@ -37,6 +39,8 @@ class LanTransportService {
     required int tcpPort,
   }) {
     if (id == _deviceId || ip.isEmpty) return;
+    _peerFailureCounts.remove(id);
+    _peerCooldownUntil.remove(id);
     _discoveredPeers[id] = SyncDeviceModel(
       id: id,
       name: name,
@@ -119,32 +123,41 @@ class LanTransportService {
     final peer = _discoveredPeers[peerId];
     if (peer == null) return false;
 
-    // Conecta via TCP direto
+    final cooldownUntil = _peerCooldownUntil[peerId];
+    if (cooldownUntil != null) {
+      if (DateTime.now().isBefore(cooldownUntil)) {
+        return false;
+      }
+      _peerCooldownUntil.remove(peerId);
+      _peerFailureCounts.remove(peerId);
+    }
+
+    // Conecta via TCP direto (timeout curto + circuit breaker após 2 falhas)
     try {
       final parts = peer.transportType.split(':');
       final ip = parts[0];
       final port = int.tryParse(parts.length > 1 ? parts[1] : '') ?? defaultPort;
 
-      Socket socket;
-      try {
-        socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 650));
-      } catch (_) {
-        if (port != defaultPort) {
-          socket = await Socket.connect(ip, defaultPort, timeout: const Duration(milliseconds: 650));
-          _discoveredPeers[peerId] = peer.copyWith(transportType: '$ip:$defaultPort');
-        } else {
-          rethrow;
-        }
-      }
+      final socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 300));
       // Prefixo de 4 bytes com tamanho do payload (big-endian)
       final lengthBytes = ByteData(4)..setUint32(0, sealedPacket.length, Endian.big);
       socket.add(lengthBytes.buffer.asUint8List());
       socket.add(sealedPacket);
       await socket.flush();
       await socket.close();
+      _peerFailureCounts.remove(peerId);
+      _peerCooldownUntil.remove(peerId);
       return true;
     } catch (e) {
-      debugPrint('[LanTransportService] Falha ao enviar pacote via LAN para $peerId: $e');
+      final failures = (_peerFailureCounts[peerId] ?? 0) + 1;
+      _peerFailureCounts[peerId] = failures;
+      if (failures >= 2) {
+        final wasInCooldown = _peerCooldownUntil.containsKey(peerId);
+        _peerCooldownUntil[peerId] = DateTime.now().add(const Duration(seconds: 30));
+        if (!wasInCooldown) {
+          debugPrint('[LanTransportService] Peer $peerId em cooldown (30s) após $failures falhas TCP: $e');
+        }
+      }
       return false;
     }
   }
@@ -205,8 +218,19 @@ class LanTransportService {
     }
   }
 
+  static List<InternetAddress>? _cachedBroadcastAddresses;
+  static DateTime? _cachedBroadcastAddressesAt;
+  static const Duration _broadcastCacheTtl = Duration(seconds: 45);
+
   /// Calcula todos os endereços de broadcast IPv4 (255.255.255.255 + x.y.z.255 de cada interface ativa)
   static Future<List<InternetAddress>> getSubnetBroadcastAddresses() async {
+    final now = DateTime.now();
+    if (_cachedBroadcastAddresses != null &&
+        _cachedBroadcastAddressesAt != null &&
+        now.difference(_cachedBroadcastAddressesAt!) < _broadcastCacheTtl) {
+      return _cachedBroadcastAddresses!;
+    }
+
     final addresses = <String>{'255.255.255.255'};
     try {
       final interfaces = await NetworkInterface.list(
@@ -222,7 +246,10 @@ class LanTransportService {
         }
       }
     } catch (_) {}
-    return addresses.map((a) => InternetAddress(a)).toList();
+    final result = addresses.map((a) => InternetAddress(a)).toList(growable: false);
+    _cachedBroadcastAddresses = result;
+    _cachedBroadcastAddressesAt = now;
+    return result;
   }
 
   /// Valida o beacon com tolerância de até 1 hora de dessincronização de relógio entre aparelhos
@@ -280,6 +307,8 @@ class LanTransportService {
           ed25519PublicHex: '',
         );
 
+        _peerFailureCounts.remove(peerId);
+        _peerCooldownUntil.remove(peerId);
         _discoveredPeers[peerId] = peerModel;
         _notifyPeerListeners();
       } catch (_) {
@@ -323,6 +352,12 @@ class LanTransportService {
             expectedLength = null;
 
             final remoteIp = socket.remoteAddress.address;
+            for (final entry in _discoveredPeers.entries) {
+              if (entry.value.transportType.startsWith('$remoteIp:')) {
+                _peerFailureCounts.remove(entry.key);
+                _peerCooldownUntil.remove(entry.key);
+              }
+            }
             for (final listener in _packetListeners) {
               listener(payload, remoteIp);
             }

@@ -195,10 +195,13 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
         final allNotes = WorkspaceStorageService.instance.allNotes;
         final filteredNotes = _filterNotes(allNotes);
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header da SeÃ§Ã£o
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header da Seção
             Row(
               children: [
                 Expanded(
@@ -354,42 +357,28 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
             ),
 
             const SizedBox(height: 16),
-
-            // Conteúdo principal com transição animada fluida ao abrir cadernos
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, animation) {
-                return FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0.0, 0.035),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                );
-              },
-              child: KeyedSubtree(
-                key: ValueKey('notes_view_${_selectedNotebookId ?? "all"}_${_selectedTag ?? "all"}_$_isGridView'),
-                child: filteredNotes.isEmpty
-                    ? HomeEmptyState(
-                        title: _selectedTag != null
-                            ? 'Nenhuma nota com a tag "$_selectedTag"'
-                            : (widget.searchQuery.isNotEmpty
-                                ? 'Nenhum resultado para "${widget.searchQuery}"'
-                                : 'Nenhuma nota criada ainda neste caderno'),
-                        description: 'Comece seu estudo criando uma nova folha de anotações ou explorando temas.',
-                        actionLabel: 'Criar Nova Nota',
-                        onActionPressed: widget.onCreateNotePressed,
-                      )
-                    : _isGridView
-                        ? _buildGridView(filteredNotes)
-                        : _buildListView(filteredNotes),
+                ],
               ),
             ),
+
+            // Conteúdo principal virtualizado (SliverGrid / SliverList)
+            if (filteredNotes.isEmpty)
+              SliverToBoxAdapter(
+                child: HomeEmptyState(
+                  title: _selectedTag != null
+                      ? 'Nenhuma nota com a tag "$_selectedTag"'
+                      : (widget.searchQuery.isNotEmpty
+                          ? 'Nenhum resultado para "${widget.searchQuery}"'
+                          : 'Nenhuma nota criada ainda neste caderno'),
+                  description: 'Comece seu estudo criando uma nova folha de anotações ou explorando temas.',
+                  actionLabel: 'Criar Nova Nota',
+                  onActionPressed: widget.onCreateNotePressed,
+                ),
+              )
+            else if (_isGridView)
+              _buildGridView(filteredNotes)
+            else
+              _buildListView(filteredNotes),
           ],
         );
       },
@@ -397,62 +386,66 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
   }
 
   Widget _buildGridView(List<NoteDocument> notes) {
-    return LayoutBuilder(
+    return SliverLayoutBuilder(
       builder: (context, constraints) {
-        final crossAxisCount = (constraints.maxWidth / 280).floor().clamp(1, 5);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
+        final crossAxisCount = (constraints.crossAxisExtent / 280).floor().clamp(1, 5);
+        return SliverGrid(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: crossAxisCount,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
             childAspectRatio: 1.05,
           ),
-          itemCount: notes.length,
-          itemBuilder: (context, index) {
-            final note = notes[index];
-            return _buildStaggeredItem(
-              index: index,
-              child: HomeNoteCard(
-                note: note,
-                onTap: () => widget.onNoteSelected(note),
-                onFavoriteToggle: () => _onFavoriteToggle(note),
-                onDelete: () => _onDeleteNote(note),
-                onDuplicate: () => _onDuplicateNote(note),
-                onRename: () => _onRenameNote(note),
-              ),
-            );
-          },
+          delegate: SliverChildBuilderDelegate(
+            (context, index) {
+              final note = notes[index];
+              return _buildStaggeredItem(
+                index: index,
+                child: HomeNoteCard(
+                  key: ValueKey('home_grid_card_${note.id}'),
+                  note: note,
+                  onTap: () => widget.onNoteSelected(note),
+                  onFavoriteToggle: () => _onFavoriteToggle(note),
+                  onDelete: () => _onDeleteNote(note),
+                  onDuplicate: () => _onDuplicateNote(note),
+                  onRename: () => _onRenameNote(note),
+                ),
+              );
+            },
+            childCount: notes.length,
+          ),
         );
       },
     );
   }
 
   Widget _buildListView(List<NoteDocument> notes) {
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: notes.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final note = notes[index];
-        return _buildStaggeredItem(
-          index: index,
-          child: SizedBox(
-            height: 76,
-            child: HomeNoteCard(
-              note: note,
-              isListMode: true,
-              onTap: () => widget.onNoteSelected(note),
-              onFavoriteToggle: () => _onFavoriteToggle(note),
-              onDelete: () => _onDeleteNote(note),
-              onDuplicate: () => _onDuplicateNote(note),
-              onRename: () => _onRenameNote(note),
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          final note = notes[index];
+          return Padding(
+            padding: EdgeInsets.only(bottom: index < notes.length - 1 ? 10 : 0),
+            child: _buildStaggeredItem(
+              index: index,
+              child: SizedBox(
+                height: 76,
+                child: HomeNoteCard(
+                  key: ValueKey('home_list_card_${note.id}'),
+                  note: note,
+                  isListMode: true,
+                  onTap: () => widget.onNoteSelected(note),
+                  onFavoriteToggle: () => _onFavoriteToggle(note),
+                  onDelete: () => _onDeleteNote(note),
+                  onDuplicate: () => _onDuplicateNote(note),
+                  onRename: () => _onRenameNote(note),
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+        childCount: notes.length,
+      ),
     );
   }
 

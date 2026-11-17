@@ -507,43 +507,47 @@ class _PdfCornerResizeFrameState extends State<PdfCornerResizeFrame> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<PdfResizeDragState?>(
-      valueListenable: _dragStateNotifier,
-      builder: (context, dragState, _) {
-        final currentWidth = widget.card.width;
-        final currentHeight = widget.card.calculateMinHeight();
+    final currentWidth = widget.card.width;
+    final currentHeight = widget.card.calculateMinHeight();
 
-        final showHandles = widget.isSelected &&
-            !widget.card.isPinned &&
-            !widget.card.isPdfLocked &&
-            !widget.card.isCollapsed;
+    final showHandles = widget.isSelected &&
+        !widget.card.isPinned &&
+        !widget.card.isPdfLocked &&
+        !widget.card.isCollapsed;
 
-        final handleWidget = showHandles
-            ? PdfCornerResizeHandle(
-                vertex: PdfCornerVertex.bottomRight,
-                right: 0,
-                bottom: 0,
-                isDragging: dragState?.vertex == PdfCornerVertex.bottomRight,
-                onPanStart: (d) => _onPanStart(d, PdfCornerVertex.bottomRight),
-                onPanUpdate: (d) => _onPanUpdate(d, PdfCornerVertex.bottomRight),
-                onPanEnd: _onPanEnd,
-                onPanCancel: _onPanCancel,
-              )
-            : null;
+    final handleWidget = showHandles
+        ? Positioned(
+            right: 0,
+            bottom: 0,
+            width: 48.0,
+            height: 48.0,
+            child: ValueListenableBuilder<PdfResizeDragState?>(
+              valueListenable: _dragStateNotifier,
+              builder: (context, dragState, _) {
+                return PdfCornerResizeHandle(
+                  vertex: PdfCornerVertex.bottomRight,
+                  isDragging: dragState?.vertex == PdfCornerVertex.bottomRight,
+                  onPanStart: (d) => _onPanStart(d, PdfCornerVertex.bottomRight),
+                  onPanUpdate: (d) => _onPanUpdate(d, PdfCornerVertex.bottomRight),
+                  onPanEnd: _onPanEnd,
+                  onPanCancel: _onPanCancel,
+                );
+              },
+            ),
+          )
+        : null;
 
-        return InfiniteHitTestSizedBox(
-          width: currentWidth,
-          height: currentHeight + 60.0,
-          child: InfiniteHitTestStack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: widget.builder(context, Size(currentWidth, currentHeight), handleWidget),
-              ),
-            ],
+    return InfiniteHitTestSizedBox(
+      width: currentWidth,
+      height: currentHeight + 60.0,
+      child: InfiniteHitTestStack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: widget.builder(context, Size(currentWidth, currentHeight), handleWidget),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

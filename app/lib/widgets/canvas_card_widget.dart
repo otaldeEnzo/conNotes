@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -99,6 +100,8 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   double? _initialCardY;
   bool _isEditingTitle = false;
   bool _isEditingBlock = false;
+  bool _isResizing = false;
+  Timer? _resizeMeasureDebounceTimer;
   double? _elasticEditingHeight;
   bool _isPdfCropActive = false;
   bool _isPdfTocOpen = false;
@@ -219,7 +222,8 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       final targetHeight = _isEditingBlock
           ? math.max(widget.card.height, measuredTotal)
           : (isHugContent ? measuredTotal : math.max(widget.card.height, measuredTotal));
-      final shouldSyncCardHeight = (effectiveWidth - widget.card.width).abs() <= 2.0 &&
+      final shouldSyncCardHeight = !_isResizing &&
+          (effectiveWidth - widget.card.width).abs() <= 2.0 &&
           (widget.card.height - targetHeight).abs() > 2.0;
 
       if (shouldSyncCardHeight) {
@@ -490,6 +494,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     CanvasCardWidget.actualHeights.remove(widget.card.id);
     _titleController.dispose();
     _titleFocusNode.dispose();
+    _resizeMeasureDebounceTimer?.cancel();
     _dragOffsetNotifier.dispose();
     _measuredMinHeightNotifier.dispose();
     _dragRotationNotifier.dispose();
@@ -879,7 +884,17 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                 _lastRequestedMeasureContent = widget.card.content;
                 _lastRequestedMeasureFontSize = widget.card.fontSize;
                 _lastRequestedMeasureFontFamily = widget.card.fontFamily;
-                _scheduleContentMeasurement(forWidth: currentSize.width);
+                if (_isResizing) {
+                  _resizeMeasureDebounceTimer?.cancel();
+                  final targetWidth = currentSize.width;
+                  _resizeMeasureDebounceTimer = Timer(const Duration(milliseconds: 90), () {
+                    if (mounted) {
+                      _scheduleContentMeasurement(forWidth: targetWidth);
+                    }
+                  });
+                } else {
+                  _scheduleContentMeasurement(forWidth: currentSize.width);
+                }
               }
             }
             final isMasterPdfCard = isPdfCard && (widget.card.sourceMasterCardId == null || widget.card.isDetached);
@@ -1296,6 +1311,13 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           zoomNotifier: widget.zoomNotifier,
           measuredMinHeightNotifier: _measuredMinHeightNotifier,
           onUpdateCard: widget.onUpdateCard,
+          onResizeStateChanged: (resizing) {
+            _isResizing = resizing;
+            if (!resizing) {
+              _resizeMeasureDebounceTimer?.cancel();
+              _scheduleContentMeasurement(forWidth: widget.card.width);
+            }
+          },
           builder: frameBuilder,
         );
       },
@@ -1594,7 +1616,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     }
 
     return AnimatedContainer(
-      duration: _isEditingBlock ? Duration.zero : const Duration(milliseconds: 180),
+      duration: (_isEditingBlock || _isResizing) ? Duration.zero : const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       width: currentSize.width,
       height: currentSize.height,

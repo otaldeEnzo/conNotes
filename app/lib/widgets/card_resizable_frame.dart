@@ -16,6 +16,7 @@ class CardResizableFrame extends StatefulWidget {
   final ValueNotifier<double>? zoomNotifier;
   final ValueNotifier<double?>? measuredMinHeightNotifier;
   final ValueChanged<CanvasCardModel> onUpdateCard;
+  final ValueChanged<bool>? onResizeStateChanged;
   final ResizableFrameBuilder builder;
 
   const CardResizableFrame({
@@ -26,6 +27,7 @@ class CardResizableFrame extends StatefulWidget {
     this.zoomNotifier,
     this.measuredMinHeightNotifier,
     required this.onUpdateCard,
+    this.onResizeStateChanged,
     required this.builder,
   });
 
@@ -126,6 +128,7 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
 
     _lastDragMeasuredWidth = widget.card.width;
     _dragSizeNotifier.value = Size(_initialWidth!, _initialHeight!);
+    widget.onResizeStateChanged?.call(true);
 
     final handle = isCorner
         ? CardHoverZone.corner
@@ -267,6 +270,7 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
     _cachedDragMinHeight = null;
     _lastDragMeasuredWidth = null;
     _activeDragIsRightOnly = false;
+    widget.onResizeStateChanged?.call(false);
   }
 
   void _snapToContent() {
@@ -288,6 +292,7 @@ class _CardResizableFrameState extends State<CardResizableFrame> {
     _cachedDragMinHeight = null;
     _lastDragMeasuredWidth = null;
     _activeDragIsRightOnly = false;
+    widget.onResizeStateChanged?.call(false);
   }
 
   @override

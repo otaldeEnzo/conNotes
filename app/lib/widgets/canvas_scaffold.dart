@@ -4375,7 +4375,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         if (anyCardUpdated) {
           _canvasUpdateNotifier.value++;
         }
-        if (mounted) setState(() {});
       }
     } else {
       // 2. Borracha de Precisão / Segmentação em Lote

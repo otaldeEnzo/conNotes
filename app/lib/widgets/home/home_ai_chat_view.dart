@@ -36,8 +36,9 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
   final ScrollController _scrollController = ScrollController();
   final HomeAiChatController _ctrl = HomeAiChatController.instance;
   bool _isModelMenuOpen = false;
+  List<String> _cachedQuickSuggestions = const [];
 
-  List<String> get _quickSuggestions {
+  void _refreshQuickSuggestions() {
     final recent = List<NoteDocument>.from(
       WorkspaceStorageService.instance.allNotes,
     )..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -52,7 +53,7 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
       'Gere uma nota com explicação sobre Teorema de Stokes',
       'Organize minhas notas em cadernos e com tags',
     ]);
-    return suggestions.take(4).toList();
+    _cachedQuickSuggestions = suggestions.take(4).toList();
   }
 
   @override
@@ -60,6 +61,8 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
     super.initState();
     _ctrl.ensureInitialized();
     _ctrl.addListener(_onControllerChanged);
+    _refreshQuickSuggestions();
+    WorkspaceStorageService.instance.addListener(_refreshQuickSuggestions);
   }
 
   int _lastMessageCount = 0;
@@ -482,6 +485,7 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
   @override
   void dispose() {
     _ctrl.removeListener(_onControllerChanged);
+    WorkspaceStorageService.instance.removeListener(_refreshQuickSuggestions);
     _promptController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -850,7 +854,7 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
                 child: Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: _quickSuggestions.map((s) {
+                  children: _cachedQuickSuggestions.map((s) {
                     return ActionChip(
                       label: Text(
                         s,

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../models/canvas_card_model.dart';
 import '../../theme/moscaro_v2_extension.dart';
@@ -57,6 +58,9 @@ class HomeNoteHoverPreview extends StatelessWidget {
             Positioned.fill(
               child: CustomPaint(
                 painter: _CanvasContentMiniPainter(
+                  noteId: note.id,
+                  strokesVersion: note.strokesVersion,
+                  updatedAtMs: note.updatedAt.millisecondsSinceEpoch,
                   strokes: note.strokes,
                   cards: note.cards,
                   isLight: isLight,
@@ -151,13 +155,63 @@ class _PreviewGridPainter extends CustomPainter {
       oldDelegate.dotColor != dotColor;
 }
 
-/// Painter que normaliza as coordenadas de strokes e cards e os desenha com escala ajustada
+class _CachedMiniPicture {
+  final int strokesVersion;
+  final int strokeCount;
+  final int cardCount;
+  final int updatedAtMs;
+  final bool isLight;
+  final double width;
+  final double height;
+  final ui.Picture picture;
+
+  const _CachedMiniPicture({
+    required this.strokesVersion,
+    required this.strokeCount,
+    required this.cardCount,
+    required this.updatedAtMs,
+    required this.isLight,
+    required this.width,
+    required this.height,
+    required this.picture,
+  });
+
+  bool matches({
+    required int strokesVersion,
+    required int strokeCount,
+    required int cardCount,
+    required int updatedAtMs,
+    required bool isLight,
+    required double width,
+    required double height,
+  }) {
+    return this.strokesVersion == strokesVersion &&
+        this.strokeCount == strokeCount &&
+        this.cardCount == cardCount &&
+        this.updatedAtMs == updatedAtMs &&
+        this.isLight == isLight &&
+        this.width == width &&
+        this.height == height;
+  }
+}
+
+/// Painter que normaliza as coordenadas de strokes e cards e os desenha com escala ajustada,
+/// mantendo cache em `ui.Picture` por nota/revisão para evitar recomputação no hover.
 class _CanvasContentMiniPainter extends CustomPainter {
+  static const int _maxCachedPictures = 40;
+  static final Map<String, _CachedMiniPicture> _pictureCache = {};
+
+  final String noteId;
+  final int strokesVersion;
+  final int updatedAtMs;
   final List<InkStroke> strokes;
   final List<CanvasCardModel> cards;
   final bool isLight;
 
   _CanvasContentMiniPainter({
+    required this.noteId,
+    required this.strokesVersion,
+    required this.updatedAtMs,
     required this.strokes,
     required this.cards,
     required this.isLight,
@@ -167,6 +221,53 @@ class _CanvasContentMiniPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (strokes.isEmpty && cards.isEmpty) return;
 
+    final existing = _pictureCache[noteId];
+    if (existing != null &&
+        existing.matches(
+          strokesVersion: strokesVersion,
+          strokeCount: strokes.length,
+          cardCount: cards.length,
+          updatedAtMs: updatedAtMs,
+          isLight: isLight,
+          width: size.width,
+          height: size.height,
+        )) {
+      // Atualiza ordem LRU
+      _pictureCache.remove(noteId);
+      _pictureCache[noteId] = existing;
+      canvas.drawPicture(existing.picture);
+      return;
+    }
+
+    final recorder = ui.PictureRecorder();
+    final recordCanvas = Canvas(recorder);
+    _paintToCanvas(recordCanvas, size);
+    final picture = recorder.endRecording();
+
+    if (existing != null) {
+      _pictureCache.remove(noteId);
+      existing.picture.dispose();
+    } else if (_pictureCache.length >= _maxCachedPictures) {
+      final oldestKey = _pictureCache.keys.first;
+      final evicted = _pictureCache.remove(oldestKey);
+      evicted?.picture.dispose();
+    }
+
+    _pictureCache[noteId] = _CachedMiniPicture(
+      strokesVersion: strokesVersion,
+      strokeCount: strokes.length,
+      cardCount: cards.length,
+      updatedAtMs: updatedAtMs,
+      isLight: isLight,
+      width: size.width,
+      height: size.height,
+      picture: picture,
+    );
+
+    canvas.drawPicture(picture);
+  }
+
+  void _paintToCanvas(Canvas canvas, Size size) {
     // Calcula a bounding box de todo o conteúdo
     double minX = double.infinity;
     double minY = double.infinity;
@@ -282,7 +383,10 @@ class _CanvasContentMiniPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CanvasContentMiniPainter oldDelegate) {
-    return oldDelegate.strokes.length != strokes.length ||
+    return oldDelegate.noteId != noteId ||
+        oldDelegate.strokesVersion != strokesVersion ||
+        oldDelegate.updatedAtMs != updatedAtMs ||
+        oldDelegate.strokes.length != strokes.length ||
         oldDelegate.cards.length != cards.length ||
         oldDelegate.isLight != isLight;
   }

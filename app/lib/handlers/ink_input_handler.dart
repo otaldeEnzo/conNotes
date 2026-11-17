@@ -40,7 +40,7 @@ class InkInputHandler {
   static bool isShiftModifierPressed() {
     if (HardwareKeyboard.instance.isShiftPressed) return true;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastWin32CheckTimeMs > 8) {
+    if (now - _lastWin32CheckTimeMs > 32) {
       _lastWin32CheckTimeMs = now;
       _cachedShiftState = _isWin32VirtualKeyPressed(0x10);
       _cachedCtrlState = _isWin32VirtualKeyPressed(0x11);
@@ -52,7 +52,7 @@ class InkInputHandler {
   static bool isCtrlModifierPressed() {
     if (HardwareKeyboard.instance.isControlPressed) return true;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastWin32CheckTimeMs > 8) {
+    if (now - _lastWin32CheckTimeMs > 32) {
       _lastWin32CheckTimeMs = now;
       _cachedShiftState = _isWin32VirtualKeyPressed(0x10);
       _cachedCtrlState = _isWin32VirtualKeyPressed(0x11);
@@ -174,19 +174,11 @@ class InkInputHandler {
   }
 
   void _ensureDrawAndHoldTimer(int durationMs, PenSlotPreset preset) {
-    if (drawAndHoldTimer != null) return;
-    drawAndHoldTimer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
-      if (!isDrawing || activeStroke == null) {
-        timer.cancel();
-        drawAndHoldTimer = null;
-        return;
-      }
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastMoveTimestampMs >= durationMs) {
-        timer.cancel();
-        drawAndHoldTimer = null;
-        _triggerDrawAndHoldSnap(preset);
-      }
+    drawAndHoldTimer?.cancel();
+    drawAndHoldTimer = Timer(Duration(milliseconds: durationMs), () {
+      drawAndHoldTimer = null;
+      if (!isDrawing || activeStroke == null) return;
+      _triggerDrawAndHoldSnap(preset);
     });
   }
 

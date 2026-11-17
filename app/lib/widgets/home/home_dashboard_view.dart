@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../widgets/note_models.dart';
 import '../svg_icon.dart';
@@ -44,43 +45,44 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 900;
+        final double horizontalPad = math.max(32.0, (constraints.maxWidth - 1360.0) / 2);
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        return CustomScrollView(
           physics: const BouncingScrollPhysics(),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1360),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 0. Banner de Continuidade Cross-Device ("Continuar de onde parei")
-                  SessionHandoffBanner(
-                    onOpenNote: (noteId, panX, panY, zoom) {
-                      final note = WorkspaceStorageService.instance.allNotes.firstWhere(
-                        (n) => n.id == noteId,
-                        orElse: () => NoteDocument(id: '', title: ''),
-                      );
-                      if (note.id.isNotEmpty) {
-                        widget.onOpenNote(note);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 12),
+          slivers: [
+            // 0. Banner de Continuidade Cross-Device ("Continuar de onde parei")
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 12),
+              sliver: SliverToBoxAdapter(
+                child: SessionHandoffBanner(
+                  onOpenNote: (noteId, panX, panY, zoom) {
+                    final note = WorkspaceStorageService.instance.allNotes.firstWhere(
+                      (n) => n.id == noteId,
+                      orElse: () => NoteDocument(id: '', title: ''),
+                    );
+                    if (note.id.isNotEmpty) {
+                      widget.onOpenNote(note);
+                    }
+                  },
+                ),
+              ),
+            ),
 
-                  // 1. ÁREA NOBRE PRINCIPAL: Biblioteca de Notas e Cadernos
-                  RepaintBoundary(
-                    child: HomeNotesGrid(
-                      onNoteSelected: widget.onOpenNote,
-                      onCreateNotePressed: widget.onCreateNote,
-                      searchQuery: widget.searchQuery,
-                    ),
-                  ),
+            // 1. ÁREA NOBRE PRINCIPAL: Biblioteca de Notas e Cadernos (Virtualizada via Slivers)
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+              sliver: HomeNotesGrid(
+                onNoteSelected: widget.onOpenNote,
+                onCreateNotePressed: widget.onCreateNote,
+                searchQuery: widget.searchQuery,
+              ),
+            ),
 
-                  const SizedBox(height: 36),
-
-                  // 2. STATUS & TELEMETRIA RETRÁTIL (Rodapé Compacto de Sistema)
-                  Container(
+            // 2. STATUS & TELEMETRIA RETRÁTIL (Rodapé Compacto de Sistema)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(horizontalPad, 36, horizontalPad, 24),
+              sliver: SliverToBoxAdapter(
+                child: Container(
                     decoration: BoxDecoration(
                       color: theme.glassColor,
                       borderRadius: BorderRadius.circular(16),
@@ -291,10 +293,9 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
+          ],
         );
       },
     );

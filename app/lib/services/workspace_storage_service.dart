@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import '../widgets/note_models.dart';
+import '../widgets/canvas_dot_grid_painter.dart';
 import 'cncanvas_file_service.dart';
+import 'settings_service.dart';
 import 'sync/family_sync_controller.dart';
 /// Gerenciador Central de Armazenamento Local-First, Workspace e Autosave do conNotes
 class WorkspaceStorageService extends ChangeNotifier {
@@ -264,10 +266,59 @@ class WorkspaceStorageService extends ChangeNotifier {
       }
     }
 
+    _deduplicateScannedNotes(scannedNotebooks, scannedRootNotes);
+
     _notebooks = scannedNotebooks;
     _rootNotes = scannedRootNotes;
     _trashNotes = scannedTrashNotes;
     notifyListeners();
+  }
+
+  void _deduplicateScannedNotes(List<NotebookFolder> notebooks, List<NoteDocument> rootNotes) {
+    final bestById = <String, NoteDocument>{};
+
+    void collect(List<NoteDocument> list) {
+      for (final doc in list) {
+        final existing = bestById[doc.id];
+        if (existing == null || doc.updatedAt.isAfter(existing.updatedAt)) {
+          bestById[doc.id] = doc;
+        }
+      }
+    }
+
+    void collectFolder(NotebookFolder folder) {
+      collect(folder.notes);
+      for (final sub in folder.subFolders) {
+        collectFolder(sub);
+      }
+    }
+
+    collect(rootNotes);
+    for (final nb in notebooks) {
+      collectFolder(nb);
+    }
+
+    final claimedIds = <String>{};
+    void filterList(List<NoteDocument> list) {
+      list.retainWhere((doc) {
+        if (identical(bestById[doc.id], doc) && claimedIds.add(doc.id)) {
+          return true;
+        }
+        return false;
+      });
+    }
+
+    void filterFolder(NotebookFolder folder) {
+      filterList(folder.notes);
+      for (final sub in folder.subFolders) {
+        filterFolder(sub);
+      }
+    }
+
+    filterList(rootNotes);
+    for (final nb in notebooks) {
+      filterFolder(nb);
+    }
   }
 
   /// Varre uma pasta recursivamente
@@ -534,10 +585,17 @@ class WorkspaceStorageService extends ChangeNotifier {
     // Extrai o título resolvido (ex: se 'a' já existia, o título vira 'a (2)')
     final resolvedTitle = File(filePath).uri.pathSegments.last.replaceAll('.cncanvas', '');
 
+    final defaultBgName = SettingsService.instance.currentSettings.defaultBackgroundType;
+    final defaultBg = CanvasBackgroundType.values.firstWhere(
+      (e) => e.name == defaultBgName,
+      orElse: () => CanvasBackgroundType.dotGrid,
+    );
+
     final doc = NoteDocument(
       id: 'note_${DateTime.now().microsecondsSinceEpoch}',
       title: resolvedTitle,
       filePath: filePath,
+      backgroundType: defaultBg,
     );
 
     _liveNoteMetadata[doc.id] = (title: resolvedTitle, filePath: filePath);

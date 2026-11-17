@@ -290,7 +290,111 @@ class _SettingsPageViewState extends State<SettingsPageView> {
           value: widget.settings.enableNativeRendering,
           onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableNativeRendering: val)),
         ),
+        _buildDefaultBackgroundTile(context),
       ],
+    );
+  }
+
+  Widget _buildDefaultBackgroundTile(BuildContext context) {
+    final isLight = MoscaroTokens.isLight;
+    final textPrimary = MoscaroTokens.textPrimary;
+    final textSecondary = MoscaroTokens.textSecondary;
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final themeAccent = theme.accentPrimary;
+    final currentBg = widget.settings.defaultBackgroundType;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            sigmaX: MoscaroTokens.blurSigma,
+            sigmaY: MoscaroTokens.blurSigma,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isLight ? Colors.white.withValues(alpha: 0.6) : theme.backgroundSurface.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    SvgIcon(name: 'grid', size: 20, color: themeAccent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pauta Padrão ao Criar Nota',
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Define o tipo de fundo inicial de toda nova nota criada.',
+                            style: TextStyle(color: textSecondary, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStartupOption(
+                        title: 'Dot Grid',
+                        subtitle: 'Pontilhado',
+                        isSelected: currentBg == 'dotGrid',
+                        icon: 'grid',
+                        onTap: () => widget.onUpdateSettings(
+                          widget.settings.copyWith(defaultBackgroundType: 'dotGrid'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildStartupOption(
+                        title: 'Pautado',
+                        subtitle: 'Linhas',
+                        isSelected: currentBg == 'ruled',
+                        icon: 'menu',
+                        onTap: () => widget.onUpdateSettings(
+                          widget.settings.copyWith(defaultBackgroundType: 'ruled'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildStartupOption(
+                        title: 'Em Branco',
+                        subtitle: 'Limpo',
+                        isSelected: currentBg == 'blank',
+                        icon: 'square',
+                        onTap: () => widget.onUpdateSettings(
+                          widget.settings.copyWith(defaultBackgroundType: 'blank'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

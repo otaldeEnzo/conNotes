@@ -12,7 +12,7 @@ import 'selection_models.dart';
 /// Ao apagar traços, apenas o sub-chunk afetado é regravado, permitindo
 /// 144 FPS instantâneos mesmo com 50.000 traços concentrados no mesmo tile.
 class TileSubChunk {
-  static const int maxChunkSize = 128;
+  static const int maxChunkSize = 32;
   final List<InkStroke> strokes = [];
   ui.Picture? picture;
   ui.Picture? _filteredPicture;
@@ -32,7 +32,7 @@ class TileSubChunk {
     strokes.removeWhere((s) => s.id == id);
     if (strokes.length != prevLen) {
       isDirty = true;
-      _filteredPicture?.dispose();
+      StrokePictureCache.safeDisposePicture(_filteredPicture);
       _filteredPicture = null;
       _filteredHiddenHash = 0;
       return true;
@@ -45,7 +45,7 @@ class TileSubChunk {
     strokes.removeWhere((s) => ids.contains(s.id));
     if (strokes.length != prevLen) {
       isDirty = true;
-      _filteredPicture?.dispose();
+      StrokePictureCache.safeDisposePicture(_filteredPicture);
       _filteredPicture = null;
       _filteredHiddenHash = 0;
       return true;
@@ -56,9 +56,9 @@ class TileSubChunk {
   void render(Paint reusablePaint, int tileX, int tileY) {
     if (!isDirty && picture != null) return;
 
-    picture?.dispose();
+    StrokePictureCache.safeDisposePicture(picture);
     picture = null;
-    _filteredPicture?.dispose();
+    StrokePictureCache.safeDisposePicture(_filteredPicture);
     _filteredPicture = null;
     _filteredHiddenHash = 0;
 
@@ -106,7 +106,7 @@ class TileSubChunk {
       }
 
       if (_filteredPicture == null || _filteredHiddenHash != hiddenHash) {
-        _filteredPicture?.dispose();
+        StrokePictureCache.safeDisposePicture(_filteredPicture);
         final recorder = ui.PictureRecorder();
         final recCanvas = Canvas(recorder);
         recCanvas.translate(-tileX * StrokePictureCache.tileSize, -tileY * StrokePictureCache.tileSize);
@@ -144,18 +144,18 @@ class TileSubChunk {
   }
 
   void invalidatePicture() {
-    picture?.dispose();
+    StrokePictureCache.safeDisposePicture(picture);
     picture = null;
-    _filteredPicture?.dispose();
+    StrokePictureCache.safeDisposePicture(_filteredPicture);
     _filteredPicture = null;
     _filteredHiddenHash = 0;
     isDirty = true;
   }
 
   void dispose() {
-    picture?.dispose();
+    StrokePictureCache.safeDisposePicture(picture);
     picture = null;
-    _filteredPicture?.dispose();
+    StrokePictureCache.safeDisposePicture(_filteredPicture);
     _filteredPicture = null;
     _filteredHiddenHash = 0;
     strokes.clear();
@@ -171,11 +171,10 @@ class CanvasTile {
   final int tileY;
   final List<TileSubChunk> _chunks = [];
   final Map<String, TileSubChunk> _strokeToChunkMap = {};
-  ui.Picture? picture;
   ui.Image? image;
+  bool hasRenderedPictures = false;
   bool isDirty = true;
   bool _needsTextureBake = false;
-  bool _ownsCompositePicture = false;
   int lastUsedFrame = 0;
 
   CanvasTile(this.tileX, this.tileY);
@@ -247,15 +246,14 @@ class CanvasTile {
 
   bool get needsTextureBake => _needsTextureBake;
 
-  /// Fase 1: Grava APENAS os sub-chunks sujos (O(1)) e compõe em 1 único Picture do tile.
+  /// Fase 1: Grava APENAS os sub-chunks sujos (O(1)) sem compor um Picture aninhado mutável.
   void render(Paint reusablePaint) {
-    if (!isDirty && picture != null) {
+    if (!isDirty && hasRenderedPictures) {
       return;
     }
 
     if (_chunks.isEmpty) {
-      picture?.dispose();
-      picture = null;
+      hasRenderedPictures = false;
       image?.dispose();
       image = null;
       isDirty = false;
@@ -271,36 +269,17 @@ class CanvasTile {
       }
     }
 
-    if (anyChunkChanged || picture == null) {
-      if (_chunks.length == 1) {
-        if (_ownsCompositePicture) {
-          picture?.dispose();
-        }
-        picture = _chunks[0].picture;
-        _ownsCompositePicture = false;
-      } else {
-        if (_ownsCompositePicture) {
-          picture?.dispose();
-        }
-        final recorder = ui.PictureRecorder();
-        final canvas = Canvas(recorder);
-        for (var i = 0; i < _chunks.length; i++) {
-          if (_chunks[i].picture != null) {
-            canvas.drawPicture(_chunks[i].picture!);
-          }
-        }
-        picture = recorder.endRecording();
-        _ownsCompositePicture = true;
-      }
+    if (anyChunkChanged) {
       image?.dispose();
       image = null;
     }
 
+    hasRenderedPictures = _chunks.isNotEmpty;
     isDirty = false;
     _needsTextureBake = false;
   }
 
-  /// Desenha o tile inteiro com 1 única chamada Skia Picture GPU (0.01ms por tile)
+  /// Desenha o tile iterando diretamente pelos sub-chunks congelados em Picture GPU.
   void draw(Canvas canvas, Paint reusablePaint, {Set<String>? hiddenIds}) {
     if (hiddenIds != null && containsHidden(hiddenIds)) {
       for (var i = 0; i < _chunks.length; i++) {
@@ -315,16 +294,11 @@ class CanvasTile {
       return;
     }
 
-    if (_chunks.length == 1) {
-      final p = _chunks[0].picture;
+    for (var i = 0; i < _chunks.length; i++) {
+      final p = _chunks[i].picture;
       if (p != null) {
         canvas.drawPicture(p);
       }
-      return;
-    }
-
-    if (picture != null) {
-      canvas.drawPicture(picture!);
     }
   }
 
@@ -334,11 +308,7 @@ class CanvasTile {
   void invalidatePictures() {
     image?.dispose();
     image = null;
-    if (_ownsCompositePicture) {
-      picture?.dispose();
-    }
-    picture = null;
-    _ownsCompositePicture = false;
+    hasRenderedPictures = false;
     isDirty = true;
     _needsTextureBake = true;
     for (var i = 0; i < _chunks.length; i++) {
@@ -349,11 +319,7 @@ class CanvasTile {
   void dispose() {
     image?.dispose();
     image = null;
-    if (_ownsCompositePicture) {
-      picture?.dispose();
-    }
-    picture = null;
-    _ownsCompositePicture = false;
+    hasRenderedPictures = false;
     for (final chunk in _chunks) {
       chunk.dispose();
     }
@@ -365,6 +331,39 @@ class CanvasTile {
 /// Gerenciador de Chunks / Tiles de 1024x1024 px (Padrão Indústria OneNote / Samsung Notes).
 /// Com Sub-Chunks Imutáveis e Baking Escalonado: permite 100.000 traços no canvas infinito com zero frame drops.
 class StrokePictureCache {
+  static final List<ui.Picture> _pendingDisposePictures = [];
+  static bool _disposeScheduled = false;
+
+  /// Adia o descarte de `ui.Picture` por 2 frames para garantir que a Raster Thread
+  /// concluiu o desenho do frame anterior antes de liberar recursos nativos.
+  static void safeDisposePicture(ui.Picture? picture) {
+    if (picture == null) return;
+    _pendingDisposePictures.add(picture);
+    if (_disposeScheduled) return;
+    _disposeScheduled = true;
+
+    void flush() {
+      final batch = List<ui.Picture>.from(_pendingDisposePictures);
+      _pendingDisposePictures.clear();
+      _disposeScheduled = false;
+      for (final p in batch) {
+        try {
+          p.dispose();
+        } catch (_) {}
+      }
+    }
+
+    try {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          flush();
+        });
+      });
+    } catch (_) {
+      Future<void>.delayed(const Duration(milliseconds: 34), flush);
+    }
+  }
+
   static const double tileSize = 1024.0;
   /// Máximo de tiles "assados" (toImageSync) por frame para evitar picos de latência.
   static const int _maxBakesPerFrame = 3;
@@ -474,17 +473,17 @@ class StrokePictureCache {
     final activePictureTiles = <CanvasTile>[];
     for (final column in _tiles.values) {
       for (final tile in column.values) {
-        if (tile.picture != null) {
+        if (tile.hasRenderedPictures) {
           activePictureTiles.add(tile);
         }
       }
     }
-    const maxActivePictureTiles = 64;
+    const maxActivePictureTiles = 128;
     if (activePictureTiles.length <= maxActivePictureTiles) return;
 
     activePictureTiles.sort((a, b) => a.lastUsedFrame.compareTo(b.lastUsedFrame));
     for (final tile in activePictureTiles.take(activePictureTiles.length - maxActivePictureTiles)) {
-      if (_frame - tile.lastUsedFrame > 60) {
+      if (_frame - tile.lastUsedFrame > 300) {
         tile.invalidatePictures();
       }
     }
@@ -733,21 +732,25 @@ class FreehandOutlineRenderer {
     bool isTapered = true,
     bool isLive = false,
     bool taperStart = true,
+    int startIndex = 0,
+    int? endIndex,
   }) {
     final path = Path();
-    final len = points.length;
+    final effectiveEnd = (endIndex ?? points.length).clamp(0, points.length);
+    final effectiveStart = startIndex.clamp(0, effectiveEnd);
+    final len = effectiveEnd - effectiveStart;
     if (len == 0) return path;
 
     if (len == 1) {
-      final p = points[0];
+      final p = points[effectiveStart];
       final r = (baseWidth * p.pressure.clamp(0.2, 1.8)) * 0.5;
       path.addOval(Rect.fromCircle(center: p.point, radius: math.max(0.8, r)));
       return path;
     }
 
     if (len == 2) {
-      final p0 = points[0].point;
-      final p1 = points[1].point;
+      final p0 = points[effectiveStart].point;
+      final p1 = points[effectiveStart + 1].point;
       final delta = p1 - p0;
       final dist = delta.distance;
       if (dist < 0.001) {
@@ -755,8 +758,8 @@ class FreehandOutlineRenderer {
         return path;
       }
       final normal = Offset(-delta.dy / dist, delta.dx / dist);
-      final r0 = (baseWidth * 0.5 * points[0].pressure.clamp(0.2, 1.8)).clamp(0.5, baseWidth * 2.0);
-      final r1 = (baseWidth * 0.5 * points[1].pressure.clamp(0.2, 1.8)).clamp(0.5, baseWidth * 2.0);
+      final r0 = (baseWidth * 0.5 * points[effectiveStart].pressure.clamp(0.2, 1.8)).clamp(0.5, baseWidth * 2.0);
+      final r1 = (baseWidth * 0.5 * points[effectiveStart + 1].pressure.clamp(0.2, 1.8)).clamp(0.5, baseWidth * 2.0);
 
       path.moveTo(p0.dx + normal.dx * r0, p0.dy + normal.dy * r0);
       path.lineTo(p1.dx + normal.dx * r1, p1.dy + normal.dy * r1);
@@ -780,17 +783,18 @@ class FreehandOutlineRenderer {
     double prevRadius = baseWidth * 0.5;
 
     for (int i = 0; i < len; i++) {
-      final curr = points[i].point;
+      final ptIdx = effectiveStart + i;
+      final curr = points[ptIdx].point;
       Offset tangent;
       if (i == 0) {
-        tangent = points[math.min(2, len - 1)].point - curr;
+        tangent = points[effectiveStart + math.min(2, len - 1)].point - curr;
       } else if (i == len - 1) {
-        tangent = curr - points[math.max(0, len - 3)].point;
+        tangent = curr - points[effectiveStart + math.max(0, len - 3)].point;
       } else {
-        final prev1 = points[i - 1].point;
-        final next1 = points[i + 1].point;
-        final prev2 = i >= 2 ? points[i - 2].point : prev1;
-        final next2 = i + 2 < len ? points[i + 2].point : next1;
+        final prev1 = points[ptIdx - 1].point;
+        final next1 = points[ptIdx + 1].point;
+        final prev2 = i >= 2 ? points[ptIdx - 2].point : prev1;
+        final next2 = i + 2 < len ? points[ptIdx + 2].point : next1;
         tangent = (next1 - prev1) * 0.7 + (next2 - prev2) * 0.3;
       }
 
@@ -830,7 +834,7 @@ class FreehandOutlineRenderer {
       }
       taper = taper.clamp(0.2, 1.0);
 
-      final double pFactor = points[i].pressure.clamp(0.15, 2.0);
+      final double pFactor = points[effectiveStart + i].pressure.clamp(0.15, 2.0);
       final double rawRadius = (baseWidth * 0.5 * pFactor * angleMod * taper).clamp(0.6, baseWidth * 2.5);
       final double radius = i == 0 ? rawRadius : (prevRadius * 0.4 + rawRadius * 0.6);
       prevRadius = radius;
@@ -890,6 +894,8 @@ class CommittedStrokesPainter extends CustomPainter {
   final Set<String>? hiddenStrokeIds;
   final Offset panOffset;
   final double zoomScale;
+  final ValueNotifier<Offset>? panNotifier;
+  final ValueNotifier<double>? zoomNotifier;
   final StrokePictureCache pictureCache;
   final bool isInteracting;
 
@@ -900,6 +906,8 @@ class CommittedStrokesPainter extends CustomPainter {
     this.hiddenStrokeIds,
     required this.panOffset,
     required this.zoomScale,
+    this.panNotifier,
+    this.zoomNotifier,
     required this.pictureCache,
     this.isInteracting = false,
     Listenable? repaint,
@@ -907,16 +915,18 @@ class CommittedStrokesPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final effPan = panNotifier?.value ?? panOffset;
+    final effZoom = zoomNotifier?.value ?? zoomScale;
 
     canvas.save();
-    canvas.translate(panOffset.dx, panOffset.dy);
-    canvas.scale(zoomScale);
+    canvas.translate(effPan.dx, effPan.dy);
+    canvas.scale(effZoom);
 
     final viewportRect = Rect.fromLTRB(
-      -panOffset.dx / zoomScale,
-      -panOffset.dy / zoomScale,
-      (-panOffset.dx + size.width) / zoomScale,
-      (-panOffset.dy + size.height) / zoomScale,
+      -effPan.dx / effZoom,
+      -effPan.dy / effZoom,
+      (-effPan.dx + size.width) / effZoom,
+      (-effPan.dy + size.height) / effZoom,
     );
 
     pictureCache.drawViewportToCanvas(
@@ -924,7 +934,7 @@ class CommittedStrokesPainter extends CustomPainter {
       viewportRect, 
       hiddenIds: hiddenStrokeIds,
       isInteracting: isInteracting,
-      zoomScale: zoomScale,
+      zoomScale: effZoom,
     );
 
     canvas.restore();
@@ -936,7 +946,9 @@ class CommittedStrokesPainter extends CustomPainter {
         oldDelegate.strokesCount != strokesCount ||
         oldDelegate.hiddenStrokeIds != hiddenStrokeIds ||
         oldDelegate.panOffset != panOffset ||
-        oldDelegate.zoomScale != zoomScale;
+        oldDelegate.zoomScale != zoomScale ||
+        oldDelegate.panNotifier != panNotifier ||
+        oldDelegate.zoomNotifier != zoomNotifier;
   }
 }
 
@@ -989,22 +1001,30 @@ class TransientStrokesPainter extends CustomPainter {
   final TransientStrokesPictureCache cache;
   final Offset panOffset;
   final double zoomScale;
+  final ValueNotifier<Offset>? panNotifier;
+  final ValueNotifier<double>? zoomNotifier;
   final ValueNotifier<int> updateNotifier;
 
   TransientStrokesPainter({
     required this.cache,
     required this.panOffset,
     required this.zoomScale,
+    this.panNotifier,
+    this.zoomNotifier,
     required this.updateNotifier,
-  }) : super(repaint: updateNotifier);
+    Listenable? repaint,
+  }) : super(repaint: repaint ?? updateNotifier);
 
   @override
   void paint(Canvas canvas, Size size) {
     if (!cache.hasStrokes) return;
 
+    final effPan = panNotifier?.value ?? panOffset;
+    final effZoom = zoomNotifier?.value ?? zoomScale;
+
     canvas.save();
-    canvas.translate(panOffset.dx, panOffset.dy);
-    canvas.scale(zoomScale);
+    canvas.translate(effPan.dx, effPan.dy);
+    canvas.scale(effZoom);
 
     cache.draw(canvas);
 
@@ -1015,6 +1035,8 @@ class TransientStrokesPainter extends CustomPainter {
   bool shouldRepaint(covariant TransientStrokesPainter oldDelegate) {
     return oldDelegate.panOffset != panOffset ||
         oldDelegate.zoomScale != zoomScale ||
+        oldDelegate.panNotifier != panNotifier ||
+        oldDelegate.zoomNotifier != zoomNotifier ||
         oldDelegate.cache.count != cache.count;
   }
 }
@@ -1123,9 +1145,9 @@ class ActiveStrokePainter extends CustomPainter {
     }
   }
 
-  static const int _liveChunkSize = 48;
+  static const int _liveChunkSize = 24;
   static const int _liveChunkOverlap = 6;
-  static const int _liveTipWindow = 10;
+  static const int _liveTipWindow = 8;
 
   void _paintChunkedPressureOutline(Canvas canvas, InkStroke stroke) {
     final pts = stroke.points;
@@ -1152,7 +1174,9 @@ class ActiveStrokePainter extends CustomPainter {
       final start = math.max(0, stroke.liveFrozenUpTo - _liveChunkOverlap);
       final end = stroke.liveFrozenUpTo + _liveChunkSize + 1;
       stroke.liveFrozenOutlines.add(FreehandOutlineRenderer.generateOutlinePath(
-        pts.sublist(start, end),
+        pts,
+        startIndex: start,
+        endIndex: end,
         baseWidth: stroke.strokeWidth,
         isTapered: isTapered,
         isLive: true,
@@ -1169,7 +1193,8 @@ class ActiveStrokePainter extends CustomPainter {
     final tailStart = math.max(0, stroke.liveFrozenUpTo - _liveChunkOverlap);
     canvas.drawPath(
       FreehandOutlineRenderer.generateOutlinePath(
-        pts.sublist(tailStart),
+        pts,
+        startIndex: tailStart,
         baseWidth: stroke.strokeWidth,
         isTapered: isTapered,
         isLive: true,

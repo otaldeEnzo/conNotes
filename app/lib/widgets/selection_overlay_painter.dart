@@ -27,7 +27,7 @@ class SelectedStrokesPictureCache {
       return;
     }
 
-    _picture?.dispose();
+    StrokePictureCache.safeDisposePicture(_picture);
     _picture = null;
 
     if (selectedIds.isEmpty) {
@@ -61,7 +61,7 @@ class SelectedStrokesPictureCache {
   }
 
   void invalidate() {
-    _picture?.dispose();
+    StrokePictureCache.safeDisposePicture(_picture);
     _picture = null;
     _cachedIds = null;
     _cachedStrokesVersion = null;
@@ -69,7 +69,7 @@ class SelectedStrokesPictureCache {
   }
 
   void dispose() {
-    _picture?.dispose();
+    StrokePictureCache.safeDisposePicture(_picture);
     _picture = null;
     _cachedIds = null;
     _cachedStrokesVersion = null;
@@ -85,8 +85,17 @@ class SelectionOverlayPainter extends CustomPainter {
   final NoteDocument note;
   final Offset panOffset;
   final double zoomScale;
+  final ValueNotifier<Offset>? panNotifier;
+  final ValueNotifier<double>? zoomNotifier;
   final ValueNotifier<int>? repaintNotifier;
   final SelectedStrokesPictureCache dragCache;
+
+  final Paint _selectFillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _selectBorderPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _glowPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _boxBorderPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _hudBgPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _hudBorderPaint = Paint()..style = PaintingStyle.stroke;
 
   SelectionOverlayPainter({
     this.selectionState,
@@ -94,26 +103,31 @@ class SelectionOverlayPainter extends CustomPainter {
     required this.note,
     required this.panOffset,
     required this.zoomScale,
+    this.panNotifier,
+    this.zoomNotifier,
     this.repaintNotifier,
     required this.dragCache,
-  }) : super(repaint: repaintNotifier);
+    Listenable? repaint,
+  }) : super(repaint: repaint ?? repaintNotifier);
 
   @override
   void paint(Canvas canvas, Size size) {
     final activeState = getSelectionState != null ? getSelectionState!() : (selectionState ?? const SelectionState());
+    final effPan = panNotifier?.value ?? panOffset;
+    final effZoom = zoomNotifier?.value ?? zoomScale;
 
     canvas.save();
-    canvas.translate(panOffset.dx, panOffset.dy);
-    canvas.scale(zoomScale);
+    canvas.translate(effPan.dx, effPan.dy);
+    canvas.scale(effZoom);
 
     // 1. Desenhar a área de seleção em andamento (Retângulo ou Laço)
     if (activeState.isSelectingArea) {
       if (activeState.type == SelectionType.rectangle &&
           activeState.startPoint != null &&
           activeState.currentPoint != null) {
-        _drawSelectingRect(canvas, Rect.fromPoints(activeState.startPoint!, activeState.currentPoint!));
+        _drawSelectingRect(canvas, Rect.fromPoints(activeState.startPoint!, activeState.currentPoint!), effZoom);
       } else if (activeState.type == SelectionType.lasso && activeState.lassoPoints.length > 1) {
-        _drawSelectingLasso(canvas, activeState.lassoPoints);
+        _drawSelectingLasso(canvas, activeState.lassoPoints, effZoom);
       }
     }
 
@@ -153,6 +167,7 @@ class SelectionOverlayPainter extends CustomPainter {
       _drawSelectionBox(
         canvas,
         activeBox,
+        effZoom,
         rotation: isResizing ? 0.0 : rotation,
         pivot: pivot,
         activeHandle: activeState.activeHandle,
@@ -162,37 +177,31 @@ class SelectionOverlayPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawSelectingRect(Canvas canvas, Rect rect) {
-    final fillPaint = Paint()
-      ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.08)
-      ..style = PaintingStyle.fill;
-    canvas.drawRect(rect, fillPaint);
+  void _drawSelectingRect(Canvas canvas, Rect rect, double effZoom) {
+    _selectFillPaint.color = MoscaroTokens.auroraBlue.withValues(alpha: 0.08);
+    canvas.drawRect(rect, _selectFillPaint);
 
-    final borderPaint = Paint()
+    _selectBorderPaint
       ..color = MoscaroTokens.auroraBlue
-      ..strokeWidth = 1.5 / zoomScale
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 1.5 / effZoom;
 
-    _drawDashedRect(canvas, rect, borderPaint);
+    _drawDashedRect(canvas, rect, _selectBorderPaint, effZoom);
   }
 
-  void _drawSelectingLasso(Canvas canvas, List<Offset> points) {
+  void _drawSelectingLasso(Canvas canvas, List<Offset> points, double effZoom) {
     final path = Path()..moveTo(points.first.dx, points.first.dy);
     for (int i = 1; i < points.length; i++) {
       path.lineTo(points[i].dx, points[i].dy);
     }
 
-    final fillPaint = Paint()
-      ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.06)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(path, fillPaint);
+    _selectFillPaint.color = MoscaroTokens.auroraBlue.withValues(alpha: 0.06);
+    canvas.drawPath(path, _selectFillPaint);
 
-    final borderPaint = Paint()
+    _selectBorderPaint
       ..color = MoscaroTokens.auroraBlue
-      ..strokeWidth = 1.5 / zoomScale
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 1.5 / effZoom;
 
-    _drawDashedPath(canvas, path, borderPaint);
+    _drawDashedPolyline(canvas, points, _selectBorderPaint, effZoom, fallbackPath: path);
   }
 
   static final Map<int, TextPainter> _degTextPainters = {};
@@ -200,7 +209,8 @@ class SelectionOverlayPainter extends CustomPainter {
 
   void _drawSelectionBox(
     Canvas canvas,
-    Rect bounds, {
+    Rect bounds,
+    double effZoom, {
     double rotation = 0.0,
     Offset? pivot,
     SelectionHandleType activeHandle = SelectionHandleType.none,
@@ -212,42 +222,40 @@ class SelectionOverlayPainter extends CustomPainter {
     if (rotation != 0.0) canvas.rotate(rotation);
     canvas.translate(-center.dx, -center.dy);
 
-    final inflated = bounds.inflate(6.0 / zoomScale);
-    final rrect = RRect.fromRectAndRadius(inflated, Radius.circular(8.0 / zoomScale));
+    final inflated = bounds.inflate(6.0 / effZoom);
+    final rrect = RRect.fromRectAndRadius(inflated, Radius.circular(8.0 / effZoom));
 
     // Halo Glow de Seleção Adaptado ao Tema Ativo
     final themeAccent = StemInkThemeAdapter.adaptStrokeColor(
       MoscaroTokens.auroraBlue,
       isLightTheme: MoscaroTokens.isLight,
     );
-    final glowPaint = Paint()
+    _glowPaint
       ..color = themeAccent.withValues(alpha: MoscaroTokens.isLight ? 0.35 : 0.25)
-      ..strokeWidth = 3.0 / zoomScale
-      ..style = PaintingStyle.stroke
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6.0 / zoomScale);
-    canvas.drawRRect(rrect, glowPaint);
+      ..strokeWidth = 3.0 / effZoom
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6.0 / effZoom);
+    canvas.drawRRect(rrect, _glowPaint);
 
     // Borda Neon Principal
-    final borderPaint = Paint()
+    _boxBorderPaint
       ..color = themeAccent
-      ..strokeWidth = 1.6 / zoomScale
-      ..style = PaintingStyle.stroke;
-    canvas.drawRRect(rrect, borderPaint);
+      ..strokeWidth = 1.6 / effZoom;
+    canvas.drawRRect(rrect, _boxBorderPaint);
 
 
     // HUD Moscaro de Graus em Rotação (Exibido no topo da seleção durante rotação ativa)
     if (rotation != 0.0 || activeHandle == SelectionHandleType.rotation) {
       final deg = ((rotation * 180.0 / math.pi) % 360.0).round();
-      if (_degCachedZoom != zoomScale) {
+      if (_degCachedZoom != effZoom) {
         _degTextPainters.clear();
-        _degCachedZoom = zoomScale;
+        _degCachedZoom = effZoom;
       }
       final textPainter = _degTextPainters.putIfAbsent(deg, () {
         final textSpan = TextSpan(
           text: '$deg°',
           style: TextStyle(
             color: MoscaroTokens.auroraBlue,
-            fontSize: 12.0 / zoomScale,
+            fontSize: 12.0 / effZoom,
             fontWeight: FontWeight.bold,
           ),
         );
@@ -257,24 +265,21 @@ class SelectionOverlayPainter extends CustomPainter {
         )..layout();
       });
 
-      final hudCenter = Offset(inflated.center.dx, inflated.top - (20.0 / zoomScale));
+      final hudCenter = Offset(inflated.center.dx, inflated.top - (20.0 / effZoom));
       final hudRect = Rect.fromCenter(
         center: hudCenter,
-        width: textPainter.width + 12.0 / zoomScale,
-        height: textPainter.height + 6.0 / zoomScale,
+        width: textPainter.width + 12.0 / effZoom,
+        height: textPainter.height + 6.0 / effZoom,
       );
 
-      final hudBgPaint = Paint()
-        ..color = MoscaroTokens.backgroundSurface.withValues(alpha: 0.9)
-        ..style = PaintingStyle.fill;
-      final hudBorderPaint = Paint()
+      _hudBgPaint.color = MoscaroTokens.backgroundSurface.withValues(alpha: 0.9);
+      _hudBorderPaint
         ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
-        ..strokeWidth = 1.0 / zoomScale
-        ..style = PaintingStyle.stroke;
+        ..strokeWidth = 1.0 / effZoom;
 
-      final hudRRect = RRect.fromRectAndRadius(hudRect, Radius.circular(6.0 / zoomScale));
-      canvas.drawRRect(hudRRect, hudBgPaint);
-      canvas.drawRRect(hudRRect, hudBorderPaint);
+      final hudRRect = RRect.fromRectAndRadius(hudRect, Radius.circular(6.0 / effZoom));
+      canvas.drawRRect(hudRRect, _hudBgPaint);
+      canvas.drawRRect(hudRRect, _hudBorderPaint);
 
       textPainter.paint(
         canvas,
@@ -309,29 +314,98 @@ class SelectionOverlayPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawDashedRect(Canvas canvas, Rect rect, Paint paint) {
-    final path = Path()..addRect(rect);
-    _drawDashedPath(canvas, path, paint);
-  }
-
-  void _drawDashedPath(Canvas canvas, Path path, Paint paint) {
-    final double dashWidth = 6.0 / zoomScale;
-    final double dashSpace = 4.0 / zoomScale;
+  void _drawDashedRect(Canvas canvas, Rect rect, Paint paint, double effZoom) {
+    final double dashWidth = 6.0 / effZoom;
+    final double dashSpace = 4.0 / effZoom;
     final double step = dashWidth + dashSpace;
 
-    // Otimização: Se houverem muitos dashes (excesso de drawPath calls), cai para linha sólida
-    for (final metric in path.computeMetrics()) {
-      if (metric.length / step > 300) {
-        canvas.drawPath(path, paint);
-        continue;
+    // Fallback para linha sólida se houver excesso de dashes
+    final perimeter = (rect.width + rect.height) * 2.0;
+    if (perimeter / step > 300) {
+      canvas.drawRect(rect, paint);
+      return;
+    }
+
+    _drawDashedLine(canvas, rect.topLeft, rect.topRight, dashWidth, dashSpace, paint);
+    _drawDashedLine(canvas, rect.topRight, rect.bottomRight, dashWidth, dashSpace, paint);
+    _drawDashedLine(canvas, rect.bottomRight, rect.bottomLeft, dashWidth, dashSpace, paint);
+    _drawDashedLine(canvas, rect.bottomLeft, rect.topLeft, dashWidth, dashSpace, paint);
+  }
+
+  void _drawDashedLine(Canvas canvas, Offset start, Offset end, double dashWidth, double dashSpace, Paint paint) {
+    final dx = end.dx - start.dx;
+    final dy = end.dy - start.dy;
+    final totalLen = math.sqrt(dx * dx + dy * dy);
+    if (totalLen <= 0.0001) return;
+
+    final ux = dx / totalLen;
+    final uy = dy / totalLen;
+    final step = dashWidth + dashSpace;
+    double dist = 0.0;
+
+    while (dist < totalLen) {
+      final nextDist = math.min(dist + dashWidth, totalLen);
+      canvas.drawLine(
+        Offset(start.dx + ux * dist, start.dy + uy * dist),
+        Offset(start.dx + ux * nextDist, start.dy + uy * nextDist),
+        paint,
+      );
+      dist += step;
+    }
+  }
+
+  void _drawDashedPolyline(
+    Canvas canvas,
+    List<Offset> points,
+    Paint paint,
+    double effZoom, {
+    Path? fallbackPath,
+  }) {
+    if (points.length < 2) return;
+    final double dashWidth = 6.0 / effZoom;
+    final double dashSpace = 4.0 / effZoom;
+
+    double totalLen = 0.0;
+    for (int i = 0; i < points.length - 1; i++) {
+      totalLen += (points[i + 1] - points[i]).distance;
+    }
+    if (totalLen / (dashWidth + dashSpace) > 300) {
+      if (fallbackPath != null) {
+        canvas.drawPath(fallbackPath, paint);
       }
-      
-      double distance = 0.0;
-      while (distance < metric.length) {
-        final double nextDistance = math.min(distance + dashWidth, metric.length);
-        final extractPath = metric.extractPath(distance, nextDistance);
-        canvas.drawPath(extractPath, paint);
-        distance += step;
+      return;
+    }
+
+    bool drawing = true;
+    double remaining = dashWidth;
+
+    for (int i = 0; i < points.length - 1; i++) {
+      final p0 = points[i];
+      final p1 = points[i + 1];
+      final dx = p1.dx - p0.dx;
+      final dy = p1.dy - p0.dy;
+      final segLen = math.sqrt(dx * dx + dy * dy);
+      if (segLen <= 0.0001) continue;
+
+      final ux = dx / segLen;
+      final uy = dy / segLen;
+      double pos = 0.0;
+
+      while (pos < segLen) {
+        final advance = math.min(remaining, segLen - pos);
+        if (drawing) {
+          canvas.drawLine(
+            Offset(p0.dx + ux * pos, p0.dy + uy * pos),
+            Offset(p0.dx + ux * (pos + advance), p0.dy + uy * (pos + advance)),
+            paint,
+          );
+        }
+        pos += advance;
+        remaining -= advance;
+        if (remaining <= 0.0001) {
+          drawing = !drawing;
+          remaining = drawing ? dashWidth : dashSpace;
+        }
       }
     }
   }
@@ -340,6 +414,8 @@ class SelectionOverlayPainter extends CustomPainter {
   bool shouldRepaint(covariant SelectionOverlayPainter oldDelegate) {
     return oldDelegate.panOffset != panOffset ||
            oldDelegate.zoomScale != zoomScale ||
+           oldDelegate.panNotifier != panNotifier ||
+           oldDelegate.zoomNotifier != zoomNotifier ||
            oldDelegate.selectionState != selectionState;
   }
 }

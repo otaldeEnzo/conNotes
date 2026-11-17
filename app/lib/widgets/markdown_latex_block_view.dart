@@ -125,7 +125,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
   List<ParsedContentBlock>? _cachedParsedBlocks;
   final Map<String, Widget> _cachedBlockWidgetsByKey = {};
 
-  String _blockCacheKey(ParsedContentBlock block) => '${block.type.name}:${block.rawText}';
+  String _blockCacheKey(ParsedContentBlock block) => '${block.index}:${block.type.name}:${block.rawText}';
 
   bool _isCacheValid(bool isLight, Color textPrimary, Color themeAccent, String fontFamily, double fontSize) {
     return _lastParsedContent == widget.card.content &&

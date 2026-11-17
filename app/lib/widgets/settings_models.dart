@@ -264,6 +264,7 @@ class AppSettingsState {
   final double gridSpacing;
   final bool enableMouseGlow;
   final double mouseGlowRadius;
+  final String defaultBackgroundType;
 
   // 3. Caneta & Stylus / Mesa Digitalizadora
   final double rdpSmoothingTolerance;
@@ -344,6 +345,7 @@ class AppSettingsState {
     this.gridSpacing = 28.0,
     this.enableMouseGlow = true,
     this.mouseGlowRadius = 120.0,
+    this.defaultBackgroundType = 'dotGrid',
     this.rdpSmoothingTolerance = 0.35,
     this.pressureSensitivity = 1.0,
     this.drawAndHoldDurationMs = 400,
@@ -412,6 +414,7 @@ class AppSettingsState {
     double? gridSpacing,
     bool? enableMouseGlow,
     double? mouseGlowRadius,
+    String? defaultBackgroundType,
     double? rdpSmoothingTolerance,
     double? pressureSensitivity,
     int? drawAndHoldDurationMs,
@@ -585,6 +588,7 @@ class AppSettingsState {
       'enablePdfAiExplainDiagram': enablePdfAiExplainDiagram,
       'enablePdfAiFlashcards': enablePdfAiFlashcards,
       'noteSummaryEngine': noteSummaryEngine.name,
+      'defaultBackgroundType': defaultBackgroundType,
     };
   }
 
@@ -679,6 +683,7 @@ class AppSettingsState {
       gridSpacing: (json['gridSpacing'] as num?)?.toDouble() ?? 28.0,
       enableMouseGlow: json['enableMouseGlow'] as bool? ?? true,
       mouseGlowRadius: (json['mouseGlowRadius'] as num?)?.toDouble() ?? 120.0,
+      defaultBackgroundType: json['defaultBackgroundType'] as String? ?? 'dotGrid',
       rdpSmoothingTolerance: (json['rdpSmoothingTolerance'] as num?)?.toDouble() ?? 0.35,
       pressureSensitivity: (json['pressureSensitivity'] as num?)?.toDouble() ?? 1.0,
       drawAndHoldDurationMs: json['drawAndHoldDurationMs'] as int? ?? 400,

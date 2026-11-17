@@ -422,6 +422,20 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     double distance = 0.0,
     bool isVisible = true,
   }) {
+    final nextVisible = isVisible && position != null;
+    final prev = _hoverNotifier.value;
+    if (!nextVisible && !prev.isVisible) {
+      return;
+    }
+    if (nextVisible &&
+        prev.isVisible &&
+        prev.position != null &&
+        prev.buttons == buttons &&
+        prev.deviceKind == deviceKind &&
+        (prev.position! - position).distanceSquared < 0.25) {
+      return;
+    }
+
     final isBarrel = _isPrimaryBarrelPressed(buttons) || _isSecondaryBarrelPressed(buttons);
     final isInverted = deviceKind == PointerDeviceKind.invertedStylus;
     final barrelAction = _getEffectiveStylusAction(buttons, deviceKind);
@@ -439,7 +453,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
       isBarrelButton: isBarrel || _isPrimaryBarrelToggleActive || _isSecondaryBarrelToggleActive,
       isInvertedStylus: isInverted,
       activeBarrelAction: barrelAction,
-      isVisible: isVisible && position != null,
+      isVisible: nextVisible,
     );
   }
   void _updateCursorForSelection(Offset canvasPoint) {
@@ -995,8 +1009,13 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
           }
 
+          final isPanningMove = _isMultiTouching ||
+              event.buttons == 4 ||
+              (event.buttons & kMiddleMouseButton != 0) ||
+              (_isActionExecuting && _currentActiveAction == StylusBarrelAction.pan);
+
           _lastPointerLocalPosition = event.localPosition;
-          if (!_inkHandler.isDrawing) {
+          if (!_inkHandler.isDrawing && !isPanningMove) {
             ctx.updateMousePos(event.localPosition);
           }
 
@@ -1082,7 +1101,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
 
           final effectiveAction = _getEffectiveStylusAction(event.buttons, event.kind);
-          if (!_inkHandler.isDrawing) {
+          if (!_inkHandler.isDrawing && !isPanningMove) {
             _updateHoverState(
               position: event.localPosition,
               deviceKind: event.kind,
@@ -1581,228 +1600,165 @@ class _CanvasHoverFeedbackOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        hoverNotifier,
-        MoscaroThemeController.instance,
-        SettingsService.instance,
-      ]),
-      builder: (context, _) {
-        final settings = SettingsService.instance.currentSettings;
-        if (!settings.enableStylusHoverPreview) {
-          return const SizedBox.shrink();
-        }
-
-        final hoverState = hoverNotifier.value;
-        if (!hoverState.isVisible || hoverState.position == null) {
-          return const SizedBox.shrink();
-        }
-
-        // Oculta o retículo de hover quando a caneta estiver tocando a tela/escrevendo (pressão > 0)
-        // para evitar o círculo expansivo intrusivo sob a ponta física da caneta.
-        if (hoverState.pressure > 0.0 && !hoverState.isTemporaryEraser && !hoverState.isInvertedStylus) {
-          return const SizedBox.shrink();
-        }
-
-        final pos = hoverState.position!;
-        final zoom = canvasContext.zoomScale;
-
-        // Determinar ferramenta efetiva em tempo real
-        String effectiveTool = canvasContext.activeTool;
-        final barrelAction = hoverState.activeBarrelAction;
-
-        if (hoverState.isInvertedStylus) {
-          effectiveTool = 'eraser';
-        } else if (barrelAction != null && barrelAction != StylusBarrelAction.disabled) {
-          switch (barrelAction) {
-            case StylusBarrelAction.strokeEraser:
-            case StylusBarrelAction.pixelEraser:
-              effectiveTool = 'eraser';
-              break;
-            case StylusBarrelAction.selectionLasso:
-            case StylusBarrelAction.selectionRect:
-              effectiveTool = 'select';
-              break;
-            case StylusBarrelAction.colorPicker:
-              effectiveTool = 'colorPicker';
-              break;
-            case StylusBarrelAction.pan:
-              effectiveTool = 'pan';
-              break;
-            case StylusBarrelAction.disabled:
-              break;
-          }
-        }
-
-        final isEraser = effectiveTool == 'eraser' ||
-            hoverState.isTemporaryEraser ||
-            hoverState.isInvertedStylus;
-
-        final isPixelEraser = barrelAction == StylusBarrelAction.pixelEraser;
-
-        final theme = MoscaroThemeController.instance.currentTheme;
-        final accentPrimary = theme.accentPrimary;
-        final accentSecondary = theme.accentSecondary;
-
-        // Cálculo do Raio do Retículo Minimalista Moscaro (Precision Micro-Dot)
-        double ringRadius = 10.0;
-        if (effectiveTool == 'pen' || effectiveTool == 'shapes') {
-          // Espessura exata da ponta da caneta em pixels de tela
-          ringRadius = math.max(2.5, (activePenPreset.strokeWidth * zoom) / 2.0);
-        } else if (isEraser) {
-          ringRadius = math.max(12.0, (canvasContext.eraserRadius * zoom));
-        } else if (effectiveTool == 'laser') {
-          ringRadius = 7.0;
-        } else if (effectiveTool == 'select') {
-          ringRadius = 10.0;
-        } else if (effectiveTool == 'colorPicker') {
-          ringRadius = 10.0;
-        } else if (effectiveTool == 'pan') {
-          ringRadius = 10.0;
-        }
-
-        return RepaintBoundary(
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _HoverRingCustomPainter(
-              center: pos,
-              radius: ringRadius,
-              effectiveTool: effectiveTool,
-              isEraser: isEraser,
-              isPixelEraser: isPixelEraser,
-              penColor: activePenPreset.color,
-              accentPrimary: accentPrimary,
-              accentSecondary: accentSecondary,
-              borderGlowColor: theme.borderGlowColor,
-              pressure: hoverState.pressure,
-            ),
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: CustomPaint(
+        size: Size.infinite,
+        painter: _HoverRingCustomPainter(
+          hoverNotifier: hoverNotifier,
+          canvasContext: canvasContext,
+          activePenPreset: activePenPreset,
+          repaint: Listenable.merge([
+            hoverNotifier,
+            MoscaroThemeController.instance,
+            SettingsService.instance,
+          ]),
+        ),
+      ),
     );
   }
 }
 
 /// CustomPainter para desenhar os anéis luminosos e retículos de alta precisão.
 class _HoverRingCustomPainter extends CustomPainter {
-  final Offset center;
-  final double radius;
-  final String effectiveTool;
-  final bool isEraser;
-  final bool isPixelEraser;
-  final Color penColor;
-  final Color accentPrimary;
-  final Color accentSecondary;
-  final Color borderGlowColor;
-  final double pressure;
+  final ValueNotifier<CanvasHoverState> hoverNotifier;
+  final CanvasInputContext canvasContext;
+  final PenSlotPreset activePenPreset;
+
+  final Paint _ringPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _borderPaint = Paint()..style = PaintingStyle.stroke;
 
   _HoverRingCustomPainter({
-    required this.center,
-    required this.radius,
-    required this.effectiveTool,
-    required this.isEraser,
-    this.isPixelEraser = false,
-    required this.penColor,
-    required this.accentPrimary,
-    required this.accentSecondary,
-    required this.borderGlowColor,
-    required this.pressure,
-  });
+    required this.hoverNotifier,
+    required this.canvasContext,
+    required this.activePenPreset,
+    Listenable? repaint,
+  }) : super(repaint: repaint ?? hoverNotifier);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final settings = SettingsService.instance.currentSettings;
+    if (!settings.enableStylusHoverPreview) return;
+
+    final hoverState = hoverNotifier.value;
+    if (!hoverState.isVisible || hoverState.position == null) return;
+
+    // Oculta o retículo de hover quando a caneta estiver tocando a tela/escrevendo (pressão > 0)
+    // para evitar o círculo expansivo intrusivo sob a ponta física da caneta.
+    if (hoverState.pressure > 0.0 && !hoverState.isTemporaryEraser && !hoverState.isInvertedStylus) {
+      return;
+    }
+
+    final center = hoverState.position!;
+    final zoom = canvasContext.zoomScale;
+
+    String effectiveTool = canvasContext.activeTool;
+    final barrelAction = hoverState.activeBarrelAction;
+
+    if (hoverState.isInvertedStylus) {
+      effectiveTool = 'eraser';
+    } else if (barrelAction != null && barrelAction != StylusBarrelAction.disabled) {
+      switch (barrelAction) {
+        case StylusBarrelAction.strokeEraser:
+        case StylusBarrelAction.pixelEraser:
+          effectiveTool = 'eraser';
+          break;
+        case StylusBarrelAction.selectionLasso:
+        case StylusBarrelAction.selectionRect:
+          effectiveTool = 'select';
+          break;
+        case StylusBarrelAction.colorPicker:
+          effectiveTool = 'colorPicker';
+          break;
+        case StylusBarrelAction.pan:
+          effectiveTool = 'pan';
+          break;
+        case StylusBarrelAction.disabled:
+          break;
+      }
+    }
+
+    final isEraser = effectiveTool == 'eraser' ||
+        hoverState.isTemporaryEraser ||
+        hoverState.isInvertedStylus;
+
     if (isEraser) {
       return;
     }
 
-    if (effectiveTool == 'laser') {
-      final laserHalo = Paint()
-        ..color = const Color(0xFFFF0055).withValues(alpha: 0.35)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(center, 6.0, laserHalo);
+    double radius = 10.0;
+    if (effectiveTool == 'pen' || effectiveTool == 'shapes') {
+      radius = math.max(2.5, (activePenPreset.strokeWidth * zoom) / 2.0);
+    } else if (effectiveTool == 'laser') {
+      radius = 7.0;
+    }
 
-      final laserDot = Paint()
-        ..color = const Color(0xFFFF2A6D)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(center, 2.5, laserDot);
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final accentPrimary = theme.accentPrimary;
+    final penColor = activePenPreset.color;
+
+    if (effectiveTool == 'laser') {
+      _fillPaint.color = const Color(0xFFFF0055).withValues(alpha: 0.35);
+      canvas.drawCircle(center, 6.0, _fillPaint);
+
+      _fillPaint.color = const Color(0xFFFF2A6D);
+      canvas.drawCircle(center, 2.5, _fillPaint);
       return;
     }
 
     if (effectiveTool == 'select') {
-      // Retículo de Seleção: Anel ultra-fino e micro-ponto nítido
-      final selectPaint = Paint()
+      _ringPaint
         ..color = accentPrimary.withValues(alpha: 0.75)
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0;
-      canvas.drawCircle(center, radius, selectPaint);
+      canvas.drawCircle(center, radius, _ringPaint);
 
-      final corePaint = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(center, 1.2, corePaint);
+      _fillPaint.color = Colors.white;
+      canvas.drawCircle(center, 1.2, _fillPaint);
       return;
     }
 
     if (effectiveTool == 'colorPicker') {
-      // Retículo de conta-gotas / amostragem de cor
-      final ringPaint = Paint()
+      _ringPaint
         ..color = accentPrimary
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2;
-      canvas.drawCircle(center, radius, ringPaint);
+      canvas.drawCircle(center, radius, _ringPaint);
 
-      // Ponto de visualização da cor ativa
-      final previewPaint = Paint()
-        ..color = penColor
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(center, 3.5, previewPaint);
+      _fillPaint.color = penColor;
+      canvas.drawCircle(center, 3.5, _fillPaint);
 
-      final innerBorder = Paint()
+      _borderPaint
         ..color = Colors.white.withValues(alpha: 0.8)
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 0.8;
-      canvas.drawCircle(center, 3.5, innerBorder);
+      canvas.drawCircle(center, 3.5, _borderPaint);
       return;
     }
 
     if (effectiveTool == 'pan') {
-      final panRing = Paint()
+      _ringPaint
         ..color = accentPrimary.withValues(alpha: 0.6)
-        ..style = PaintingStyle.stroke
         ..strokeWidth = 1.0;
-      canvas.drawCircle(center, radius, panRing);
+      canvas.drawCircle(center, radius, _ringPaint);
 
-      final core = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(center, 1.2, core);
+      _fillPaint.color = Colors.white;
+      canvas.drawCircle(center, 1.2, _fillPaint);
       return;
     }
 
     // Feedback da Caneta / Formas: Anel na espessura exata da caneta + micro-ponto de precisão
-    final ringPaint = Paint()
+    _ringPaint
       ..color = penColor.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
       ..strokeWidth = 0.9;
-    canvas.drawCircle(center, radius, ringPaint);
+    canvas.drawCircle(center, radius, _ringPaint);
 
-    // Micro-retículo de alta precisão no centro
-    final centerDotPaint = Paint()
-      ..color = penColor.computeLuminance() > 0.6 ? Colors.black87 : Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 1.2, centerDotPaint);
+    _fillPaint.color = penColor.computeLuminance() > 0.6 ? Colors.black87 : Colors.white;
+    canvas.drawCircle(center, 1.2, _fillPaint);
   }
 
   @override
   bool shouldRepaint(covariant _HoverRingCustomPainter oldDelegate) {
-    return oldDelegate.center != center ||
-        oldDelegate.radius != radius ||
-        oldDelegate.effectiveTool != effectiveTool ||
-        oldDelegate.isEraser != isEraser ||
-        oldDelegate.isPixelEraser != isPixelEraser ||
-        oldDelegate.penColor != penColor ||
-        oldDelegate.accentPrimary != accentPrimary ||
-        oldDelegate.pressure != pressure;
+    return oldDelegate.hoverNotifier != hoverNotifier ||
+        oldDelegate.canvasContext != canvasContext ||
+        oldDelegate.activePenPreset != activePenPreset;
   }
 }
 

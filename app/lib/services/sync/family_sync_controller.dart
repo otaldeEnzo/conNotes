@@ -952,26 +952,7 @@ class FamilySyncController extends ChangeNotifier {
         }
         break;
       case 'strokesBatchAdded':
-        final batch = op.payload['strokes'];
-        if (batch is List) {
-          final noteTitle = op.payload['note_title'];
-          for (final raw in batch) {
-            if (raw is Map) {
-              final addedId = raw['id']?.toString();
-              if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
-                _applyRemoteStroke(SyncOperationModel(
-                  type: 'strokeAdded',
-                  noteId: op.noteId,
-                  payload: {
-                    if (noteTitle != null) 'note_title': noteTitle,
-                    'stroke': Map<String, dynamic>.from(raw),
-                  },
-                  hlc: op.hlc,
-                ));
-              }
-            }
-          }
-        }
+        _applyRemoteStrokesBatch(op);
         break;
       case 'strokesRemoved':
         final removedIds = op.payload['stroke_ids'];
@@ -1435,6 +1416,35 @@ class FamilySyncController extends ChangeNotifier {
     );
   }
 
+  Future<void> _applyRemoteStrokesBatch(SyncOperationModel op) async {
+    final batch = op.payload['strokes'];
+    if (batch is! List || batch.isEmpty) return;
+
+    final note = await _ensureNoteExists(
+      op.noteId,
+      title: op.payload['note_title'] as String?,
+    );
+
+    try {
+      final strokesToAdd = <InkStroke>[];
+      for (final raw in batch) {
+        if (raw is Map) {
+          final map = Map<String, dynamic>.from(raw);
+          final addedId = map['id']?.toString();
+          if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
+            strokesToAdd.add(InkStroke.fromJson(map));
+          }
+        }
+      }
+
+      if (strokesToAdd.isNotEmpty) {
+        note.addAllStrokes(strokesToAdd);
+        CanvasHistoryController.instance.incrementStrokesVersion();
+        await WorkspaceStorageService.instance.saveNoteNow(note);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _applyRemoteStroke(SyncOperationModel op) async {
     final note = await _ensureNoteExists(
       op.noteId,
@@ -1612,21 +1622,46 @@ class FamilySyncController extends ChangeNotifier {
         }
       }
     }
+    final previousOnlineIds = Set<String>.from(_currentlyOnlinePeerIds);
     _currentlyOnlinePeerIds = activePeers
         .map((p) => p.id)
         .where((id) => id != deviceId && authorizedMemberIds.contains(id))
         .toSet();
 
+    final bool peerStateChanged = newPeerFound ||
+        newPeerOnline ||
+        shouldSaveState ||
+        !setEquals(previousOnlineIds, _currentlyOnlinePeerIds) ||
+        _didPeerListChange(_familyMembers, updatedMembers);
+
     _familyMembers = updatedMembers;
     if (shouldSaveState) {
       _saveSyncState();
     }
-    notifyListeners();
+    if (peerStateChanged) {
+      notifyListeners();
+    }
 
     if (newPeerFound || newPeerOnline) {
       broadcastAiKeys();
       requestSyncCatchUp();
     }
+  }
+
+  bool _didPeerListChange(List<SyncDeviceModel> oldList, List<SyncDeviceModel> newList) {
+    if (oldList.length != newList.length) return true;
+    for (int i = 0; i < oldList.length; i++) {
+      final a = oldList[i];
+      final b = newList[i];
+      if (a.id != b.id ||
+          a.name != b.name ||
+          a.formFactor != b.formFactor ||
+          a.transportType != b.transportType ||
+          a.isCurrentDevice != b.isCurrentDevice) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _startTransport() async {

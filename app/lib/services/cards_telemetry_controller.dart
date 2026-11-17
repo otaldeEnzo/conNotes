@@ -282,6 +282,9 @@ class CardsTelemetryController extends ChangeNotifier {
     List<CanvasCardModel>? cards,
     bool? isInteractingWithCard,
   }) {
+    if (!isOverlayActive && !telemetryNotifier.hasListeners) {
+      return;
+    }
     CardHoverZone detectedZone = current.hoverZone;
     CanvasCardModel? detectedCard = current.cardUnderPointer;
 
