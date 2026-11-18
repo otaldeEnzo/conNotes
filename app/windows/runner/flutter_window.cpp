@@ -173,10 +173,95 @@ static LRESULT CALLBACK FlutterChildSubclassProc(
   return DefSubclassProc(hWnd, uMsg, wParam, lParam);
 }
 
+static constexpr const wchar_t kWindowBoundsRegKey[] = L"Software\\conNotes\\WindowBounds";
+static bool g_bounds_restored = false;
+
+static void SaveWindowBoundsToRegistry(HWND hwnd) {
+  if (!hwnd || !g_bounds_restored || !IsWindowVisible(hwnd) || IsIconic(hwnd)) {
+    return;
+  }
+  HKEY hKey = nullptr;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, kWindowBoundsRegKey, 0, nullptr,
+                      REG_OPTION_NON_VOLATILE, KEY_WRITE, nullptr, &hKey, nullptr) != ERROR_SUCCESS) {
+    return;
+  }
+  const DWORD maximized = (IsZoomed(hwnd) != FALSE) ? 1 : 0;
+  RegSetValueExW(hKey, L"maximized", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&maximized), sizeof(DWORD));
+
+  if (!maximized) {
+    RECT r{};
+    if (GetWindowRect(hwnd, &r)) {
+      const DWORD x = static_cast<DWORD>(static_cast<int32_t>(r.left));
+      const DWORD y = static_cast<DWORD>(static_cast<int32_t>(r.top));
+      const DWORD w = static_cast<DWORD>(static_cast<int32_t>(r.right - r.left));
+      const DWORD h = static_cast<DWORD>(static_cast<int32_t>(r.bottom - r.top));
+      if (static_cast<int32_t>(w) >= 800 && static_cast<int32_t>(h) >= 550) {
+        RegSetValueExW(hKey, L"x", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&x), sizeof(DWORD));
+        RegSetValueExW(hKey, L"y", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&y), sizeof(DWORD));
+        RegSetValueExW(hKey, L"width", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&w), sizeof(DWORD));
+        RegSetValueExW(hKey, L"height", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&h), sizeof(DWORD));
+      }
+    }
+  }
+  RegCloseKey(hKey);
+}
+
+static bool LoadAndApplyWindowBoundsFromRegistry(HWND hwnd, bool* out_maximized) {
+  if (out_maximized) *out_maximized = false;
+  if (!hwnd) return false;
+  HKEY hKey = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, kWindowBoundsRegKey, 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+    return false;
+  }
+  auto read_int = [&](const wchar_t* name, int* out_val) -> bool {
+    DWORD val = 0;
+    DWORD size = sizeof(DWORD);
+    DWORD type = 0;
+    if (RegQueryValueExW(hKey, name, nullptr, &type, reinterpret_cast<BYTE*>(&val), &size) == ERROR_SUCCESS &&
+        type == REG_DWORD) {
+      *out_val = static_cast<int>(static_cast<int32_t>(val));
+      return true;
+    }
+    return false;
+  };
+  int x = 0, y = 0, w = 0, h = 0, max_val = 0;
+  const bool has_rect = read_int(L"x", &x) && read_int(L"y", &y) &&
+                        read_int(L"width", &w) && read_int(L"height", &h);
+  read_int(L"maximized", &max_val);
+  RegCloseKey(hKey);
+
+  if (!has_rect || w < 800 || h < 550) {
+    return false;
+  }
+  RECT target{x, y, x + w, y + h};
+  HMONITOR mon = MonitorFromRect(&target, MONITOR_DEFAULTTONULL);
+  if (!mon) {
+    mon = MonitorFromRect(&target, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(MONITORINFO);
+    if (GetMonitorInfo(mon, &mi)) {
+      const RECT& wa = mi.rcWork;
+      int max_w = wa.right - wa.left;
+      int max_h = wa.bottom - wa.top;
+      if (w > max_w) w = max_w;
+      if (h > max_h) h = max_h;
+      x = wa.left + (max_w - w) / 2;
+      y = wa.top + (max_h - h) / 2;
+    }
+  }
+  SetWindowPos(hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+  if (out_maximized) *out_maximized = (max_val != 0);
+  return true;
+}
+
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
+
+  g_bounds_restored = false;
+  bool restore_maximized = false;
+  LoadAndApplyWindowBoundsFromRegistry(GetHandle(), &restore_maximized);
 
   RECT frame = GetClientArea();
 
@@ -226,16 +311,35 @@ bool FlutterWindow::OnCreate() {
         } else if (call.method_name() == "is_maximized") {
           result->Success(flutter::EncodableValue(IsZoomed(top_hwnd) != FALSE));
         } else if (call.method_name() == "get_window_bounds") {
-          WINDOWPLACEMENT wp{};
-          wp.length = sizeof(WINDOWPLACEMENT);
-          if (GetWindowPlacement(top_hwnd, &wp)) {
-            const RECT& r = wp.rcNormalPosition;
+          const bool is_maximized = IsZoomed(top_hwnd) != FALSE;
+          RECT r{};
+          bool ok = false;
+          if (!is_maximized) {
+            ok = GetWindowRect(top_hwnd, &r) != FALSE;
+          } else {
+            WINDOWPLACEMENT wp{};
+            wp.length = sizeof(WINDOWPLACEMENT);
+            if (GetWindowPlacement(top_hwnd, &wp)) {
+              r = wp.rcNormalPosition;
+              // rcNormalPosition is in workspace coordinates; convert to screen coordinates
+              HMONITOR mon = MonitorFromWindow(top_hwnd, MONITOR_DEFAULTTONEAREST);
+              MONITORINFO mi{};
+              mi.cbSize = sizeof(MONITORINFO);
+              if (GetMonitorInfo(mon, &mi)) {
+                const int dx = mi.rcWork.left - mi.rcMonitor.left;
+                const int dy = mi.rcWork.top - mi.rcMonitor.top;
+                OffsetRect(&r, dx, dy);
+              }
+              ok = true;
+            }
+          }
+          if (ok) {
             flutter::EncodableMap bounds;
             bounds[flutter::EncodableValue("x")] = flutter::EncodableValue(static_cast<int>(r.left));
             bounds[flutter::EncodableValue("y")] = flutter::EncodableValue(static_cast<int>(r.top));
             bounds[flutter::EncodableValue("width")] = flutter::EncodableValue(static_cast<int>(r.right - r.left));
             bounds[flutter::EncodableValue("height")] = flutter::EncodableValue(static_cast<int>(r.bottom - r.top));
-            bounds[flutter::EncodableValue("maximized")] = flutter::EncodableValue(IsZoomed(top_hwnd) != FALSE);
+            bounds[flutter::EncodableValue("maximized")] = flutter::EncodableValue(is_maximized);
             result->Success(flutter::EncodableValue(bounds));
           } else {
             result->Success(flutter::EncodableValue());
@@ -281,8 +385,11 @@ bool FlutterWindow::OnCreate() {
               }
             }
 
+            if (IsZoomed(top_hwnd) && !maximized) {
+              ShowWindow(top_hwnd, SW_RESTORE);
+            }
             SetWindowPos(top_hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-            if (maximized) {
+            if (maximized && !IsZoomed(top_hwnd)) {
               ShowWindow(top_hwnd, SW_MAXIMIZE);
             }
             result->Success(flutter::EncodableValue(true));
@@ -315,8 +422,13 @@ bool FlutterWindow::OnCreate() {
     }
   }
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this, restore_maximized]() {
+    if (restore_maximized) {
+      ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
+    } else {
+      this->Show();
+    }
+    g_bounds_restored = true;
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -343,6 +455,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // to disable press-and-hold delays, flick gestures, barrel, and tap feedback animations.
   if (message == WM_TABLET_QUERYSYSTEMGESTURESTATUS) {
     return TABLET_FLAGS_ALL_DISABLED;
+  }
+
+  if (message == WM_MOVE || message == WM_SIZE || message == WM_EXITSIZEMOVE || message == WM_CLOSE) {
+    SaveWindowBoundsToRegistry(hwnd);
   }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.

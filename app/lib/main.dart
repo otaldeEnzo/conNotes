@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -62,16 +63,7 @@ void main() async {
 
   await AppSessionService.instance.loadSession();
   if (Platform.isWindows) {
-    final s = AppSessionService.instance.currentSession;
-    if (s != null && s.windowWidth != null && s.windowHeight != null) {
-      await WindowControlsService.instance.setWindowBounds(
-        x: s.windowX ?? 100,
-        y: s.windowY ?? 100,
-        width: s.windowWidth!,
-        height: s.windowHeight!,
-        maximized: s.windowMaximized ?? false,
-      );
-    }
+    await WindowControlsService.instance.checkIsMaximized();
   }
 
   runApp(
@@ -94,21 +86,30 @@ class ConNotesApp extends StatefulWidget {
   State<ConNotesApp> createState() => _ConNotesAppState();
 }
 
-class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStateMixin {
+class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   NoteDocument? _currentCanvasNote;
   List<String>? _initialOpenTabIds;
   bool _isShowingCanvas = false;
   late AnimationController _transitionController;
   late final AppLifecycleListener _lifecycleListener;
+  Timer? _windowBoundsSaveTimer;
+  Timer? _windowBoundsPollTimer;
+  String? _lastSavedWindowBoundsKey;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _transitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
     );
     _restoreStartupSession();
+    if (Platform.isWindows) {
+      _windowBoundsPollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        _syncWindowBoundsIfChanged();
+      });
+    }
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
         if (Platform.isWindows) {
@@ -224,8 +225,30 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     }
   }
 
+  Future<void> _syncWindowBoundsIfChanged() async {
+    if (!Platform.isWindows) return;
+    final bounds = await WindowControlsService.instance.getWindowBounds();
+    if (bounds == null) return;
+    final key = '${bounds['x']},${bounds['y']},${bounds['width']},${bounds['height']},${bounds['maximized']}';
+    if (key == _lastSavedWindowBoundsKey) return;
+    _lastSavedWindowBoundsKey = key;
+    await AppSessionService.instance.saveWindowBounds(bounds);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!Platform.isWindows) return;
+    _windowBoundsSaveTimer?.cancel();
+    _windowBoundsSaveTimer = Timer(const Duration(milliseconds: 400), () {
+      _syncWindowBoundsIfChanged();
+    });
+  }
+
   @override
   void dispose() {
+    _windowBoundsSaveTimer?.cancel();
+    _windowBoundsPollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycleListener.dispose();
     _transitionController.dispose();
     super.dispose();

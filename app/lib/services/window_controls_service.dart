@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'app_session_service.dart';
 
 /// Serviço singleton para controle nativo da janela Windows (Minimizar, Maximizar, Fechar, Drag).
 class WindowControlsService {
@@ -31,6 +32,10 @@ class WindowControlsService {
 
   Future<void> close() async {
     try {
+      final bounds = await getWindowBounds();
+      if (bounds != null) {
+        await AppSessionService.instance.saveWindowBounds(bounds);
+      }
       await _channel.invokeMethod<bool>('close');
     } catch (e) {
       debugPrint('[WindowControls] Erro ao fechar janela: $e');

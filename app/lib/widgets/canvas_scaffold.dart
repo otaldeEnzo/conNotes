@@ -3721,9 +3721,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     // Constrói o contexto com base nos elementos selecionados, notas mencionadas (@) e grau de consciência ativo
     String scopeContext = '';
     final imagesList = <String>[];
-    if (userAttachedImagesBase64 != null && userAttachedImagesBase64.isNotEmpty) {
+    final hasUserAttachedImages = userAttachedImagesBase64 != null && userAttachedImagesBase64.isNotEmpty;
+    if (hasUserAttachedImages) {
       imagesList.addAll(userAttachedImagesBase64);
-      scopeContext += '${userAttachedImagesBase64.length} imagem(ns) enviada(s) pelo usuário em anexo para análise.\n';
+      scopeContext +=
+          'O usuário enviou ${userAttachedImagesBase64.length} imagem(ns) em anexo (captura de área do canvas / imagem anexada). '
+          'Analise com atenção TODO o conteúdo visual desta(s) imagem(ns), incluindo qualquer caligrafia, cálculo ou rascunho manuscrito.\n';
     }
 
     final note = _currentNote;
@@ -3794,7 +3797,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               } catch (_) {}
             }
           } else if (c.cardType == CardType.media && c.mediaData != null && c.mediaData!.isNotEmpty) {
-            if (deepContextEnabled && !imagesList.contains(c.mediaData!)) {
+            if (deepContextEnabled && !hasUserAttachedImages && !imagesList.contains(c.mediaData!)) {
               imagesList.add(c.mediaData!);
               scopeContext += '\n[Card de Imagem/Mídia anexado ao Canvas incluído para análise visual]\n';
             }
@@ -3803,7 +3806,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           }
         }
       }
-      if (note.strokes.isNotEmpty) {
+      if (note.strokes.isNotEmpty && !hasUserAttachedImages) {
         final strokeImg = await _renderNoteStrokesToBase64(note);
         if (strokeImg != null) {
           imagesList.add(strokeImg);

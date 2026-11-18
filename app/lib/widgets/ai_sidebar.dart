@@ -139,10 +139,12 @@ class AiSidebarState extends State<AiSidebar> {
     if (widget.isOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         promptInputKey.currentState?.focus();
+        _scrollToNewResponse(animate: false);
       });
       Future.delayed(const Duration(milliseconds: 150), () {
         if (mounted && widget.isOpen) {
           promptInputKey.currentState?.focus();
+          _scrollToNewResponse(animate: false);
         }
       });
     }
@@ -171,7 +173,7 @@ class AiSidebarState extends State<AiSidebar> {
       }
       return;
     }
-    final isNotAtBottom = _scrollController.offset < position.maxScrollExtent - 60;
+    final isNotAtBottom = _scrollController.offset > 60;
     if (isNotAtBottom) {
       _shouldAutoRoll = false;
     } else if (widget.isStreaming) {
@@ -207,12 +209,9 @@ class AiSidebarState extends State<AiSidebar> {
     }
     if (widget.isOpen && !oldWidget.isOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.isOpen) return;
         promptInputKey.currentState?.focus();
-      });
-      Future.delayed(const Duration(milliseconds: 150), () {
-        if (mounted && widget.isOpen) {
-          promptInputKey.currentState?.focus();
-        }
+        _scrollToNewResponse(animate: false);
       });
     }
     final currentLastContent = widget.messages.isNotEmpty ? widget.messages.last.content : '';
@@ -223,8 +222,7 @@ class AiSidebarState extends State<AiSidebar> {
       final isUserMessage = widget.messages.isNotEmpty &&
           widget.messages.last.role == AiMessageRole.user;
       final wasAtBottom = !_scrollController.hasClients ||
-          _scrollController.offset >=
-              _scrollController.position.maxScrollExtent - 60;
+          _scrollController.offset <= 60;
       if (hasNew && (wasAtBottom || isUserMessage)) {
         _shouldAutoRoll = true;
         _scrollToNewResponse();
@@ -247,17 +245,16 @@ class AiSidebarState extends State<AiSidebar> {
   void _scrollToNewResponse({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      if ((_scrollController.offset - maxExtent).abs() < 2.0) return;
+      if (_scrollController.offset <= 2.0) return;
 
       if (animate) {
         _scrollController.animateTo(
-          maxExtent,
+          0.0,
           duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
         );
       } else {
-        _scrollController.jumpTo(maxExtent);
+        _scrollController.jumpTo(0.0);
       }
     });
   }
@@ -464,19 +461,21 @@ class AiSidebarState extends State<AiSidebar> {
                                   },
                                   child: ListView.builder(
                                     controller: _scrollController,
+                                    reverse: true,
                                     addAutomaticKeepAlives: false,
                                     cacheExtent: 400.0,
                                     addRepaintBoundaries: true,
                                     padding: const EdgeInsets.only(top: 8, bottom: 24),
                                     itemCount: widget.messages.length,
                                     itemBuilder: (context, index) {
-                                      final msg = widget.messages[index];
+                                      final msgIndex = widget.messages.length - 1 - index;
+                                      final msg = widget.messages[msgIndex];
                                       final lastUserIndex = widget.messages
                                           .lastIndexWhere((m) => m.role == AiMessageRole.user);
                                       final anchorIndex = lastUserIndex >= 0
                                           ? lastUserIndex
                                           : widget.messages.length - 1;
-                                      final isAnchor = index == anchorIndex;
+                                      final isAnchor = msgIndex == anchorIndex;
                                       return RepaintBoundary(
                                         child: KeyedSubtree(
                                           key: isAnchor ? _latestResponseKey : ValueKey(msg.id),

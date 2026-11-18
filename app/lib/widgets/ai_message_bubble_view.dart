@@ -866,53 +866,50 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(9),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 4.0,
-                      color: calloutColor,
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                SvgIcon(assetName: calloutIcon, color: calloutColor, size: 13),
-                                const SizedBox(width: 7),
-                                Text(
-                                  displayTitle,
-                                  style: TextStyle(
-                                    color: calloutColor,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.7,
-                                  ),
-                                ),
-                              ],
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: calloutColor, width: 4.0),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          SvgIcon(assetName: calloutIcon, color: calloutColor, size: 13),
+                          const SizedBox(width: 7),
+                          Text(
+                            displayTitle,
+                            style: TextStyle(
+                              color: calloutColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.7,
                             ),
-                            if (calloutLines.isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              ...calloutLines.map((cl) {
-                                final trimmedCl = cl.trim();
-                                if ((trimmedCl.startsWith(r'$$') && trimmedCl.endsWith(r'$$') && trimmedCl.length > 4) ||
-                                    (trimmedCl.startsWith(r'\[') && trimmedCl.endsWith(r'\]') && trimmedCl.length > 4)) {
-                                  final mathStr = trimmedCl.substring(2, trimmedCl.length - 2).trim();
-                                  return _buildMathBlock(
-                                    mathStr,
-                                    calloutColor,
-                                    fontSize: fontSize * 0.95,
-                                    isStreaming: isStreaming,
-                                  );
-                                }
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 2.5),
-                                  child: Text.rich(
+                          ),
+                        ],
+                      ),
+                      if (calloutLines.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        ...calloutLines.map((cl) {
+                          final trimmedCl = cl.trim();
+                          if ((trimmedCl.startsWith(r'$$') && trimmedCl.endsWith(r'$$') && trimmedCl.length > 4) ||
+                              (trimmedCl.startsWith(r'\[') && trimmedCl.endsWith(r'\]') && trimmedCl.length > 4)) {
+                            final mathStr = trimmedCl.substring(2, trimmedCl.length - 2).trim();
+                            return _buildMathBlock(
+                              mathStr,
+                              calloutColor,
+                              fontSize: fontSize * 0.95,
+                              isStreaming: isStreaming,
+                            );
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 2.5),
+                            child: Text.rich(
                                     TextSpan(
                                       children: _parseInlineSpans(
                                         cl,
@@ -921,19 +918,16 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                                         baseFontSize: fontSize * 0.92,
                                       ),
                                     ),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ],
-                        ),
-                      ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
           i,
           isComplete: i < rawLines.length,
         );
