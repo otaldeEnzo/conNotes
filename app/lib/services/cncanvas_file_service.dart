@@ -117,19 +117,6 @@ class CncanvasFileService {
     await saveToCnCanvasFile(doc, targetPath);
   }
 
-  /// Constrói a casca HTML5 autônoma com visualizador Moscaro v2 e SVG interativo (< 10 KB)
-  static String _generateStandaloneHtmlContent(NoteDocument doc, String embeddedJson) {
-    return _generateStandaloneHtmlContentFromPrimitives(
-      docTitle: doc.title,
-      embeddedJson: embeddedJson,
-      strokesSvg: _generateSvgPaths(doc.strokes),
-      cardsSvg: _generateCardsSvg(doc.cards),
-      panX: doc.panX,
-      panY: doc.panY,
-      zoomScale: doc.zoomScale,
-    );
-  }
-
   /// Constrói a casca HTML5 autônoma a partir de tipos primitivos (seguro para isolates)
   static String _generateStandaloneHtmlContentFromPrimitives({
     required String docTitle,
@@ -280,9 +267,9 @@ $embeddedJson
 
   <!-- MOTOR OFFLINE DE PAN & ZOOM INTERATIVO (< 5 KB) -->
   <script>
-    let panX = ${panX};
-    let panY = ${panY};
-    let scale = ${zoomScale};
+    let panX = $panX;
+    let panY = $panY;
+    let scale = $zoomScale;
     let isDragging = false;
     let startX = 0, startY = 0;
 

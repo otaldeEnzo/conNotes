@@ -6,7 +6,8 @@ import 'package:connotes_app/widgets/note_models.dart';
 import 'package:connotes_app/widgets/note_sidebar.dart';
 import 'package:connotes_app/widgets/ai_sidebar.dart';
 import 'package:connotes_app/widgets/toolbar_pill.dart';
-import 'package:connotes_app/widgets/pen_slot_preset.dart';
+import 'package:connotes_app/widgets/ink_models.dart';
+import 'package:connotes_app/widgets/selection_models.dart';
 import 'package:connotes_app/models/ai_provider_models.dart';
 import 'package:connotes_app/models/ai_message_model.dart';
 import 'package:connotes_app/widgets/moscaro_sleek_scrollbar.dart';
@@ -212,12 +213,12 @@ void main() {
       expect(noteTapRegion, findsOneWidget);
 
       // 2. AiSidebar TapRegion
-      final mockModel = AiModelDefinition(
+      const mockModel = AiModelDefinition(
         id: 'test_model',
         displayName: 'Test Model',
         provider: AiProviderType.gemini,
-        contextWindow: 32000,
-        streaming: true,
+        description: 'Test model',
+        contextWindow: '32k',
       );
 
       await tester.pumpWidget(
@@ -231,7 +232,7 @@ void main() {
                   messages: const [],
                   isStreaming: false,
                   activeModel: mockModel,
-                  activeScope: AiScopeType.page,
+                  activeScope: AiScopeType.activeNote,
                   onSelectModel: (_) {},
                   onSelectScope: (_) {},
                   onSubmitPrompt: (_, __) {},
@@ -244,7 +245,7 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
 
       final aiTapRegion = find.byWidgetPredicate(
         (w) => w is TapRegion && w.groupId == 'ai_sidebar_region',
@@ -259,16 +260,23 @@ void main() {
             body: ToolbarPill(
               currentBackground: CanvasBackgroundType.dotGrid,
               onBackgroundChanged: (_) {},
+              onSelectPen: () {},
+              onSelectEraser: () {},
               onSelectTool: () {},
               onSelectShapes: () {},
               isSelectActive: false,
               isShapesActive: false,
-              selectionType: SelectionType.normal,
+              selectionType: SelectionType.rectangle,
               onToggleAI: () {},
               isAIOpen: false,
               isPenActive: true,
               isEraserActive: false,
-              activePenPreset: PenSlotPreset(color: Colors.blue, width: 2.0, type: PenType.ballpoint),
+              activePenPreset: const PenSlotPreset(
+                id: 'slot_1',
+                name: 'Caneta',
+                color: Colors.blue,
+                strokeWidth: 2.0,
+              ),
               onUndo: () {},
               onRedo: () {},
               canUndo: false,

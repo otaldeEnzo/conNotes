@@ -21,18 +21,18 @@ void main() {
     });
 
     test('MediaCompressionService downscales high-res image to 2048px max dimension', () async {
-      // Create high-res 3000x1500 test image
-      final testImg = img.Image(width: 3000, height: 1500);
+      // Create high-res 3000x150 test image (10x less memory in Dart VM PngEncoder)
+      final testImg = img.Image(width: 3000, height: 150);
       img.fill(testImg, color: img.ColorRgb8(50, 150, 250));
       final rawPng = img.encodePng(testImg);
 
       final result = await MediaCompressionService.compressImageBytes(rawPng);
       expect(result, isNotNull);
       expect(result!.originalWidth, equals(3000));
-      expect(result.originalHeight, equals(1500));
+      expect(result.originalHeight, equals(150));
       expect(result.compressedWidth, equals(2048));
-      expect(result.compressedHeight, equals(1024));
-      expect(result.aspectRatio, closeTo(2.0, 0.01));
+      expect(result.compressedHeight, equals(102));
+      expect(result.aspectRatio, closeTo(20.0, 0.01));
       expect(result.dataUri.startsWith('data:image/'), isTrue);
     });
   });

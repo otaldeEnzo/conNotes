@@ -59,6 +59,18 @@ class _FakeCanvasInputContext implements CanvasInputContext {
   bool isGridMenuOpen = false;
 
   @override
+  void undo() {}
+
+  @override
+  void redo() {}
+
+  @override
+  void onLongPressCanvas({required Offset screenPoint, required Offset canvasPoint}) {}
+
+  @override
+  void onTripleSwipeGesture() {}
+
+  @override
   StemRulerState rulerState = const StemRulerState();
 
   @override

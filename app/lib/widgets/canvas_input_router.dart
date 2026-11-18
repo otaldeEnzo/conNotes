@@ -16,7 +16,6 @@ import '../widgets/settings_models.dart';
 import '../widgets/stem_ruler_model.dart';
 import '../widgets/stem_protractor_model.dart';
 import '../widgets/card_format_floating_pill.dart';
-import '../widgets/card_slash_command_popover.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../services/cards_telemetry_controller.dart';

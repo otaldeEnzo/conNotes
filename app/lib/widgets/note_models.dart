@@ -335,13 +335,6 @@ class NoteDocument {
     updateAllStrokes(updatedStrokes.toList());
   }
 
-  void _rebuildStrokeIndices() {
-    _strokeIndex.clear();
-    for (int i = 0; i < _strokesList.length; i++) {
-      _strokeIndex[_strokesList[i].id] = i;
-    }
-  }
-
   /// Limpa todos os traços do documento.
   void clearStrokes() {
     _strokesList.clear();

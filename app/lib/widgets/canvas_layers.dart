@@ -1340,8 +1340,8 @@ class NativeCanvasTextureLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     return Transform(
       transform: Matrix4.identity()
-        ..translate(panOffset.dx, panOffset.dy)
-        ..scale(zoomScale),
+        ..translateByDouble(panOffset.dx, panOffset.dy, 0.0, 1.0)
+        ..scaleByDouble(zoomScale, zoomScale, 1.0, 1.0),
       child: Texture(textureId: textureId),
     );
   }

@@ -804,6 +804,9 @@ class FamilySyncController extends ChangeNotifier {
   /// Transmite a criação ou atualização de metadados e conteúdo completo de uma nota, ingerindo anexos no CAS
   Future<void> broadcastNoteUpserted(NoteDocument note) async {
     if (!_isSyncEnabled) return;
+    if (transport.activeLanPeers.isEmpty && note.strokes.length > 150) {
+      return;
+    }
 
     bool updatedCards = false;
     final List<Map<String, dynamic>> manifestsToBroadcast = [];
@@ -825,7 +828,7 @@ class FamilySyncController extends ChangeNotifier {
           !localPath.trimLeft().startsWith('<svg')) {
         try {
           final f = File(localPath);
-          if (f.existsSync()) {
+          if (await f.exists()) {
             final manifest = await BlobCasService.instance.ingestFile(f);
             if (manifest != null) {
               if (card.casBlobHash != manifest.blobHash) {

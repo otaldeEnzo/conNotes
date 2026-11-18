@@ -496,7 +496,7 @@ void main() {
       final card = CanvasCardModel(
         id: 'test_card_1',
         title: 'STEM Card',
-        cardType: CardType.text,
+        cardType: CardType.textLatex,
         x: 100.0,
         y: 100.0,
         width: 200.0,
