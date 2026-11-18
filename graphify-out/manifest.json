@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1794965581.7471108,
-    "seen": 1794965640.6153119,
-    "ast_hash": "c95c03ebceb5ec4ee6263ae58ffa75d4",
+    "mtime": 1794981420.5581899,
+    "seen": 1794981472.1975646,
+    "ast_hash": "3f7341f6c448254983db8fc4c52ae51c",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/window_controls_service.dart": {
-    "mtime": 1794965570.8925836,
-    "seen": 1794965640.6268167,
-    "ast_hash": "968d6d9760772e7dfcf85049eea49710",
+    "mtime": 1794971431.4547503,
+    "seen": 1794978408.764874,
+    "ast_hash": "a380ca38f65c5ceef471a1824273f025",
     "semantic_hash": ""
   },
   "app/lib/services/windows_file_dialog_service.dart": {
@@ -624,9 +624,9 @@
     "semantic_hash": "e50426b81c7170ae7c744426c72931bb"
   },
   "app/lib/widgets/ai_message_bubble_view.dart": {
-    "mtime": 1794957253.834624,
-    "seen": 1794960974.2108972,
-    "ast_hash": "4506e8d2a371f46363c0adbd0b08c129",
+    "mtime": 1794979856.7440531,
+    "seen": 1794979887.4419768,
+    "ast_hash": "4d86bbee01cac6918642ed6ab1a2d241",
     "semantic_hash": ""
   },
   "app/lib/widgets/ai_model_selector_pill.dart": {
@@ -648,9 +648,9 @@
     "semantic_hash": "0a59e0944dc59a4ea77fd32db2574d72"
   },
   "app/lib/widgets/ai_sidebar.dart": {
-    "mtime": 1794784938.6017132,
-    "seen": 1794784959.7635584,
-    "ast_hash": "87a30027f6ab0cac2b5b828a748aa812",
+    "mtime": 1794980253.198638,
+    "seen": 1794980286.1557496,
+    "ast_hash": "f83f477cb1e11049f172f25874cd8a36",
     "semantic_hash": ""
   },
   "app/lib/widgets/aurora_border_painter.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1794963850.286518,
-    "seen": 1794963972.0206318,
-    "ast_hash": "9073b29701fc73b3cfe0678f1487a402",
+    "mtime": 1794978302.360442,
+    "seen": 1794978408.771951,
+    "ast_hash": "d93e1f29fed387c2f7f03ad8d99e0f80",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -1314,9 +1314,9 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "app/windows/runner/flutter_window.cpp": {
-    "mtime": 1794965569.266343,
-    "seen": 1794965640.6675196,
-    "ast_hash": "9c35dd7d226b96c8482fae4645beea1a",
+    "mtime": 1794981391.5584483,
+    "seen": 1794981472.2447948,
+    "ast_hash": "271be42000622348a8c1f16141bca5f6",
     "semantic_hash": ""
   },
   "app/windows/runner/flutter_window.h": {
