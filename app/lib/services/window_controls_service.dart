@@ -53,4 +53,34 @@ class WindowControlsService {
       }
     } catch (_) {}
   }
+
+  Future<Map<String, dynamic>?> getWindowBounds() async {
+    try {
+      final res = await _channel.invokeMapMethod<String, dynamic>('get_window_bounds');
+      return res;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> setWindowBounds({
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+    required bool maximized,
+  }) async {
+    try {
+      await _channel.invokeMethod<bool>('set_window_bounds', {
+        'x': x,
+        'y': y,
+        'width': width,
+        'height': height,
+        'maximized': maximized,
+      });
+      isMaximizedNotifier.value = maximized;
+    } catch (e) {
+      debugPrint('[WindowControls] Erro ao restaurar janela: $e');
+    }
+  }
 }

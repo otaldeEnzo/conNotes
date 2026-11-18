@@ -13,6 +13,11 @@ class AppSessionData {
   final List<String> openTabNotePaths;
   final String? selectedTabNoteId;
   final String? activePenSlotId;
+  final int? windowX;
+  final int? windowY;
+  final int? windowWidth;
+  final int? windowHeight;
+  final bool? windowMaximized;
   final DateTime lastUpdated;
 
   const AppSessionData({
@@ -23,6 +28,11 @@ class AppSessionData {
     this.openTabNotePaths = const [],
     this.selectedTabNoteId,
     this.activePenSlotId,
+    this.windowX,
+    this.windowY,
+    this.windowWidth,
+    this.windowHeight,
+    this.windowMaximized,
     required this.lastUpdated,
   });
 
@@ -34,6 +44,11 @@ class AppSessionData {
     'openTabNotePaths': openTabNotePaths,
     'selectedTabNoteId': selectedTabNoteId,
     'activePenSlotId': activePenSlotId,
+    if (windowX != null) 'windowX': windowX,
+    if (windowY != null) 'windowY': windowY,
+    if (windowWidth != null) 'windowWidth': windowWidth,
+    if (windowHeight != null) 'windowHeight': windowHeight,
+    if (windowMaximized != null) 'windowMaximized': windowMaximized,
     'lastUpdated': lastUpdated.toIso8601String(),
   };
 
@@ -46,6 +61,11 @@ class AppSessionData {
       openTabNotePaths: (json['openTabNotePaths'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
       selectedTabNoteId: json['selectedTabNoteId'] as String?,
       activePenSlotId: json['activePenSlotId'] as String?,
+      windowX: (json['windowX'] as num?)?.toInt(),
+      windowY: (json['windowY'] as num?)?.toInt(),
+      windowWidth: (json['windowWidth'] as num?)?.toInt(),
+      windowHeight: (json['windowHeight'] as num?)?.toInt(),
+      windowMaximized: json['windowMaximized'] as bool?,
       lastUpdated: json['lastUpdated'] != null
           ? (DateTime.tryParse(json['lastUpdated'].toString()) ?? DateTime.now())
           : DateTime.now(),
@@ -111,6 +131,11 @@ class AppSessionService extends ChangeNotifier {
     List<String>? openTabNotePaths,
     String? selectedTabNoteId,
     String? activePenSlotId,
+    int? windowX,
+    int? windowY,
+    int? windowWidth,
+    int? windowHeight,
+    bool? windowMaximized,
   }) async {
     final updated = AppSessionData(
       lastActiveNoteId: lastActiveNoteId ?? _currentSession?.lastActiveNoteId,
@@ -120,6 +145,11 @@ class AppSessionService extends ChangeNotifier {
       openTabNotePaths: openTabNotePaths ?? _currentSession?.openTabNotePaths ?? const [],
       selectedTabNoteId: selectedTabNoteId ?? _currentSession?.selectedTabNoteId,
       activePenSlotId: activePenSlotId ?? _currentSession?.activePenSlotId,
+      windowX: windowX ?? _currentSession?.windowX,
+      windowY: windowY ?? _currentSession?.windowY,
+      windowWidth: windowWidth ?? _currentSession?.windowWidth,
+      windowHeight: windowHeight ?? _currentSession?.windowHeight,
+      windowMaximized: windowMaximized ?? _currentSession?.windowMaximized,
       lastUpdated: DateTime.now(),
     );
 
@@ -133,5 +163,16 @@ class AppSessionService extends ChangeNotifier {
     } catch (e) {
       debugPrint('[AppSessionService] Erro ao salvar sessão: $e');
     }
+  }
+
+  /// Persiste as dimensões e posição da janela do Windows
+  Future<void> saveWindowBounds(Map<String, dynamic> bounds) async {
+    await saveSession(
+      windowX: (bounds['x'] as num?)?.toInt(),
+      windowY: (bounds['y'] as num?)?.toInt(),
+      windowWidth: (bounds['width'] as num?)?.toInt(),
+      windowHeight: (bounds['height'] as num?)?.toInt(),
+      windowMaximized: bounds['maximized'] as bool?,
+    );
   }
 }

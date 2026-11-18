@@ -29,6 +29,11 @@ class MediaSourcePickerSheet extends StatelessWidget {
   /// Exibe o seletor de mídia de forma adaptativa e segura contra '!_debugLocked'.
   /// Fecha o modal imediatamente após o toque e executa a captura fora da pilha de rotas.
   static Future<String?> show(BuildContext context, {String title = 'Origem da Imagem'}) async {
+    // No Desktop (Windows/macOS/Linux), vai direto para o seletor de arquivos nativo sem abrir o modal mobile
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      return await acquireMediaFile(MediaSourceType.files);
+    }
+
     final isCompact = MediaQuery.of(context).size.width < 600;
 
     // 1. O modal retorna apenas a opção escolhida (MediaSourceType) ou null se cancelado

@@ -14,6 +14,7 @@ import 'services/settings_service.dart';
 import 'services/note_ai_summary_service.dart';
 import 'services/app_session_service.dart';
 import 'services/screen_wakelock_service.dart';
+import 'services/window_controls_service.dart';
 import 'services/sync/family_sync_controller.dart';
 import 'widgets/settings_models.dart';
 
@@ -60,6 +61,18 @@ void main() async {
   );
 
   await AppSessionService.instance.loadSession();
+  if (Platform.isWindows) {
+    final s = AppSessionService.instance.currentSession;
+    if (s != null && s.windowWidth != null && s.windowHeight != null) {
+      await WindowControlsService.instance.setWindowBounds(
+        x: s.windowX ?? 100,
+        y: s.windowY ?? 100,
+        width: s.windowWidth!,
+        height: s.windowHeight!,
+        maximized: s.windowMaximized ?? false,
+      );
+    }
+  }
 
   runApp(
     ValueListenableBuilder<Key>(
@@ -98,6 +111,12 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     _restoreStartupSession();
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
+        if (Platform.isWindows) {
+          final bounds = await WindowControlsService.instance.getWindowBounds();
+          if (bounds != null) {
+            await AppSessionService.instance.saveWindowBounds(bounds);
+          }
+        }
         if (_isShowingCanvas) {
           await AppSessionService.instance.saveSession(
             activeScreen: 'canvas',
@@ -110,6 +129,11 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
         return AppExitResponse.exit;
       },
       onHide: () {
+        if (Platform.isWindows) {
+          WindowControlsService.instance.getWindowBounds().then((b) {
+            if (b != null) AppSessionService.instance.saveWindowBounds(b);
+          });
+        }
         if (_isShowingCanvas) {
           AppSessionService.instance.saveSession(
             activeScreen: 'canvas',

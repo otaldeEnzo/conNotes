@@ -225,6 +225,70 @@ bool FlutterWindow::OnCreate() {
           result->Success(flutter::EncodableValue(true));
         } else if (call.method_name() == "is_maximized") {
           result->Success(flutter::EncodableValue(IsZoomed(top_hwnd) != FALSE));
+        } else if (call.method_name() == "get_window_bounds") {
+          WINDOWPLACEMENT wp{};
+          wp.length = sizeof(WINDOWPLACEMENT);
+          if (GetWindowPlacement(top_hwnd, &wp)) {
+            const RECT& r = wp.rcNormalPosition;
+            flutter::EncodableMap bounds;
+            bounds[flutter::EncodableValue("x")] = flutter::EncodableValue(static_cast<int>(r.left));
+            bounds[flutter::EncodableValue("y")] = flutter::EncodableValue(static_cast<int>(r.top));
+            bounds[flutter::EncodableValue("width")] = flutter::EncodableValue(static_cast<int>(r.right - r.left));
+            bounds[flutter::EncodableValue("height")] = flutter::EncodableValue(static_cast<int>(r.bottom - r.top));
+            bounds[flutter::EncodableValue("maximized")] = flutter::EncodableValue(IsZoomed(top_hwnd) != FALSE);
+            result->Success(flutter::EncodableValue(bounds));
+          } else {
+            result->Success(flutter::EncodableValue());
+          }
+        } else if (call.method_name() == "set_window_bounds") {
+          const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
+          if (args) {
+            auto get_int = [&](const char* key, int fallback) -> int {
+              auto it = args->find(flutter::EncodableValue(key));
+              if (it != args->end()) {
+                if (const auto* v = std::get_if<int>(&it->second)) return *v;
+                if (const auto* v64 = std::get_if<int64_t>(&it->second)) return static_cast<int>(*v64);
+              }
+              return fallback;
+            };
+            int x = get_int("x", 100);
+            int y = get_int("y", 100);
+            int w = get_int("width", 1280);
+            int h = get_int("height", 720);
+            if (w < 800) w = 800;
+            if (h < 550) h = 550;
+
+            bool maximized = false;
+            auto max_it = args->find(flutter::EncodableValue("maximized"));
+            if (max_it != args->end()) {
+              if (const auto* b = std::get_if<bool>(&max_it->second)) maximized = *b;
+            }
+
+            RECT target{x, y, x + w, y + h};
+            HMONITOR mon = MonitorFromRect(&target, MONITOR_DEFAULTTONULL);
+            if (!mon) {
+              mon = MonitorFromRect(&target, MONITOR_DEFAULTTOPRIMARY);
+              MONITORINFO mi{};
+              mi.cbSize = sizeof(MONITORINFO);
+              if (GetMonitorInfo(mon, &mi)) {
+                const RECT& wa = mi.rcWork;
+                int max_w = wa.right - wa.left;
+                int max_h = wa.bottom - wa.top;
+                if (w > max_w) w = max_w;
+                if (h > max_h) h = max_h;
+                x = wa.left + (max_w - w) / 2;
+                y = wa.top + (max_h - h) / 2;
+              }
+            }
+
+            SetWindowPos(top_hwnd, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+            if (maximized) {
+              ShowWindow(top_hwnd, SW_MAXIMIZE);
+            }
+            result->Success(flutter::EncodableValue(true));
+          } else {
+            result->Error("INVALID_ARGS", "Expected map arguments");
+          }
         } else {
           result->NotImplemented();
         }

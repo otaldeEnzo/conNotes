@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1794963676.6075447,
-    "seen": 1794963971.9995553,
-    "ast_hash": "2a7493825a1cbed792bb80d67202e3f7",
+    "mtime": 1794965581.7471108,
+    "seen": 1794965640.6153119,
+    "ast_hash": "c95c03ebceb5ec4ee6263ae58ffa75d4",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -570,10 +570,10 @@
     "semantic_hash": ""
   },
   "app/lib/services/window_controls_service.dart": {
-    "mtime": 1788068180.8003826,
-    "seen": 1794716577.6127384,
-    "ast_hash": "9d5a78b68e5fa785ff141cb00c07b917",
-    "semantic_hash": "9d5a78b68e5fa785ff141cb00c07b917"
+    "mtime": 1794965570.8925836,
+    "seen": 1794965640.6268167,
+    "ast_hash": "968d6d9760772e7dfcf85049eea49710",
+    "semantic_hash": ""
   },
   "app/lib/services/windows_file_dialog_service.dart": {
     "mtime": 1790802526.4879694,
@@ -690,9 +690,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_input_router.dart": {
-    "mtime": 1794964690.2449224,
-    "seen": 1794964731.833924,
-    "ast_hash": "d25f79ae565e49dbd00c5119c9052a4c",
+    "mtime": 1794964739.2610235,
+    "seen": 1794965640.631232,
+    "ast_hash": "a16721a9c05ce18383a511b15167752b",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_keyboard_shortcuts.dart": {
@@ -1314,10 +1314,10 @@
     "semantic_hash": "0ea33875f9f8e118f9c2ded03e2e2835"
   },
   "app/windows/runner/flutter_window.cpp": {
-    "mtime": 1788068790.9401338,
-    "seen": 1794716577.6133564,
-    "ast_hash": "088266c6dc867498621aa2a5e4d586e4",
-    "semantic_hash": "088266c6dc867498621aa2a5e4d586e4"
+    "mtime": 1794965569.266343,
+    "seen": 1794965640.6675196,
+    "ast_hash": "9c35dd7d226b96c8482fae4645beea1a",
+    "semantic_hash": ""
   },
   "app/windows/runner/flutter_window.h": {
     "mtime": 1786022044.0,
@@ -1794,9 +1794,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/app_session_service.dart": {
-    "mtime": 1794082190.6229427,
-    "seen": 1794716577.612625,
-    "ast_hash": "ff3368c03b938ae6d432f3d963eddc6a",
+    "mtime": 1794965609.926187,
+    "seen": 1794965640.6212084,
+    "ast_hash": "2a7e5c8a0ed4b5d71a2f0aae9269269f",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_processing_view.dart": {
@@ -2904,9 +2904,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/modals/media_source_picker_sheet.dart": {
-    "mtime": 1794244897.8923182,
-    "seen": 1794716577.6129878,
-    "ast_hash": "a0e19dd51734002256e1f965a0bf0abf",
+    "mtime": 1794966623.7030478,
+    "seen": 1794966649.057789,
+    "ast_hash": "455a110ee140b934635babb6bba23dc5",
     "semantic_hash": ""
   },
   "app/test/camera_navigator_m3_test.dart": {
@@ -2928,9 +2928,9 @@
     "semantic_hash": ""
   },
   "app/test/sidebars_notes_m4_test.dart": {
-    "mtime": 1794244897.9110737,
-    "seen": 1794716577.6133273,
-    "ast_hash": "3263782146ddfe2652cafebb31cb2020",
+    "mtime": 1794965212.3283372,
+    "seen": 1794965640.665051,
+    "ast_hash": "3e12ae7ede9a90662a0d29de768f1260",
     "semantic_hash": ""
   },
   "app/test/wakelock_native_channel_m5_test.dart": {
