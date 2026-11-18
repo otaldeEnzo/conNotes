@@ -95,7 +95,7 @@ class FamilySyncController extends ChangeNotifier {
   final Map<String, String> _pendingBatchNoteTitles = {};
   final Map<String, Timer> _pendingStrokeBatchTimers = {};
   static const int _maxStrokeBatchSize = 20;
-  static const Duration _strokeBatchWindow = Duration(milliseconds: 350);
+  static const Duration _strokeBatchWindow = Duration(milliseconds: 800);
 
   // Coalescência de atualizações de cards (evita rajadas durante resize/drag/edição)
   final Map<String, Timer> _pendingCardUpdateTimers = {};
@@ -1427,11 +1427,15 @@ class FamilySyncController extends ChangeNotifier {
 
     try {
       final strokesToAdd = <InkStroke>[];
+      final seenInBatch = <String>{};
       for (final raw in batch) {
         if (raw is Map) {
           final map = Map<String, dynamic>.from(raw);
           final addedId = map['id']?.toString();
-          if (addedId == null || !_deletedStrokeIds.contains(addedId)) {
+          if (addedId != null &&
+              seenInBatch.add(addedId) &&
+              !_deletedStrokeIds.contains(addedId) &&
+              note.getStroke(addedId) == null) {
             strokesToAdd.add(InkStroke.fromJson(map));
           }
         }
@@ -1440,7 +1444,7 @@ class FamilySyncController extends ChangeNotifier {
       if (strokesToAdd.isNotEmpty) {
         note.addAllStrokes(strokesToAdd);
         CanvasHistoryController.instance.incrementStrokesVersion();
-        await WorkspaceStorageService.instance.saveNoteNow(note);
+        await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
       }
     } catch (_) {}
   }
@@ -1455,9 +1459,12 @@ class FamilySyncController extends ChangeNotifier {
       final strokeJson = op.payload['stroke'] as Map<String, dynamic>;
       final stroke = InkStroke.fromJson(strokeJson);
 
+      if (_deletedStrokeIds.contains(stroke.id) || note.getStroke(stroke.id) != null) {
+        return;
+      }
       note.addStroke(stroke);
       CanvasHistoryController.instance.incrementStrokesVersion();
-      await WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
     } catch (_) {}
   }
 
@@ -1471,7 +1478,7 @@ class FamilySyncController extends ChangeNotifier {
         note.removeStroke(id);
       }
       CanvasHistoryController.instance.incrementStrokesVersion();
-      await WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
     } catch (_) {}
   }
 
@@ -1488,7 +1495,7 @@ class FamilySyncController extends ChangeNotifier {
           .toList();
       note.updateAllStrokes(parsedStrokes);
       CanvasHistoryController.instance.incrementStrokesVersion();
-      await WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
     } catch (_) {}
   }
 
@@ -1514,7 +1521,7 @@ class FamilySyncController extends ChangeNotifier {
         note.cards.add(card);
       }
       CanvasHistoryController.instance.incrementStrokesVersion();
-      await WorkspaceStorageService.instance.saveNoteNow(note);
+      await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
     } catch (_) {}
   }
 
@@ -1527,7 +1534,7 @@ class FamilySyncController extends ChangeNotifier {
 
     note.cards.removeWhere((c) => c.id == cardId);
     CanvasHistoryController.instance.incrementStrokesVersion();
-    await WorkspaceStorageService.instance.saveNoteNow(note);
+    await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
   }
 
   void _applyRemoteHandoff(SyncOperationModel op) {

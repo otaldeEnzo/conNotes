@@ -357,7 +357,9 @@ class PdfDocumentService {
     if (doc != null) {
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (!_documentCache.containsValue(doc)) {
-          doc.dispose();
+          try {
+            doc.dispose();
+          } catch (_) {}
         }
       });
     }

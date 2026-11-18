@@ -20,6 +20,8 @@ class NostrRelayTransportService {
 
   String? _familyKeyHex;
   String? _currentDailyChannel;
+  String? _cachedPubkeyChannel;
+  String? _cachedChannelPubkeyHex;
   Timer? _reconnectTimer;
   Timer? _dailyChannelTimer;
   bool _isConnected = false;
@@ -79,19 +81,26 @@ class NostrRelayTransportService {
       ['expiration', expirationTimestamp.toString()],
     ];
 
-    // Deriva a chave Schnorr secp256k1 do canal diário para assinatura NIP-01 válida
+    // Deriva a chave Schnorr secp256k1 do canal diário para assinatura NIP-01 válida (cacheadas por canal diário)
     final seedHex = sha256.convert(utf8.encode('connotes-nostr-v1-${_currentDailyChannel!}')).toString();
-    final tempPreSerialized = jsonEncode([
-      0,
-      _currentDailyChannel,
-      createdAt,
-      1,
-      tags,
-      sealedHexPayload,
-    ]);
-    final tempId = sha256.convert(utf8.encode(tempPreSerialized)).toString();
-    final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(seedHex, tempId);
-    final pubkeyHex = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'] ?? _currentDailyChannel!;
+    String pubkeyHex;
+    if (_cachedPubkeyChannel == _currentDailyChannel && _cachedChannelPubkeyHex != null) {
+      pubkeyHex = _cachedChannelPubkeyHex!;
+    } else {
+      final tempPreSerialized = jsonEncode([
+        0,
+        _currentDailyChannel,
+        createdAt,
+        1,
+        tags,
+        sealedHexPayload,
+      ]);
+      final tempId = sha256.convert(utf8.encode(tempPreSerialized)).toString();
+      final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(seedHex, tempId);
+      pubkeyHex = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'] ?? _currentDailyChannel!;
+      _cachedPubkeyChannel = _currentDailyChannel;
+      _cachedChannelPubkeyHex = pubkeyHex;
+    }
 
     final serialized = jsonEncode([
       0,
@@ -240,6 +249,8 @@ class NostrRelayTransportService {
     final socketsToClose = _activeSockets.values.toList();
     _activeSockets.clear();
     _connectingUrls.clear();
+    _cachedPubkeyChannel = null;
+    _cachedChannelPubkeyHex = null;
     _isConnected = false;
 
     for (final socket in socketsToClose) {

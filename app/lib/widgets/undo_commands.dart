@@ -122,17 +122,7 @@ class ChangeColorCommand implements UndoCommand {
       final color = entry.value;
       final stroke = note.getStroke(id);
       if (stroke != null) {
-        final updatedStroke = InkStroke(
-          id: stroke.id,
-          points: stroke.points,
-          color: color,
-          strokeWidth: stroke.strokeWidth,
-          toolType: stroke.toolType,
-          enablePressure: stroke.enablePressure,
-          boundingBox: stroke.boundingBox,
-          cachedPath: stroke.cachedPath,
-          transform: stroke.transform,
-        );
+        final updatedStroke = stroke.copyWith(color: color);
         note.updateStroke(updatedStroke);
       }
     }

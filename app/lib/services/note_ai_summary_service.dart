@@ -91,7 +91,7 @@ class NoteAiSummaryService extends ChangeNotifier {
         final fallback = _generateLocalHeuristicSummary(note);
         note.aiSummary = fallback;
         note.summaryUpdatedAt = DateTime.now();
-        await WorkspaceStorageService.instance.saveNoteNow(note);
+        await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
         return;
       }
 
@@ -145,7 +145,7 @@ class NoteAiSummaryService extends ChangeNotifier {
       if (!isErrorResponse) {
         note.aiSummary = cleanSummary;
         note.summaryUpdatedAt = DateTime.now();
-        await WorkspaceStorageService.instance.saveNoteNow(note);
+        await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
       }
     } catch (e) {
       debugPrint('[NoteAiSummaryService] Erro ao sintetizar nota ${note.id}: $e');

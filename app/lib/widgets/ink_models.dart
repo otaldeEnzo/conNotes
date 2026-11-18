@@ -142,6 +142,9 @@ class InkStroke {
     this.cachedRawPoints,
   });
 
+  Map<String, dynamic>? cachedJsonMap;
+  String? cachedSvgElement;
+
   InkStroke copyWith({
     String? id,
     List<StrokePoint>? points,
@@ -178,7 +181,7 @@ class InkStroke {
   }
 
   Map<String, dynamic> toJson() {
-    return {
+    return cachedJsonMap ??= {
       'id': id,
       'color': '#${color.toARGB32().toRadixString(16).padLeft(8, '0')}',
       'strokeWidth': strokeWidth,

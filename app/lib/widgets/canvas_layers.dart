@@ -196,6 +196,11 @@ class CanvasTile {
   }
 
   void addStroke(InkStroke stroke) {
+    if (_strokeToChunkMap.containsKey(stroke.id)) {
+      final oldChunk = _strokeToChunkMap.remove(stroke.id);
+      oldChunk?.removeStroke(stroke.id);
+      _cleanupEmptyChunks();
+    }
     if (_chunks.isEmpty || _chunks.last.isFull) {
       _chunks.add(TileSubChunk());
     }
@@ -254,7 +259,7 @@ class CanvasTile {
 
     if (_chunks.isEmpty) {
       hasRenderedPictures = false;
-      image?.dispose();
+      StrokePictureCache.safeDisposeImage(image);
       image = null;
       isDirty = false;
       _needsTextureBake = false;
@@ -270,7 +275,7 @@ class CanvasTile {
     }
 
     if (anyChunkChanged) {
-      image?.dispose();
+      StrokePictureCache.safeDisposeImage(image);
       image = null;
     }
 
@@ -306,7 +311,7 @@ class CanvasTile {
   bool tryBake() => false;
 
   void invalidatePictures() {
-    image?.dispose();
+    StrokePictureCache.safeDisposeImage(image);
     image = null;
     hasRenderedPictures = false;
     isDirty = true;
@@ -317,7 +322,7 @@ class CanvasTile {
   }
 
   void dispose() {
-    image?.dispose();
+    StrokePictureCache.safeDisposeImage(image);
     image = null;
     hasRenderedPictures = false;
     for (final chunk in _chunks) {
@@ -333,6 +338,8 @@ class CanvasTile {
 class StrokePictureCache {
   static final List<ui.Picture> _pendingDisposePictures = [];
   static bool _disposeScheduled = false;
+  static final List<ui.Image> _pendingDisposeImages = [];
+  static bool _disposeImagesScheduled = false;
 
   /// Adia o descarte de `ui.Picture` por 2 frames para garantir que a Raster Thread
   /// concluiu o desenho do frame anterior antes de liberar recursos nativos.
@@ -364,6 +371,35 @@ class StrokePictureCache {
     }
   }
 
+  /// Adia o descarte de `ui.Image` por 2 frames para impedir UAF/crash na Raster Thread.
+  static void safeDisposeImage(ui.Image? image) {
+    if (image == null) return;
+    _pendingDisposeImages.add(image);
+    if (_disposeImagesScheduled) return;
+    _disposeImagesScheduled = true;
+
+    void flush() {
+      final batch = List<ui.Image>.from(_pendingDisposeImages);
+      _pendingDisposeImages.clear();
+      _disposeImagesScheduled = false;
+      for (final img in batch) {
+        try {
+          img.dispose();
+        } catch (_) {}
+      }
+    }
+
+    try {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          flush();
+        });
+      });
+    } catch (_) {
+      Future<void>.delayed(const Duration(milliseconds: 34), flush);
+    }
+  }
+
   static const double tileSize = 1024.0;
   /// Máximo de tiles "assados" (toImageSync) por frame para evitar picos de latência.
   static const int _maxBakesPerFrame = 3;
@@ -375,6 +411,7 @@ class StrokePictureCache {
   }
   static const double _maxTextureZoom = 1.35;
   final Map<int, Map<int, CanvasTile>> _tiles = {};
+  final Map<String, Set<CanvasTile>> _strokeTiles = {};
   final Paint _reusablePaint = Paint();
   int _frame = 0;
 
@@ -383,6 +420,20 @@ class StrokePictureCache {
   }
 
   void insertStrokeToTiles(InkStroke stroke) {
+    final oldTiles = _strokeTiles.remove(stroke.id);
+    if (oldTiles != null && oldTiles.isNotEmpty) {
+      final cleanupIds = <String>{stroke.id};
+      for (final oldTile in oldTiles) {
+        oldTile.removeStrokes(cleanupIds);
+        if (oldTile.isEmpty) {
+          oldTile.dispose();
+          _tiles[oldTile.tileX]?.remove(oldTile.tileY);
+          if (_tiles[oldTile.tileX]?.isEmpty ?? false) {
+            _tiles.remove(oldTile.tileX);
+          }
+        }
+      }
+    }
     if (stroke.cachedPath == null) {
       if ((stroke.toolType == InkToolType.fountain || stroke.enablePressure) && !stroke.isShape) {
         stroke.cachedPath = FreehandOutlineRenderer.generateOutlinePath(
@@ -400,9 +451,12 @@ class StrokePictureCache {
     final minTy = (bounds.top / tileSize).floor();
     final maxTy = (bounds.bottom / tileSize).floor();
 
+    final tilesSet = _strokeTiles.putIfAbsent(stroke.id, () => <CanvasTile>{});
     for (int tx = minTx; tx <= maxTx; tx++) {
       for (int ty = minTy; ty <= maxTy; ty++) {
-        _getOrCreateTile(tx, ty).addStroke(stroke);
+        final tile = _getOrCreateTile(tx, ty);
+        tile.addStroke(stroke);
+        tilesSet.add(tile);
       }
     }
   }
@@ -500,7 +554,7 @@ class StrokePictureCache {
 
     texturedTiles.sort((a, b) => a.lastUsedFrame.compareTo(b.lastUsedFrame));
     for (final tile in texturedTiles.take(texturedTiles.length - _maxGpuTextures)) {
-      tile.image?.dispose();
+      StrokePictureCache.safeDisposeImage(tile.image);
       tile.image = null;
     }
   }
@@ -532,7 +586,14 @@ class StrokePictureCache {
   void removeStrokesFromTiles(Map<String, Rect> strokeBounds) {
     final affected = <CanvasTile, Set<String>>{};
     for (final entry in strokeBounds.entries) {
+      final trackedTiles = _strokeTiles.remove(entry.key);
+      if (trackedTiles != null) {
+        for (final tile in trackedTiles) {
+          affected.putIfAbsent(tile, () => <String>{}).add(entry.key);
+        }
+      }
       final bounds = entry.value;
+      if (!bounds.isFinite || bounds.isEmpty) continue;
       final minTx = (bounds.left / tileSize).floor();
       final maxTx = (bounds.right / tileSize).floor();
       final minTy = (bounds.top / tileSize).floor();
@@ -584,6 +645,7 @@ class StrokePictureCache {
       }
     }
     _tiles.clear();
+    _strokeTiles.clear();
   }
 
   void invalidate() {
@@ -963,7 +1025,7 @@ class TransientStrokesPictureCache {
   bool get hasStrokes => _picture != null && _strokeCount > 0;
 
   void setStrokes(List<InkStroke> strokes) {
-    _picture?.dispose();
+    StrokePictureCache.safeDisposePicture(_picture);
     _picture = null;
     _strokeCount = strokes.length;
 
@@ -987,8 +1049,9 @@ class TransientStrokesPictureCache {
   }
 
   void clear() {
-    _picture?.dispose();
+    StrokePictureCache.safeDisposePicture(_picture);
     _picture = null;
+    _strokeCount = 0;
   }
 
   void dispose() {

@@ -32,32 +32,16 @@ class InkInputHandler {
     return (fn(vKey) & 0x8000) != 0;
   }
 
-  static int _lastWin32CheckTimeMs = 0;
-  static bool _cachedShiftState = false;
-  static bool _cachedCtrlState = false;
-
   /// Verifica se Shift está pressionado (compatível com teclado físico e ExpressKeys/Stylus em mesas digitalizadoras)
   static bool isShiftModifierPressed() {
     if (HardwareKeyboard.instance.isShiftPressed) return true;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastWin32CheckTimeMs > 32) {
-      _lastWin32CheckTimeMs = now;
-      _cachedShiftState = _isWin32VirtualKeyPressed(0x10);
-      _cachedCtrlState = _isWin32VirtualKeyPressed(0x11);
-    }
-    return _cachedShiftState;
+    return _isWin32VirtualKeyPressed(0x10);
   }
 
   /// Verifica se Ctrl está pressionado (compatível com teclado físico e ExpressKeys/Stylus em mesas digitalizadoras)
   static bool isCtrlModifierPressed() {
     if (HardwareKeyboard.instance.isControlPressed) return true;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastWin32CheckTimeMs > 32) {
-      _lastWin32CheckTimeMs = now;
-      _cachedShiftState = _isWin32VirtualKeyPressed(0x10);
-      _cachedCtrlState = _isWin32VirtualKeyPressed(0x11);
-    }
-    return _cachedCtrlState;
+    return _isWin32VirtualKeyPressed(0x11);
   }
 
   final ValueNotifier<int> activeStrokeUpdateNotifier;
@@ -173,47 +157,70 @@ class InkInputHandler {
     drawAndHoldTimer = null;
   }
 
-  void _ensureDrawAndHoldTimer(int durationMs, PenSlotPreset preset) {
+  void _ensureDrawAndHoldTimer(int durationMs, PenSlotPreset preset, [int? fullDurationMs]) {
     drawAndHoldTimer?.cancel();
+    final totalDuration = fullDurationMs ?? durationMs;
+    final expectedFireMs = DateTime.now().millisecondsSinceEpoch + durationMs;
     drawAndHoldTimer = Timer(Duration(milliseconds: durationMs), () {
       drawAndHoldTimer = null;
       if (!isDrawing || activeStroke == null) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      // Se houve stall na UI thread (timer disparou atrasado > 90ms), reagenda para drenar eventos pendentes
+      if (now - expectedFireMs > 90) {
+        _lastMoveTimestampMs = now;
+        if (activeStroke!.points.isNotEmpty) {
+          _holdAnchorPoint = activeStroke!.points.last.point;
+        }
+        _ensureDrawAndHoldTimer(totalDuration, preset, totalDuration);
+        return;
+      }
+      final elapsedSinceMove = now - _lastMoveTimestampMs;
+      if (elapsedSinceMove < totalDuration - 30) {
+        final remaining = (totalDuration - elapsedSinceMove).clamp(30, totalDuration);
+        _ensureDrawAndHoldTimer(remaining, preset, totalDuration);
+        return;
+      }
       _triggerDrawAndHoldSnap(preset);
     });
   }
 
   void _triggerDrawAndHoldSnap(PenSlotPreset preset) {
     if (isDrawing && activeStroke != null && activeStroke!.points.length >= 14 && !isSmartShapeSnapped) {
-      final recognized = SmartShapeEngine.recognizeDrawnShape(activeStroke!.points);
+      final originalPts = activeStroke!.points;
+      double minX = double.infinity, minY = double.infinity;
+      double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
+      for (final p in originalPts) {
+        if (p.point.dx < minX) minX = p.point.dx;
+        if (p.point.dy < minY) minY = p.point.dy;
+        if (p.point.dx > maxX) maxX = p.point.dx;
+        if (p.point.dy > maxY) maxY = p.point.dy;
+      }
+      final drawnBounds = Rect.fromLTRB(minX, minY, maxX, maxY);
+      // Nunca converte micro-glifos de escrita matemática (ex: 'n', 'a', '=', '->') em formas geométricas
+      final diag = Offset(drawnBounds.width, drawnBounds.height).distance;
+      if (diag < 28.0) return;
+
+      final recognized = SmartShapeEngine.recognizeDrawnShape(originalPts);
       if (recognized != null) {
-        final originalPts = List<StrokePoint>.from(activeStroke!.points);
+        final ptsCopy = List<StrokePoint>.from(originalPts);
         isSmartShapeSnapped = true;
         snappedShapeType = recognized;
-        smartShapeOriginalPoints = originalPts;
-        smartShapeStartPoint = originalPts.first.point;
-        smartShapeSnapCursorPos = originalPts.last.point;
+        smartShapeOriginalPoints = ptsCopy;
+        smartShapeStartPoint = ptsCopy.first.point;
+        smartShapeSnapCursorPos = ptsCopy.last.point;
 
         if (recognized == ShapeType.arrow || recognized == ShapeType.doubleArrow) {
-          smartShapeInitialEndPoint = SmartShapeEngine.findArrowTipPoint(originalPts);
+          smartShapeInitialEndPoint = SmartShapeEngine.findArrowTipPoint(ptsCopy);
         } else {
-          smartShapeInitialEndPoint = originalPts.last.point;
+          smartShapeInitialEndPoint = ptsCopy.last.point;
         }
 
-        double minX = double.infinity, minY = double.infinity;
-        double maxX = double.negativeInfinity, maxY = double.negativeInfinity;
-        for (final p in originalPts) {
-          if (p.point.dx < minX) minX = p.point.dx;
-          if (p.point.dy < minY) minY = p.point.dy;
-          if (p.point.dx > maxX) maxX = p.point.dx;
-          if (p.point.dy > maxY) maxY = p.point.dy;
-        }
-        final drawnBounds = Rect.fromLTRB(minX, minY, maxX, maxY);
         smartShapeInitialBounds = drawnBounds;
         smartShapeCenter = drawnBounds.center;
 
         final shapePath = SmartShapeEngine.generateRecognizedPath(
           recognized,
-          originalPts,
+          ptsCopy,
           drawnBounds,
         );
 
@@ -381,13 +388,14 @@ class InkInputHandler {
           _ensureDrawAndHoldTimer(drawAndHoldDurationMs, preset);
         } else {
           final movedDist = (effectivePoint - _holdAnchorPoint!).distance;
-          if (movedDist > 5.0) {
+          if (movedDist > 2.0) {
             _holdAnchorPoint = effectivePoint;
             _lastMoveTimestampMs = now;
             _ensureDrawAndHoldTimer(drawAndHoldDurationMs, preset);
           }
         }
       } else {
+        _lastMoveTimestampMs = DateTime.now().millisecondsSinceEpoch;
         _holdAnchorPoint = null;
         drawAndHoldTimer?.cancel();
         drawAndHoldTimer = null;
@@ -469,6 +477,7 @@ class InkInputHandler {
     finished.disposeLiveCache();
     isDrawing = false;
     activeStroke = null;
+    activeModifierShapeType = null;
     isSmartShapeSnapped = false;
     snappedShapeType = null;
 

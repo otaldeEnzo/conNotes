@@ -395,6 +395,19 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   SettingsCategory get _activeSettingsCategory => _activeSettingsCategoryNotifier.value;
   set _activeSettingsCategory(SettingsCategory val) => _activeSettingsCategoryNotifier.value = val;
 
+  void _syncAiMessagesToNote([NoteDocument? targetNote, bool finalizeStreaming = false]) {
+    final note = targetNote ?? _currentNote;
+    if (note == null) return;
+    note.aiChatHistory
+      ..clear()
+      ..addAll(
+        finalizeStreaming
+            ? _aiMessages.map((m) => m.isStreaming ? m.copyWith(isStreaming: false) : m)
+            : _aiMessages,
+      );
+    note.updatedAt = DateTime.now();
+  }
+
   void _loadSavedSettings() async {
     final loaded = await SettingsService.instance.loadSettings();
     PenSlotsController.instance.initialize(loaded);
@@ -411,16 +424,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       customThemes: loaded.customThemes,
     );
 
-    await WorkspaceStorageService.instance.initialize(
-      customPath: loaded.workspaceDirectoryPath,
-    );
-
-    final allNotes = <NoteDocument>[
-      ...WorkspaceStorageService.instance.rootNotes,
-    ];
-    for (final nb in WorkspaceStorageService.instance.notebooks) {
-      allNotes.addAll(nb.notes);
+    if (WorkspaceStorageService.instance.allNotes.isEmpty) {
+      await WorkspaceStorageService.instance.initialize(
+        customPath: loaded.workspaceDirectoryPath,
+      );
     }
+
+    final allNotes = WorkspaceStorageService.instance.allNotes;
 
     NoteDocument? defaultNote;
     if (allNotes.isEmpty) {
@@ -432,11 +442,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         if (allNotes.isNotEmpty) {
           _notes.clear();
           _notes.addAll(allNotes);
-          final target = widget.initialNote ?? allNotes.first;
+          final target = widget.initialNote != null
+              ? (_findNoteById(allNotes, widget.initialNote!.id) ?? widget.initialNote!)
+              : allNotes.first;
           _activeNoteIds.clear();
           if (widget.initialOpenNoteIds != null && widget.initialOpenNoteIds!.isNotEmpty) {
             for (final id in widget.initialOpenNoteIds!) {
-              if (allNotes.any((n) => n.id == id) && !_activeNoteIds.contains(id)) {
+              if (_findNoteById(allNotes, id) != null && !_activeNoteIds.contains(id)) {
                 _activeNoteIds.add(id);
               }
             }
@@ -444,13 +456,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           if (!_activeNoteIds.contains(target.id)) {
             _activeNoteIds.add(target.id);
           }
+          final previousSelectedId = _selectedNoteId;
           _selectedNoteId = target.id;
           _panNotifier.value = Offset(target.panX, target.panY);
           _zoomNotifier.value = target.zoomScale;
           _currentBackground = target.backgroundType;
-          _aiMessages
-            ..clear()
-            ..addAll(target.aiChatHistory);
+          if (_aiMessages.isEmpty || previousSelectedId != target.id) {
+            _aiMessages
+              ..clear()
+              ..addAll(target.aiChatHistory);
+            _aiChatRevisionNotifier.value++;
+          }
         } else if (defaultNote != null) {
           _notes.clear();
           _notes.add(defaultNote);
@@ -461,6 +477,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           _aiMessages
             ..clear()
             ..addAll(defaultNote.aiChatHistory);
+          _aiChatRevisionNotifier.value++;
         }
         final savedEraserMode = EraserMode.values.firstWhere(
           (m) => m.name == loaded.lastEraserMode,
@@ -572,8 +589,44 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _checkPendingHighlightTarget();
     });
     WidgetsBinding.instance.addObserver(this);
+    final existingStorageNotes = WorkspaceStorageService.instance.allNotes;
+    if (existingStorageNotes.isNotEmpty) {
+      _notes.addAll(existingStorageNotes);
+    }
+    if (widget.initialOpenNoteIds != null) {
+      for (final id in widget.initialOpenNoteIds!) {
+        if (!_activeNoteIds.contains(id)) {
+          _activeNoteIds.add(id);
+        }
+      }
+    }
     if (widget.initialNote != null) {
-      _currentBackground = widget.initialNote!.backgroundType;
+      final initialResolved = _findNoteById(_notes, widget.initialNote!.id) ?? widget.initialNote!;
+      if (!_notes.any((n) => n.id == initialResolved.id)) {
+        _notes.add(initialResolved);
+      }
+      if (!_activeNoteIds.contains(initialResolved.id)) {
+        _activeNoteIds.add(initialResolved.id);
+      }
+      _selectedNoteId = initialResolved.id;
+      _panNotifier.value = Offset(initialResolved.panX, initialResolved.panY);
+      _zoomNotifier.value = initialResolved.zoomScale;
+      _currentBackground = initialResolved.backgroundType;
+      _aiMessages
+        ..clear()
+        ..addAll(initialResolved.aiChatHistory);
+    } else if (_notes.isNotEmpty) {
+      final first = _notes.first;
+      if (!_activeNoteIds.contains(first.id)) {
+        _activeNoteIds.add(first.id);
+      }
+      _selectedNoteId = first.id;
+      _panNotifier.value = Offset(first.panX, first.panY);
+      _zoomNotifier.value = first.zoomScale;
+      _currentBackground = first.backgroundType;
+      _aiMessages
+        ..clear()
+        ..addAll(first.aiChatHistory);
     }
     final initialSettings = SettingsService.instance.currentSettings;
     final savedModel = AiModelDiscoveryService.instance.resolveById(
@@ -688,11 +741,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _aiStreamSubscription?.cancel();
     _aiStreamSubscription = null;
     _isAiStreaming = false;
-    if (_currentNote != null) {
-      _currentNote!.aiChatHistory
-        ..clear()
-        ..addAll(_aiMessages);
-      WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+    final previousNote = _currentNote;
+    if (previousNote != null) {
+      _syncAiMessagesToNote(previousNote, true);
+      WorkspaceStorageService.instance.scheduleAutoSave(previousNote);
     }
     if (!_notes.any((n) => n.id == targetNote.id)) {
       _notes.add(targetNote);
@@ -958,6 +1010,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void dispose() {
+    _syncAiMessagesToNote(_currentNote, true);
+    if (_currentNote != null) {
+      WorkspaceStorageService.instance.queueAutosave(_currentNote!);
+    }
     WorkspaceStorageService.instance.flushPendingSaves();
     WidgetsBinding.instance.removeObserver(this);
     _aiStreamSubscription?.cancel();
@@ -984,6 +1040,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
+      _syncAiMessagesToNote(_currentNote, !_isAiStreaming);
+      if (_currentNote != null) {
+        WorkspaceStorageService.instance.queueAutosave(_currentNote!);
+      }
       AppSessionService.instance.saveSession(
         activeScreen: 'canvas',
         lastActiveNoteId: _selectedNoteId,
@@ -1522,16 +1582,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           newCachedPath = InkStroke.buildCatmullRomPath(newPoints);
         }
 
-        final transformed = InkStroke(
-          id: s.id,
+        final transformed = s.copyWith(
           points: newPoints,
-          color: s.color,
-          strokeWidth: s.strokeWidth,
-          toolType: s.toolType,
-          enablePressure: s.enablePressure,
+          transform: Offset.zero,
           boundingBox: newBounds,
           cachedPath: newCachedPath,
-        );
+        )..cachedRawPoints = null;
 
         originalStrokes.add(s);
         updatedStrokes.add(transformed);
@@ -1559,6 +1615,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       );
       _selectionUpdateNotifier.value++;
     });
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
   }
 
   void _onRotatePanStart(DragStartDetails details) {
@@ -1635,19 +1692,44 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final note = _currentNote;
     if (note == null || !_selectionState.hasSelection) return;
 
+    final originalStrokes = <InkStroke>[];
+    final updatedStrokes = <InkStroke>[];
+
     for (final id in _selectionState.selectedStrokeIds) {
-      final index = note.strokes.indexWhere((s) => s.id == id);
-      if (index != -1) {
-        final stroke = note.strokes[index];
+      final stroke = note.getStroke(id);
+      if (stroke != null) {
         final newWidth = (stroke.strokeWidth + delta).clamp(1.0, 32.0);
-        note.strokes[index] = stroke.copyWith(strokeWidth: newWidth);
+        if (newWidth == stroke.strokeWidth) continue;
+        final Path? newCachedPath =
+            (stroke.toolType == InkToolType.fountain || stroke.enablePressure) && !stroke.isShape
+                ? FreehandOutlineRenderer.generateOutlinePath(
+                    stroke.points,
+                    baseWidth: newWidth,
+                    isTapered: stroke.toolType == InkToolType.fountain,
+                  )
+                : stroke.cachedPath;
+        final nextStroke = stroke.copyWith(
+          strokeWidth: newWidth,
+          boundingBox: SelectionGeometry.computePointsBounds(stroke.points, newWidth).shift(stroke.transform),
+          cachedPath: newCachedPath,
+        );
+        originalStrokes.add(stroke);
+        updatedStrokes.add(nextStroke);
       }
     }
+    if (updatedStrokes.isEmpty) return;
+    _undoManager.pushCommand(
+      MoveStrokesCommand(originalStrokes: originalStrokes, updatedStrokes: updatedStrokes),
+      execute: true,
+      note: note,
+    );
     setState(() {
       _strokesVersion++;
       _committedStrokesNotifier.value++;
+      _dragPictureCache.invalidate();
       _selectionUpdateNotifier.value++;
     });
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
   }
 
   void _deleteSelection() {
@@ -1660,19 +1742,33 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     if (_selectedCardId != null && !_selectionState.hasSelection) {
       final target = note.cards.cast<CanvasCardModel?>().firstWhere((c) => c?.id == _selectedCardId, orElse: () => null);
       if (target != null) {
+        final attachedIds = target.allAttachedStrokeIds;
+        final attachedStrokes = note.strokes
+            .where((s) => attachedIds.contains(s.id) || s.parentCardId == target.id)
+            .toList();
+        if (attachedStrokes.isNotEmpty) {
+          commands.add(RemoveStrokesCommand(attachedStrokes));
+        }
         commands.add(RemoveCardCommand(target));
       }
     } 
     // 2. Delete multi-selection
     else if (_selectionState.hasSelection) {
+      final strokeIdsToDelete = <String>{..._selectionState.selectedStrokeIds};
       for (final cardId in _selectionState.selectedCardIds) {
         final target = note.cards.cast<CanvasCardModel?>().firstWhere((c) => c?.id == cardId, orElse: () => null);
         if (target != null) {
+          strokeIdsToDelete.addAll(target.allAttachedStrokeIds);
+          for (final s in note.strokes) {
+            if (s.parentCardId == target.id) {
+              strokeIdsToDelete.add(s.id);
+            }
+          }
           commands.add(RemoveCardCommand(target));
         }
       }
 
-      final selectedStrokes = _selectionState.selectedStrokeIds.map((id) => note.getStroke(id)).whereType<InkStroke>().toList();
+      final selectedStrokes = strokeIdsToDelete.map((id) => note.getStroke(id)).whereType<InkStroke>().toList();
       if (selectedStrokes.isNotEmpty) {
         commands.add(RemoveStrokesCommand(selectedStrokes));
       }
@@ -2387,15 +2483,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 final s = newStrokes[i];
                                 if (attachedIds.contains(s.id)) {
                                   final updatedPoints = s.points.map((p) => p.rotateAround(center, quarterAngle)).toList();
-                                  double minX = double.infinity, minY = double.infinity;
-                                  double maxX = -double.infinity, maxY = -double.infinity;
-                                  for (final p in updatedPoints) {
-                                    if (p.point.dx < minX) minX = p.point.dx;
-                                    if (p.point.dx > maxX) maxX = p.point.dx;
-                                    if (p.point.dy < minY) minY = p.point.dy;
-                                    if (p.point.dy > maxY) maxY = p.point.dy;
-                                  }
-                                  final newBounds = minX.isFinite ? Rect.fromLTRB(minX, minY, maxX, maxY) : null;
+                                  final newBounds = updatedPoints.isNotEmpty
+                                      ? SelectionGeometry.computePointsBounds(updatedPoints, s.strokeWidth).shift(s.transform)
+                                      : null;
                                   newStrokes[i] = s.copyWith(
                                     points: updatedPoints,
                                     boundingBox: newBounds,
@@ -2421,15 +2511,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                     );
                                   }).toList();
 
-                                  double minX = double.infinity, minY = double.infinity;
-                                  double maxX = -double.infinity, maxY = -double.infinity;
-                                  for (final p in updatedPoints) {
-                                    if (p.point.dx < minX) minX = p.point.dx;
-                                    if (p.point.dx > maxX) maxX = p.point.dx;
-                                    if (p.point.dy < minY) minY = p.point.dy;
-                                    if (p.point.dy > maxY) maxY = p.point.dy;
-                                  }
-                                  final newBounds = minX.isFinite ? Rect.fromLTRB(minX, minY, maxX, maxY) : null;
+                                  final newBounds = updatedPoints.isNotEmpty
+                                      ? SelectionGeometry.computePointsBounds(updatedPoints, s.strokeWidth).shift(s.transform)
+                                      : null;
                                   newStrokes[i] = s.copyWith(
                                     points: updatedPoints,
                                     boundingBox: newBounds,
@@ -2480,15 +2564,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                       );
                                     }).toList();
 
-                                    double minX = double.infinity, minY = double.infinity;
-                                    double maxX = -double.infinity, maxY = -double.infinity;
-                                    for (final p in updatedPoints) {
-                                      if (p.point.dx < minX) minX = p.point.dx;
-                                      if (p.point.dx > maxX) maxX = p.point.dx;
-                                      if (p.point.dy < minY) minY = p.point.dy;
-                                      if (p.point.dy > maxY) maxY = p.point.dy;
-                                    }
-                                    final newBounds = minX.isFinite ? Rect.fromLTRB(minX, minY, maxX, maxY) : null;
+                                    final newBounds = updatedPoints.isNotEmpty
+                                        ? SelectionGeometry.computePointsBounds(updatedPoints, s.strokeWidth).shift(s.transform)
+                                        : null;
                                     newStrokes[i] = s.copyWith(
                                       points: updatedPoints,
                                       boundingBox: newBounds,
@@ -2505,15 +2583,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   final s = newStrokes[i];
                                   if (attachedIds.contains(s.id)) {
                                     final updatedPoints = s.points.map((p) => p.rotateAround(center, angleDelta)).toList();
-                                    double minX = double.infinity, minY = double.infinity;
-                                    double maxX = -double.infinity, maxY = -double.infinity;
-                                    for (final p in updatedPoints) {
-                                      if (p.point.dx < minX) minX = p.point.dx;
-                                      if (p.point.dx > maxX) maxX = p.point.dx;
-                                      if (p.point.dy < minY) minY = p.point.dy;
-                                      if (p.point.dy > maxY) maxY = p.point.dy;
-                                    }
-                                    final newBounds = minX.isFinite ? Rect.fromLTRB(minX, minY, maxX, maxY) : null;
+                                    final newBounds = updatedPoints.isNotEmpty
+                                        ? SelectionGeometry.computePointsBounds(updatedPoints, s.strokeWidth).shift(s.transform)
+                                        : null;
                                     newStrokes[i] = s.copyWith(
                                       points: updatedPoints,
                                       boundingBox: newBounds,
@@ -2554,24 +2626,24 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         if (n != null) {
                           final target = n.cards.cast<CanvasCardModel?>().firstWhere((c) => c?.id == cardId, orElse: () => null);
                           if (target != null) {
-                            if (target.attachedStrokeIds.isNotEmpty) {
-                              final strokesToRemove = n.strokes.where((s) => target.attachedStrokeIds.contains(s.id)).toList();
-                              if (strokesToRemove.isNotEmpty) {
-                                _undoManager.pushCommand(
-                                  RemoveStrokesCommand(strokesToRemove),
-                                  execute: true,
-                                  note: n,
-                                );
-                                _strokesVersion++;
-                                _strokeUpdateNotifier.value++;
-                                _canvasUpdateNotifier.value++;
-                              }
-                            }
-                            _undoManager.pushCommand(
+                            final attachedIds = target.allAttachedStrokeIds;
+                            final strokesToRemove = n.strokes
+                                .where((s) => attachedIds.contains(s.id) || s.parentCardId == cardId)
+                                .toList();
+                            final cmds = <UndoCommand>[
+                              if (strokesToRemove.isNotEmpty) RemoveStrokesCommand(strokesToRemove),
                               RemoveCardCommand(target),
+                            ];
+                            _undoManager.pushCommand(
+                              cmds.length == 1 ? cmds.first : BatchCommand(cmds),
                               execute: true,
                               note: n,
                             );
+                            if (strokesToRemove.isNotEmpty) {
+                              _strokesVersion++;
+                              _strokeUpdateNotifier.value++;
+                              _canvasUpdateNotifier.value++;
+                            }
                             setState(() {
                               if (_selectedCardId == cardId) _selectedCardId = null;
                             });
@@ -2834,6 +2906,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             selectedNoteId: _selectedNoteId,
                             isSidebarOpen: _isSidebarOpen,
                             onBackToHome: () {
+                              _syncAiMessagesToNote(_currentNote, true);
+                              final closingNote = _currentNote;
+                              if (closingNote != null) {
+                                WorkspaceStorageService.instance.queueAutosave(closingNote);
+                                unawaited(WorkspaceStorageService.instance.flushPendingSaves());
+                              }
                               widget.onBackToHome?.call(_activeNoteIds);
                             },
                             onOpenSettings: () {
@@ -3422,11 +3500,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     _aiStreamSubscription = null;
                     _isAiStreaming = false;
                     _aiMessages.clear();
-                    _currentNote?.aiChatHistory.clear();
-                    _aiChatRevisionNotifier.value++;
-                    if (_currentNote != null) {
-                      WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                    final activeNote = _currentNote;
+                    if (activeNote != null) {
+                      activeNote.aiChatHistory.clear();
+                      activeNote.updatedAt = DateTime.now();
+                      unawaited(WorkspaceStorageService.instance.saveNoteNow(activeNote, broadcastSync: false));
                     }
+                    _aiChatRevisionNotifier.value++;
                   },
                   onInsertIntoCanvas: (msg) {
                     _handleInsertAiMessageIntoCanvas(msg);
@@ -3609,6 +3689,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   Future<void> _handleSubmitAiPrompt(String promptText, [List<String>? userAttachedImagesBase64]) async {
     if (promptText.trim().isEmpty && (userAttachedImagesBase64 == null || userAttachedImagesBase64.isEmpty)) return;
 
+    final promptNote = _currentNote;
+
     final userMsg = AiMessage(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       role: AiMessageRole.user,
@@ -3631,6 +3713,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _aiMessages.add(assistantMsg);
     _isAiStreaming = true;
     _aiChatRevisionNotifier.value++;
+    if (promptNote != null) {
+      _syncAiMessagesToNote(promptNote);
+      WorkspaceStorageService.instance.scheduleAutoSave(promptNote);
+    }
 
     // Constrói o contexto com base nos elementos selecionados, notas mencionadas (@) e grau de consciência ativo
     String scopeContext = '';
@@ -3757,50 +3843,82 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         final now = DateTime.now().millisecondsSinceEpoch;
         if (now - lastUiUpdate > 80) {
           lastUiUpdate = now;
-          final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
-          if (index != -1) {
-            _aiMessages[index] = _aiMessages[index].copyWith(
-              content: buffer.toString(),
-              isStreaming: true,
-            );
+          if (_currentNote?.id == promptNote?.id) {
+            final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
+            if (index != -1) {
+              _aiMessages[index] = _aiMessages[index].copyWith(
+                content: buffer.toString(),
+                isStreaming: true,
+              );
+            }
+            _aiChatRevisionNotifier.value++;
           }
-          _aiChatRevisionNotifier.value++;
+          if (promptNote != null) {
+            final hIdx = promptNote.aiChatHistory.indexWhere((m) => m.id == assistantMsgId);
+            if (hIdx != -1) {
+              promptNote.aiChatHistory[hIdx] = promptNote.aiChatHistory[hIdx].copyWith(
+                content: buffer.toString(),
+                isStreaming: true,
+              );
+            }
+            WorkspaceStorageService.instance.scheduleAutoSave(promptNote);
+          }
         }
       },
       onError: (err) {
         _aiStreamSubscription = null;
-        final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
-        if (index != -1) {
-          _aiMessages[index] = _aiMessages[index].copyWith(
-            errorMessage: err.toString(),
-            isStreaming: false,
-          );
+        if (_currentNote?.id == promptNote?.id) {
+          final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
+          if (index != -1) {
+            _aiMessages[index] = _aiMessages[index].copyWith(
+              errorMessage: err.toString(),
+              isStreaming: false,
+            );
+          }
+          _isAiStreaming = false;
+          _aiChatRevisionNotifier.value++;
         }
-        _isAiStreaming = false;
-        _aiChatRevisionNotifier.value++;
-        if (_currentNote != null) {
-          _currentNote!.aiChatHistory
-            ..clear()
-            ..addAll(_aiMessages);
-          WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+        final saveTarget = promptNote ?? _currentNote;
+        if (saveTarget != null) {
+          final hIdx = saveTarget.aiChatHistory.indexWhere((m) => m.id == assistantMsgId);
+          if (hIdx != -1) {
+            saveTarget.aiChatHistory[hIdx] = saveTarget.aiChatHistory[hIdx].copyWith(
+              errorMessage: err.toString(),
+              isStreaming: false,
+            );
+          } else {
+            _syncAiMessagesToNote(saveTarget, true);
+          }
+          saveTarget.updatedAt = DateTime.now();
+          unawaited(WorkspaceStorageService.instance.saveNoteNow(saveTarget, broadcastSync: false));
         }
       },
       onDone: () {
         _aiStreamSubscription = null;
-        final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
-        if (index != -1) {
-          _aiMessages[index] = _aiMessages[index].copyWith(
-            content: buffer.toString(),
-            isStreaming: false,
-          );
+        if (_currentNote?.id == promptNote?.id) {
+          final index = _aiMessages.indexWhere((m) => m.id == assistantMsgId);
+          if (index != -1) {
+            _aiMessages[index] = _aiMessages[index].copyWith(
+              content: buffer.toString(),
+              isStreaming: false,
+            );
+          }
+          _isAiStreaming = false;
+          _aiChatRevisionNotifier.value++;
         }
-        _isAiStreaming = false;
-        _aiChatRevisionNotifier.value++;
-        if (_currentNote != null) {
-          _currentNote!.aiChatHistory
-            ..clear()
-            ..addAll(_aiMessages);
-          WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+        final saveTarget = promptNote ?? _currentNote;
+        if (saveTarget != null) {
+          final hIdx = saveTarget.aiChatHistory.indexWhere((m) => m.id == assistantMsgId);
+          if (hIdx != -1) {
+            saveTarget.aiChatHistory[hIdx] = saveTarget.aiChatHistory[hIdx].copyWith(
+              content: buffer.toString(),
+              isStreaming: false,
+            );
+          } else {
+            _syncAiMessagesToNote(saveTarget, true);
+          }
+          saveTarget.updatedAt = DateTime.now();
+          unawaited(WorkspaceStorageService.instance.saveNoteNow(saveTarget, broadcastSync: false));
         }
       },
     );
@@ -4396,8 +4514,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
         for (final p in stroke.points) {
           bool pointCut = false;
+          final pWorld = p.point + stroke.transform;
           for (final pt in samplePoints) {
-            if ((p.point - pt).distanceSquared < eraserRadiusSq) {
+            if ((pWorld - pt).distanceSquared < eraserRadiusSq) {
               pointCut = true;
               break;
             }
@@ -4421,20 +4540,53 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
         removedOld.add(stroke);
 
+        CanvasCardModel? parentCard;
+        Rect? parentContentRect;
+        if (stroke.parentCardId != null) {
+          for (final c in note.cards) {
+            if (c.id == stroke.parentCardId) {
+              parentCard = c;
+              parentContentRect = CardCoordinateMapper.getContentRect(c, pageNumber: stroke.parentPageNumber);
+              break;
+            }
+          }
+        }
+
         for (final seg in segments) {
           if (seg.isEmpty) continue;
           final newId = '${stroke.id}_seg_${_globalCounter++}';
-          final bounds = SelectionGeometry.computePointsBounds(seg, stroke.strokeWidth);
-          addedNew.add(InkStroke(
-            id: newId,
-            points: seg,
-            color: stroke.color,
-            strokeWidth: stroke.strokeWidth,
-            toolType: stroke.toolType,
-            enablePressure: stroke.enablePressure,
-            parentCardId: stroke.parentCardId,
-            boundingBox: bounds,
-          ));
+          final bounds = SelectionGeometry.computePointsBounds(seg, stroke.strokeWidth).shift(stroke.transform);
+          List<StrokePoint>? segNormPts;
+          if (parentCard != null && parentContentRect != null) {
+            final isMedia = parentCard.cardType == CardType.media;
+            segNormPts = seg
+                .map(
+                  (sp) => StrokePoint(
+                    point: CardCoordinateMapper.canvasToNormalized(
+                      sp.point + stroke.transform,
+                      parentContentRect!,
+                      quarterTurns: isMedia ? parentCard!.imageRotationQuarterTurns : 0,
+                      flipH: isMedia ? parentCard!.isFlippedHorizontal : false,
+                      flipV: isMedia ? parentCard!.isFlippedVertical : false,
+                    ),
+                    pressure: sp.pressure,
+                    tilt: sp.tilt,
+                  ),
+                )
+                .toList();
+          } else if (stroke.normalizedPoints != null) {
+            segNormPts = const <StrokePoint>[];
+          }
+          addedNew.add(
+            stroke.copyWith(
+              id: newId,
+              points: seg,
+              boundingBox: bounds,
+              normalizedPoints: segNormPts,
+            )
+              ..cachedPath = null
+              ..cachedRawPoints = null,
+          );
         }
       }
 
@@ -4449,13 +4601,40 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         }
         bool anyCardUpdated = false;
         for (int cIdx = 0; cIdx < note.cards.length; cIdx++) {
-          final c = note.cards[cIdx];
+          var c = note.cards[cIdx];
+          bool changed = false;
           if (c.attachedStrokeIds.any(removedIds.contains)) {
             final survivingAttachedIds = c.attachedStrokeIds.where((id) => !removedIds.contains(id)).toList();
             final newSegmentsForThisCard = addedNew.where((s) => s.parentCardId == c.id).map((s) => s.id);
-            note.cards[cIdx] = c.copyWith(
+            c = c.copyWith(
               attachedStrokeIds: [...survivingAttachedIds, ...newSegmentsForThisCard],
             );
+            changed = true;
+          }
+          if (c.pageAttachedStrokeIds.isNotEmpty) {
+            final nextPages = <int, List<String>>{};
+            bool pageChanged = false;
+            c.pageAttachedStrokeIds.forEach((p, ids) {
+              if (ids.any(removedIds.contains)) {
+                pageChanged = true;
+                final filtered = ids.where((id) => !removedIds.contains(id)).toList();
+                final newSegsForPage = addedNew
+                    .where((s) => s.parentCardId == c.id && s.parentPageNumber == p)
+                    .map((s) => s.id)
+                    .toList();
+                final merged = [...filtered, ...newSegsForPage];
+                if (merged.isNotEmpty) nextPages[p] = merged;
+              } else {
+                nextPages[p] = ids;
+              }
+            });
+            if (pageChanged) {
+              c = c.copyWith(pageAttachedStrokeIds: nextPages);
+              changed = true;
+            }
+          }
+          if (changed) {
+            note.cards[cIdx] = c;
             anyCardUpdated = true;
           }
         }

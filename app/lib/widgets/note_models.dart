@@ -78,12 +78,37 @@ class NoteDocument {
   final List<InkStroke> _strokesList;
   final Map<String, int> _strokeIndex = {};
   
-  // Mapa de busca O(1) e SpatialIndex para buscas espaciais
+  // Mapa de busca O(1) e SpatialIndex para buscas espaciais (inicializados sob demanda ao abrir a nota)
   final Map<String, InkStroke> _strokeMap = {};
-  final SpatialIndex spatialIndex = SpatialIndex(cellSize: 512.0);
+  final SpatialIndex _spatialIndex = SpatialIndex(cellSize: 512.0);
+  SpatialIndex get spatialIndex {
+    _ensureCanvasIndicesInitialized();
+    return _spatialIndex;
+  }
 
   // Cache Skia Picture para 144Hz instantâneo durante Pan / Zoom / Hover
-  final StrokePictureCache pictureCache = StrokePictureCache();
+  final StrokePictureCache _pictureCache = StrokePictureCache();
+  StrokePictureCache get pictureCache {
+    _ensureCanvasIndicesInitialized();
+    return _pictureCache;
+  }
+
+  bool _canvasIndicesInitialized = false;
+
+  void _ensureCanvasIndicesInitialized() {
+    if (_canvasIndicesInitialized) return;
+    _canvasIndicesInitialized = true;
+    final attachedToCardIds = <String>{
+      for (final c in cards) ...c.allAttachedStrokeIds,
+    };
+    for (final stroke in _strokesList) {
+      stroke.boundingBox ??= SelectionGeometry.computeStrokeBounds(stroke);
+      if (stroke.parentCardId == null && !attachedToCardIds.contains(stroke.id)) {
+        _pictureCache.insertStrokeToTiles(stroke);
+      }
+    }
+    _spatialIndex.bulkLoad(_strokesList);
+  }
 
   double panX;
   double panY;
@@ -117,23 +142,20 @@ class NoteDocument {
     DateTime? updatedAt,
   })  : tags = tags ?? [],
         children = children ?? [],
-        _strokesList = strokes ?? [],
+        _strokesList = strokes != null ? List<InkStroke>.from(strokes) : [],
         cards = cards ?? [],
         aiChatHistory = aiChatHistory ?? [],
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now() {
-    // Inicializar mapa e índice se houver traços prévios
-    final attachedToCardIds = <String>{
-      for (final c in this.cards) ...c.allAttachedStrokeIds,
-    };
-    for (final stroke in _strokesList) {
+    // Desduplica traços por ID mantendo a primeira ocorrência (precisão float original)
+    final seenIds = <String>{};
+    _strokesList.removeWhere((s) => !seenIds.add(s.id));
+    for (int i = 0; i < _strokesList.length; i++) {
+      final stroke = _strokesList[i];
       _strokeMap[stroke.id] = stroke;
-      _strokeIndex[stroke.id] = _strokeIndex.length;
-      if (stroke.parentCardId == null && !attachedToCardIds.contains(stroke.id)) {
-        pictureCache.insertStrokeToTiles(stroke);
-      }
+      _strokeIndex[stroke.id] = i;
+      _cachedPointCount += stroke.points.length;
     }
-    spatialIndex.bulkLoad(_strokesList);
   }
 
   /// Retorna a lista de traços (acesso direto sem wrapper para zero-allocation)
@@ -152,6 +174,11 @@ class NoteDocument {
   InkStroke? getStroke(String id) => _strokeMap[id];
 
   void addStroke(InkStroke stroke) {
+    _ensureCanvasIndicesInitialized();
+    if (_strokeMap.containsKey(stroke.id)) {
+      updateStroke(stroke);
+      return;
+    }
     // Pre-compute e cachear bounding box se ainda não existir
     stroke.boundingBox ??= SelectionGeometry.computeStrokeBounds(stroke);
     
@@ -160,28 +187,43 @@ class NoteDocument {
     _strokeIndex[stroke.id] = _strokesList.length - 1;
     _cachedPointCount += stroke.points.length;
     _strokesVersion++;
-    spatialIndex.insert(stroke.id, stroke.boundingBox!);
+    _spatialIndex.insert(stroke.id, stroke.boundingBox!);
     if (stroke.parentCardId == null) {
-      pictureCache.insertStrokeToTiles(stroke);
+      _pictureCache.insertStrokeToTiles(stroke);
     }
   }
 
   /// Adiciona múltiplos traços em lote sem destruir o cache dos tiles existentes
   void addAllStrokes(List<InkStroke> newStrokes) {
     if (newStrokes.isEmpty) return;
+    _ensureCanvasIndicesInitialized();
+    final toUpdate = <InkStroke>[];
+    final seenInBatch = <String>{};
+    bool addedAny = false;
     for (var i = 0; i < newStrokes.length; i++) {
       final s = newStrokes[i];
+      if (!seenInBatch.add(s.id)) continue;
+      if (_strokeMap.containsKey(s.id)) {
+        toUpdate.add(s);
+        continue;
+      }
       _strokesList.add(s);
       s.boundingBox ??= SelectionGeometry.computeStrokeBounds(s);
       _strokeMap[s.id] = s;
       _strokeIndex[s.id] = _strokesList.length - 1;
       _cachedPointCount += s.points.length;
-      spatialIndex.insert(s.id, s.boundingBox!);
+      _spatialIndex.insert(s.id, s.boundingBox!);
       if (s.parentCardId == null) {
-        pictureCache.insertStrokeToTiles(s);
+        _pictureCache.insertStrokeToTiles(s);
       }
+      addedAny = true;
     }
-    _strokesVersion++;
+    if (addedAny) {
+      _strokesVersion++;
+    }
+    if (toUpdate.isNotEmpty) {
+      updateAllStrokes(toUpdate);
+    }
   }
 
   void removeStroke(String id) {
@@ -196,6 +238,7 @@ class NoteDocument {
   void removeAllStrokes(Iterable<String> ids) {
     final idSet = ids is Set<String> ? ids : ids.toSet();
     if (idSet.isEmpty) return;
+    _ensureCanvasIndicesInitialized();
     final removedBounds = <String, Rect>{};
     int minRemovedIndex = _strokesList.length;
 
@@ -208,25 +251,30 @@ class NoteDocument {
         }
         _cachedPointCount -= stroke.points.length;
         final bounds = stroke.boundingBox ?? SelectionGeometry.computeStrokeBounds(stroke);
-        spatialIndex.remove(id, bounds);
+        _spatialIndex.remove(id, bounds);
         removedBounds[id] = bounds;
       }
     }
 
-    if (removedBounds.isEmpty) return;
+    if (removedBounds.isNotEmpty) {
+      if (removedBounds.length == 1 &&
+          minRemovedIndex < _strokesList.length &&
+          idSet.contains(_strokesList[minRemovedIndex].id)) {
+        _strokesList.removeAt(minRemovedIndex);
+      } else {
+        _strokesList.removeWhere((s) => idSet.contains(s.id));
+        minRemovedIndex = 0;
+      }
 
-    if (removedBounds.length == 1 && minRemovedIndex < _strokesList.length && idSet.contains(_strokesList[minRemovedIndex].id)) {
-      _strokesList.removeAt(minRemovedIndex);
-    } else {
-      _strokesList.removeWhere((s) => idSet.contains(s.id));
-      minRemovedIndex = 0;
+      for (int i = minRemovedIndex; i < _strokesList.length; i++) {
+        _strokeIndex[_strokesList[i].id] = i;
+      }
+      _strokesVersion++;
     }
 
-    for (int i = minRemovedIndex; i < _strokesList.length; i++) {
-      _strokeIndex[_strokesList[i].id] = i;
-    }
-    _strokesVersion++;
-    pictureCache.removeStrokesFromTiles(removedBounds);
+    _pictureCache.removeStrokesFromTiles({
+      for (final id in idSet) id: removedBounds[id] ?? Rect.zero,
+    });
   }
 
   void updateStroke(InkStroke updatedStroke) {
@@ -236,37 +284,48 @@ class NoteDocument {
   /// Atualiza múltiplos traços em lote unificado O(1) de tiles
   void updateAllStrokes(List<InkStroke> updatedStrokes) {
     if (updatedStrokes.isEmpty) return;
+    _ensureCanvasIndicesInitialized();
     final oldBoundsMap = <String, Rect>{};
     final validUpdates = <InkStroke>[];
+    bool removedFromCanvasTiles = false;
 
     for (var i = 0; i < updatedStrokes.length; i++) {
       final updated = updatedStrokes[i];
       final old = _strokeMap[updated.id];
       if (old != null) {
+        final oldBounds = old.boundingBox ?? SelectionGeometry.computeStrokeBounds(old);
+        final newBounds = updated.boundingBox ?? SelectionGeometry.computeStrokeBounds(updated);
+        updated.boundingBox = newBounds;
+
         final index = _strokeIndex[updated.id];
         if (index != null) {
           _strokesList[index] = updated;
         }
         _strokeMap[updated.id] = updated;
+        _cachedPointCount += updated.points.length - old.points.length;
 
-        final oldBounds = old.boundingBox ?? SelectionGeometry.computeStrokeBounds(old);
-        final newBounds = updated.boundingBox ?? SelectionGeometry.computeStrokeBounds(updated);
-        spatialIndex.update(updated.id, oldBounds, newBounds);
+        _spatialIndex.update(updated.id, oldBounds, newBounds);
 
-        if (old.parentCardId == null && updated.parentCardId == null) {
+        if (updated.parentCardId == null) {
           oldBoundsMap[updated.id] = oldBounds;
           validUpdates.add(updated);
         } else if (old.parentCardId == null && updated.parentCardId != null) {
-          pictureCache.removeStrokesFromTiles({updated.id: oldBounds});
+          _pictureCache.removeStrokesFromTiles({updated.id: oldBounds});
+          removedFromCanvasTiles = true;
         }
       }
     }
 
-    if (validUpdates.isEmpty) return;
+    if (validUpdates.isEmpty) {
+      if (removedFromCanvasTiles) {
+        _strokesVersion++;
+      }
+      return;
+    }
 
-    pictureCache.removeStrokesFromTiles(oldBoundsMap);
+    _pictureCache.removeStrokesFromTiles(oldBoundsMap);
     for (var i = 0; i < validUpdates.length; i++) {
-      pictureCache.insertStrokeToTiles(validUpdates[i]);
+      _pictureCache.insertStrokeToTiles(validUpdates[i]);
     }
     _strokesVersion++;
   }
@@ -290,8 +349,9 @@ class NoteDocument {
     _strokeIndex.clear();
     _cachedPointCount = 0;
     _strokesVersion++;
-    spatialIndex.clear();
-    pictureCache.invalidate();
+    _spatialIndex.clear();
+    _pictureCache.invalidate();
+    _canvasIndicesInitialized = true;
   }
 
   /// Converte o documento para a estrutura JSON padronizada do formato .cncanvas

@@ -239,7 +239,15 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
   }
 
   void _backToHome([List<String>? activeTabIds]) {
-    final noteToSummarize = _currentCanvasNote;
+    final activeId = AppSessionService.instance.currentSession?.selectedTabNoteId ??
+        _currentCanvasNote?.id;
+    final noteToSummarize = (activeId != null
+            ? WorkspaceStorageService.instance.findNoteById(activeId)
+            : null) ??
+        _currentCanvasNote;
+    if (noteToSummarize != null) {
+      _currentCanvasNote = noteToSummarize;
+    }
     setState(() {
       if (activeTabIds != null) {
         _initialOpenTabIds = List<String>.from(activeTabIds);

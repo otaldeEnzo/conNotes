@@ -420,7 +420,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     return candidate;
   }
 
-  /// Agenda o salvamento contínuo (Autosave com debounce de ~400ms) de todas as notas pendentes
+  /// Agenda o salvamento contínuo (Autosave com debounce de 2500ms para não disputar a UI thread durante escrita)
   void queueAutosave(NoteDocument doc, {String? targetFolderName}) {
     doc.updatedAt = DateTime.now();
     if ((doc.filePath == null || doc.filePath!.isEmpty) && _workspacePath.isNotEmpty) {
@@ -435,7 +435,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     _pendingSaveDocIds.add(doc.id);
     _pendingDocs[doc.id] = doc;
     _autosaveDebounceTimer?.cancel();
-    _autosaveDebounceTimer = Timer(const Duration(milliseconds: 600), () async {
+    _autosaveDebounceTimer = Timer(const Duration(milliseconds: 2500), () async {
       await flushPendingSaves();
     });
   }
@@ -448,7 +448,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       _pendingDocs.clear();
       _pendingSaveDocIds.clear();
       for (final doc in docsToSave) {
-        await saveNoteNow(doc);
+        await saveNoteNow(doc, broadcastSync: false);
       }
     }
   }

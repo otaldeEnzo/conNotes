@@ -367,23 +367,26 @@ $embeddedJson
 
     for (final stroke in strokes) {
       if (stroke.points.isEmpty) continue;
-      final colorHex = '#${stroke.color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
-      final opacity = stroke.color.a;
-      final width = stroke.strokeWidth;
+      var cached = stroke.cachedSvgElement;
+      if (cached == null) {
+        final colorHex = '#${stroke.color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+        final opacity = stroke.color.a;
+        final width = stroke.strokeWidth;
 
-      if (stroke.points.length == 1) {
-        final p = stroke.points[0].point;
-        buffer.writeln('<circle cx="${p.dx}" cy="${p.dy}" r="${width / 2}" fill="$colorHex" opacity="$opacity"/>');
-        continue;
+        if (stroke.points.length == 1) {
+          final p = stroke.points[0].point;
+          cached = '<circle cx="${p.dx}" cy="${p.dy}" r="${width / 2}" fill="$colorHex" opacity="$opacity"/>';
+        } else {
+          final d = StringBuffer('M ${stroke.points[0].point.dx} ${stroke.points[0].point.dy}');
+          for (int i = 1; i < stroke.points.length; i++) {
+            final p = stroke.points[i].point;
+            d.write(' L ${p.dx} ${p.dy}');
+          }
+          cached = '<path d="$d" stroke="$colorHex" stroke-width="$width" stroke-opacity="$opacity" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+        }
+        stroke.cachedSvgElement = cached;
       }
-
-      final d = StringBuffer('M ${stroke.points[0].point.dx} ${stroke.points[0].point.dy}');
-      for (int i = 1; i < stroke.points.length; i++) {
-        final p = stroke.points[i].point;
-        d.write(' L ${p.dx} ${p.dy}');
-      }
-
-      buffer.writeln('<path d="$d" stroke="$colorHex" stroke-width="$width" stroke-opacity="$opacity" fill="none" stroke-linecap="round" stroke-linejoin="round"/>');
+      buffer.writeln(cached);
     }
 
     return buffer.toString();

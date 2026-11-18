@@ -965,6 +965,12 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               }
 
               if (ctx.activeTool == 'pen') {
+                if (_inkHandler.isDrawing) {
+                  final prevStroke = _inkHandler.finishStroke();
+                  if (prevStroke != null) {
+                    widget.onCommitStroke(prevStroke);
+                  }
+                }
                 _activeDrawingPointerId = event.pointer;
                 final pressure = event.kind != PointerDeviceKind.mouse && event.pressure > 0.0
                     ? event.pressure
@@ -978,6 +984,12 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   drawAndHoldDurationMs: SettingsService.instance.currentSettings.drawAndHoldDurationMs,
                 );
               } else if (ctx.activeTool == 'shapes') {
+                if (_inkHandler.isDrawing) {
+                  final prevStroke = _inkHandler.finishStroke();
+                  if (prevStroke != null) {
+                    widget.onCommitStroke(prevStroke);
+                  }
+                }
                 _activeDrawingPointerId = event.pointer;
                 final pressure = event.kind != PointerDeviceKind.mouse && event.pressure > 0.0
                     ? event.pressure
@@ -1298,6 +1310,12 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _handleButtonTransitions(event.buttons);
           _longPressTimer?.cancel();
           _longPressTimer = null;
+
+          if (_activeDrawingPointerId == event.pointer) {
+            _activeDrawingPointerId = null;
+          } else if (_activeDrawingPointerId != null && event.kind != PointerDeviceKind.touch) {
+            return;
+          }
 
           if (event.kind == PointerDeviceKind.touch) {
             final startTime = _touchPointerStartTimes.remove(event.pointer);

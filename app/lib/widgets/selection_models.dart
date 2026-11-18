@@ -261,7 +261,7 @@ class SelectionGeometry {
       if (p.point.dy > maxY) maxY = p.point.dy;
     }
 
-    final pad = stroke.strokeWidth * 1.5;
+    final pad = stroke.strokeWidth * 3.5;
     return Rect.fromLTRB(minX - pad, minY - pad, maxX + pad, maxY + pad).shift(stroke.transform);
   }
 
@@ -279,7 +279,7 @@ class SelectionGeometry {
       if (p.point.dy > maxY) maxY = p.point.dy;
     }
 
-    final pad = strokeWidth * 1.5;
+    final pad = strokeWidth * 3.5;
     return Rect.fromLTRB(minX - pad, minY - pad, maxX + pad, maxY + pad);
   }
 

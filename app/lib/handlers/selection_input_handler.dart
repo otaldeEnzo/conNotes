@@ -204,14 +204,9 @@ class SelectionInputHandler {
             newCachedPath = InkStroke.buildCatmullRomPath(newPoints);
           }
 
-          final transformed = InkStroke(
-            id: s.id,
+          final transformed = s.copyWith(
             points: newPoints,
-            color: s.color,
             strokeWidth: newStrokeWidth,
-            toolType: s.toolType,
-            enablePressure: s.enablePressure,
-            isShape: s.isShape,
             transform: Offset.zero,
             boundingBox: SelectionGeometry.computePointsBounds(newPoints, newStrokeWidth),
             cachedPath: newCachedPath,
@@ -284,14 +279,8 @@ class SelectionInputHandler {
             newCachedPath = InkStroke.buildCatmullRomPath(newPoints);
           }
 
-          final shifted = InkStroke(
-            id: s.id,
+          final shifted = s.copyWith(
             points: newPoints,
-            color: s.color,
-            strokeWidth: s.strokeWidth,
-            toolType: s.toolType,
-            enablePressure: s.enablePressure,
-            isShape: s.isShape,
             transform: Offset.zero,
             boundingBox: SelectionGeometry.computePointsBounds(newPoints, s.strokeWidth),
             cachedPath: newCachedPath,

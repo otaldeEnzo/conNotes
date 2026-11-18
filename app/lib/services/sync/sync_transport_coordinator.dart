@@ -81,6 +81,18 @@ class SyncTransportCoordinator {
   Future<bool> broadcastOperation(SyncOperationModel op) async {
     if (!_isRunning || _familyKeyHex == null) return false;
 
+    // Notas grandes (> 150 traços) excedem o limite de 64KB dos relays Nostr e trafegam apenas via LAN
+    if (op.type == 'noteUpserted' && activeLanPeers.isEmpty) {
+      final doc = op.payload['doc'];
+      if (doc is Map) {
+        final canvasData = doc['canvasData'];
+        final strokes = canvasData is Map ? canvasData['strokes'] : null;
+        if (strokes is List && strokes.length > 150) {
+          return false;
+        }
+      }
+    }
+
     // Marca localmente para não reprocessar reflexos
     _processedHlcTimestamps.add(op.hlc.toCanonicalString());
 
@@ -91,6 +103,7 @@ class SyncTransportCoordinator {
     } else {
       opJson = jsonEncode(op.toJson());
     }
+    if (opJson.length > 512 * 1024 && activeLanPeers.isEmpty) return false;
     // Criptografa com ChaCha20-Poly1305 + compressão LZ4 via Rust FFI
     final sealedHex = bridge.syncSealPacket(_familyKeyHex!, opJson);
     if (sealedHex == null) return false;
@@ -152,6 +165,10 @@ class SyncTransportCoordinator {
         opMap = jsonDecode(plainJson) as Map<String, dynamic>;
       }
       final op = SyncOperationModel.fromJson(opMap);
+      // Ignora operações originadas por este próprio dispositivo (eco Nostr/UDP após reconexão ou reinício)
+      if (_deviceId != null && op.hlc.nodeId == (_deviceId!.hashCode).abs()) {
+        return;
+      }
 
       // Se recebido via LAN, garante que o endereço IP real de origem esteja disponível no payload
       if (peerAddress != null &&
