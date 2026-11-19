@@ -52,6 +52,7 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
   void dispose() {
     _hoverTimer?.cancel();
     _removeOverlay();
+    _isHoveredNotifier.dispose();
     super.dispose();
   }
 

@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart' as pw_pdf;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 import '../widgets/ink_models.dart';
+import 'pdf_object_detection_service.dart';
 import 'pdf_page_spatial_index.dart';
 
 /// Singleton service managing pdfrx Pdfium document lifecycles, text fragment metrics,
@@ -23,13 +24,34 @@ class PdfDocumentService {
   static set instance(PdfDocumentService testInstance) => _instance = testInstance;
 
   static const int _maxCachedDocuments = 8;
+  static const int _maxCachedPages = 48;
   final Map<String, PdfDocument> _documentCache = <String, PdfDocument>{};
   final Map<String, Future<PdfDocument>> _inFlightLoads = <String, Future<PdfDocument>>{};
   final Map<String, Map<int, PdfPageText>> _pageTextCache = <String, Map<int, PdfPageText>>{};
   final Map<String, Map<int, PdfPageSpatialIndex>> _spatialIndexCache = <String, Map<int, PdfPageSpatialIndex>>{};
+  final List<(String, int)> _pageTextLru = <(String, int)>[];
+  final List<(String, int)> _spatialIndexLru = <(String, int)>[];
   final Map<String, List<PdfOutlineNode>> _outlineCache = <String, List<PdfOutlineNode>>{};
   final Map<String, int> _activeDocRefCounts = <String, int>{};
   bool _isInitialized = false;
+
+  void _touchPageLru<T>(
+    List<(String, int)> lru,
+    Map<String, Map<int, T>> cache,
+    String filePath,
+    int pageNumber,
+  ) {
+    lru.removeWhere((e) => e.$1 == filePath && e.$2 == pageNumber);
+    lru.add((filePath, pageNumber));
+    while (lru.length > _maxCachedPages) {
+      final oldest = lru.removeAt(0);
+      final map = cache[oldest.$1];
+      map?.remove(oldest.$2);
+      if (map != null && map.isEmpty) {
+        cache.remove(oldest.$1);
+      }
+    }
+  }
 
   /// Indicates whether pdfrx engine has been initialized.
   bool get isInitialized => _isInitialized;
@@ -121,11 +143,16 @@ class PdfDocumentService {
 
   /// Spatial index caching accessors.
   PdfPageSpatialIndex? getCachedSpatialIndex(String filePath, int pageNumber) {
-    return _spatialIndexCache[filePath]?[pageNumber];
+    final index = _spatialIndexCache[filePath]?[pageNumber];
+    if (index != null) {
+      _touchPageLru(_spatialIndexLru, _spatialIndexCache, filePath, pageNumber);
+    }
+    return index;
   }
 
   void cacheSpatialIndex(String filePath, int pageNumber, PdfPageSpatialIndex index) {
     _spatialIndexCache.putIfAbsent(filePath, () => <int, PdfPageSpatialIndex>{})[pageNumber] = index;
+    _touchPageLru(_spatialIndexLru, _spatialIndexCache, filePath, pageNumber);
   }
 
   /// Asynchronously loads and caches the table of contents / outline hierarchy of the PDF.
@@ -151,6 +178,7 @@ class PdfDocumentService {
   Future<PdfPageText?> loadPageText(String filePath, int pageNumber) async {
     final cachedPageMap = _pageTextCache[filePath];
     if (cachedPageMap != null && cachedPageMap.containsKey(pageNumber)) {
+      _touchPageLru(_pageTextLru, _pageTextCache, filePath, pageNumber);
       return cachedPageMap[pageNumber];
     }
 
@@ -163,6 +191,7 @@ class PdfDocumentService {
       final page = doc.pages[pageNumber - 1];
       final pageText = await page.loadText();
       _pageTextCache.putIfAbsent(filePath, () => <int, PdfPageText>{})[pageNumber] = pageText;
+      _touchPageLru(_pageTextLru, _pageTextCache, filePath, pageNumber);
       return pageText;
     } catch (e) {
       debugPrint('PdfDocumentService.loadPageText error on $filePath page $pageNumber: $e');
@@ -352,8 +381,11 @@ class PdfDocumentService {
     final doc = _documentCache.remove(filePath);
     _pageTextCache.remove(filePath);
     _spatialIndexCache.remove(filePath);
+    _pageTextLru.removeWhere((e) => e.$1 == filePath);
+    _spatialIndexLru.removeWhere((e) => e.$1 == filePath);
     _outlineCache.remove(filePath);
     _activeDocRefCounts.remove(filePath);
+    PdfObjectDetectionService.instance.clearCache(filePath);
     if (doc != null) {
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (!_documentCache.containsValue(doc)) {
@@ -373,7 +405,10 @@ class PdfDocumentService {
     _documentCache.clear();
     _pageTextCache.clear();
     _spatialIndexCache.clear();
+    _pageTextLru.clear();
+    _spatialIndexLru.clear();
     _outlineCache.clear();
     _activeDocRefCounts.clear();
+    PdfObjectDetectionService.instance.clearCache();
   }
 }

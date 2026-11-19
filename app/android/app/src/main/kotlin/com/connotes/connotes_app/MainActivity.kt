@@ -2,7 +2,9 @@ package com.connotes.connotes_app
 
 import android.content.Context
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -17,11 +19,58 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestHighRefreshRate()
         try {
             val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
             multicastLock = wifi?.createMulticastLock("connotes_sync_multicast")?.apply {
                 setReferenceCounted(true)
-                acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    override fun onStart() {
+        super.onStart()
+        try {
+            if (multicastLock?.isHeld == false) {
+                multicastLock?.acquire()
+            }
+        } catch (_: Exception) {}
+    }
+
+    override fun onResume() {
+        super.onResume()
+        requestHighRefreshRate()
+    }
+
+    override fun onStop() {
+        try {
+            if (multicastLock?.isHeld == true) {
+                multicastLock?.release()
+            }
+        } catch (_: Exception) {}
+        super.onStop()
+    }
+
+    private fun requestHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val activeDisplay: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val currentMode = activeDisplay?.mode ?: return
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+            if (bestMode != null && window.attributes.preferredDisplayModeId != bestMode.modeId) {
+                val params = window.attributes
+                params.preferredDisplayModeId = bestMode.modeId
+                window.attributes = params
             }
         } catch (_: Exception) {}
     }
@@ -82,7 +131,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         try {
-            multicastLock?.release()
+            if (multicastLock?.isHeld == true) {
+                multicastLock?.release()
+            }
         } catch (_: Exception) {}
         super.onDestroy()
     }

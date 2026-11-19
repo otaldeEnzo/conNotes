@@ -145,12 +145,21 @@ class SelectionInputHandler {
     }
 
     // Seleção de área em andamento
+    List<Offset> nextLassoPoints = selectionState.lassoPoints;
+    if (selectionType == SelectionType.lasso) {
+      final minDistSq = 9.0 / (zoomScale * zoomScale);
+      if (selectionState.lassoPoints.isEmpty ||
+          (canvasPoint - selectionState.lassoPoints.last).distanceSquared >= minDistSq) {
+        nextLassoPoints = [...selectionState.lassoPoints, canvasPoint];
+      } else {
+        return;
+      }
+    }
+
     onUpdateState(selectionState.copyWith(
       isSelectingArea: true,
       currentPoint: canvasPoint,
-      lassoPoints: selectionType == SelectionType.lasso
-          ? [...selectionState.lassoPoints, canvasPoint]
-          : selectionState.lassoPoints,
+      lassoPoints: nextLassoPoints,
     ));
     selectionUpdateNotifier.value++;
   }
@@ -336,8 +345,12 @@ class SelectionInputHandler {
 
         if (isLasso) {
           final poly = selectionState.lassoPoints;
-          for (final stroke in currentNote.strokes) {
-            if (SelectionGeometry.isStrokeInLasso(stroke, poly)) {
+          final polyBounds = SelectionGeometry.computePolygonBounds(poly);
+          final candidateIds = currentNote.spatialIndex.queryRect(polyBounds);
+          for (final id in candidateIds) {
+            final stroke = currentNote.getStroke(id);
+            if (stroke != null &&
+                SelectionGeometry.isStrokeInLasso(stroke, poly, precomputedBounds: polyBounds)) {
               selectedIds.add(stroke.id);
             }
           }

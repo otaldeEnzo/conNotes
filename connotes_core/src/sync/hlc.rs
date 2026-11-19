@@ -50,18 +50,24 @@ impl HlcTimestamp {
     }
 
     /// Atualiza o relógio local ao receber um carimbo remoto, garantindo que
-    /// o próximo evento local aconteça causalmente após o evento recebido.
+    /// o próximo evento local aconteça causalmente após o evento recebido,
+    /// com limite de drift futuro (5 min) para evitar envenenamento por relógio desregulado.
     pub fn recv(&mut self, remote: &HlcTimestamp, current_physical_ms: u64) -> Self {
+        const MAX_DRIFT_MS: u64 = 5 * 60 * 1000;
+        let bounded_remote_phys = remote
+            .physical_ms
+            .min(current_physical_ms.saturating_add(MAX_DRIFT_MS));
+
         let max_physical = self
             .physical_ms
-            .max(remote.physical_ms)
+            .max(bounded_remote_phys)
             .max(current_physical_ms);
 
-        if max_physical == self.physical_ms && max_physical == remote.physical_ms {
+        if max_physical == self.physical_ms && max_physical == bounded_remote_phys {
             self.logical_counter = self.logical_counter.max(remote.logical_counter).saturating_add(1);
         } else if max_physical == self.physical_ms {
             self.logical_counter = self.logical_counter.saturating_add(1);
-        } else if max_physical == remote.physical_ms {
+        } else if max_physical == bounded_remote_phys {
             self.logical_counter = remote.logical_counter.saturating_add(1);
         } else {
             self.logical_counter = 0;
@@ -174,5 +180,15 @@ mod tests {
 
         assert!(t1.to_canonical_string() < t2.to_canonical_string());
         assert!(t2.to_canonical_string() < t3.to_canonical_string());
+    }
+
+    #[test]
+    fn test_hlc_recv_clamps_excessive_future_drift() {
+        let mut local = HlcTimestamp::zero(1);
+        let future_remote = HlcTimestamp::new(9_999_999_999_999, 5, 2);
+        let now_ms = 1_700_000_000_000;
+
+        let updated = local.recv(&future_remote, now_ms);
+        assert_eq!(updated.physical_ms, now_ms + 5 * 60 * 1000);
     }
 }

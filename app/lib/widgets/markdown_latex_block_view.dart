@@ -156,16 +156,19 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
     }
     
     _cachedParsedBlocks = _parseContentIntoBlocks(widget.card.content);
+    final activeKeys = <String>{};
     for (final block in _cachedParsedBlocks!) {
       if (block.type == BlockType.mediaBlock) {
         continue;
       }
       final key = _blockCacheKey(block);
+      activeKeys.add(key);
       _cachedBlockWidgetsByKey.putIfAbsent(
         key,
         () => _buildBlockContent(block, isLight, themeAccent, textPrimary, fontFamily, fontSize),
       );
     }
+    _cachedBlockWidgetsByKey.removeWhere((k, _) => !activeKeys.contains(k));
   }
 
   void _setSlashMenuState(bool show, {String? query}) {
@@ -2450,7 +2453,17 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       try {
         final commaIdx = source.indexOf(',');
         final b64 = source.substring(commaIdx + 1).trim();
-        final bytes = _base64DecodedCache.putIfAbsent(source, () => base64Decode(b64));
+        Uint8List? cached = _base64DecodedCache.remove(source);
+        if (cached != null) {
+          _base64DecodedCache[source] = cached;
+        } else {
+          cached = base64Decode(b64);
+          _base64DecodedCache[source] = cached;
+          while (_base64DecodedCache.length > 64) {
+            _base64DecodedCache.remove(_base64DecodedCache.keys.first);
+          }
+        }
+        final bytes = cached;
         imageWidget = Image.memory(
           bytes,
           gaplessPlayback: true,

@@ -40,13 +40,14 @@ class BlobCasService {
   Future<void> _cleanupStaleChunks() async {
     if (_blobsDir == null) return;
     final chunksRoot = Directory(p.join(_blobsDir!.path, '.chunks'));
-    if (!chunksRoot.existsSync()) return;
+    if (!await chunksRoot.exists()) return;
 
     final cutoff = DateTime.now().subtract(const Duration(hours: 24));
     try {
-      for (final entity in chunksRoot.listSync()) {
+      final entities = await chunksRoot.list().toList();
+      for (final entity in entities) {
         if (entity is Directory) {
-          final stat = entity.statSync();
+          final stat = await entity.stat();
           if (stat.modified.isBefore(cutoff)) {
             await entity.delete(recursive: true);
           }
@@ -58,14 +59,14 @@ class BlobCasService {
   }
 
   Future<void> _indexLocalBlobs() async {
-    if (_blobsDir == null || !_blobsDir!.existsSync()) return;
+    if (_blobsDir == null || !await _blobsDir!.exists()) return;
 
     try {
-      final entities = _blobsDir!.listSync();
+      final entities = await _blobsDir!.list().toList();
       for (final entity in entities) {
         if (entity is File) {
           final hash = p.basename(entity.path);
-          final stat = entity.statSync();
+          final stat = await entity.stat();
           _manifestCache[hash] = SyncBlobManifest(
             blobHash: hash,
             sizeBytes: stat.size,
@@ -202,20 +203,42 @@ class BlobCasService {
     };
 
     if (received.length >= totalChunks) {
-      // Todos os blocos chegaram: remonta o arquivo original
-      final finalBuffer = BytesBuilder(copy: false);
-      for (int i = 0; i < totalChunks; i++) {
-        final part = File(p.join(tempDir.path, '$i.part'));
-        if (part.existsSync()) {
-          finalBuffer.add(await part.readAsBytes());
-        } else {
-          return false;
-        }
-      }
-
-      final finalBytes = finalBuffer.takeBytes();
+      // Todos os blocos chegaram: remonta o arquivo original em streaming (sem carregar tudo na RAM)
       final finalFile = File(p.join(_blobsDir!.path, blobHash));
-      await finalFile.writeAsBytes(finalBytes, flush: true);
+      final tmpFile = File('${finalFile.path}.tmp');
+      final sink = tmpFile.openWrite();
+      int totalBytes = 0;
+      try {
+        for (int i = 0; i < totalChunks; i++) {
+          final part = File(p.join(tempDir.path, '$i.part'));
+          if (!await part.exists()) {
+            await sink.close();
+            if (await tmpFile.exists()) await tmpFile.delete();
+            return false;
+          }
+          final chunkBytes = await part.readAsBytes();
+          totalBytes += chunkBytes.length;
+          sink.add(chunkBytes);
+        }
+        await sink.flush();
+        await sink.close();
+        try {
+          await tmpFile.rename(finalFile.path);
+        } on FileSystemException {
+          await tmpFile.copy(finalFile.path);
+          if (await tmpFile.exists()) await tmpFile.delete();
+        }
+      } catch (e) {
+        try {
+          await sink.close();
+        } catch (_) {}
+        if (await tmpFile.exists()) {
+          try {
+            await tmpFile.delete();
+          } catch (_) {}
+        }
+        rethrow;
+      }
 
       // Limpa chunks temporários e índice em memória
       _receivedChunkIndices.remove(blobHash);
@@ -223,7 +246,7 @@ class BlobCasService {
 
       _manifestCache[blobHash] = SyncBlobManifest(
         blobHash: blobHash,
-        sizeBytes: finalBytes.length,
+        sizeBytes: totalBytes,
         chunkCount: totalChunks,
         isCachedLocally: true,
         downloadProgress: 1.0,

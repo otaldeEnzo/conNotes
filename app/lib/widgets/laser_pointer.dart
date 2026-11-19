@@ -87,12 +87,15 @@ class LaserPointerEngine {
 
   void _onTick(Duration elapsed) {
     final now = DateTime.now().millisecondsSinceEpoch;
+    final hadTrail = _trail.isNotEmpty;
     _trail.removeWhere((p) => now - p.timestampMs >= maxLifetimeMs);
 
     if (_trail.isEmpty && !_isPointing) {
       _ticker?.stop();
     }
-    repaintNotifier.value++;
+    if (hadTrail) {
+      repaintNotifier.value++;
+    }
   }
 
   void clear() {
@@ -225,6 +228,7 @@ class LaserPointerPainter extends CustomPainter {
 
       // Desenha cada balde de tempo em lote na GPU
       for (int b = 0; b < numBuckets; b++) {
+        if ((bucketStartedMask & (1 << b)) == 0) continue;
         final path = _bucketPaths[b];
         final alpha = _bucketAlphas[b];
 

@@ -508,17 +508,19 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
       listenable: Listenable.merge([
         widget.committedStrokesNotifier,
         _hideStateNotifier,
+        widget.isInteractingNotifier,
       ]),
       builder: (context, _) {
         final activeSel = widget.getSelectionState?.call() ?? widget.selectionState;
         final hideSelected = activeSel.isDraggingSelection || activeSel.isTransforming;
+        final isInteracting = widget.isInteractingNotifier.value;
 
         return IgnorePointer(
           child: RepaintBoundary(
             child: CustomPaint(
               size: Size.infinite,
-              isComplex: false,
-              willChange: true,
+              isComplex: true,
+              willChange: isInteracting,
               painter: CommittedStrokesPainter(
                 strokes: widget.note.strokes,
                 strokesCount: widget.note.strokes.length,
@@ -529,7 +531,7 @@ class _OptimizedCommittedStrokesLayerState extends State<_OptimizedCommittedStro
                 panNotifier: widget.panNotifier,
                 zoomNotifier: widget.zoomNotifier,
                 pictureCache: widget.note.pictureCache,
-                isInteracting: false,
+                isInteracting: isInteracting,
                 repaint: Listenable.merge([
                   widget.panNotifier,
                   widget.zoomNotifier,

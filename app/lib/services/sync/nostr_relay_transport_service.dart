@@ -25,6 +25,9 @@ class NostrRelayTransportService {
   Timer? _reconnectTimer;
   Timer? _dailyChannelTimer;
   bool _isConnected = false;
+  bool _isStarted = false;
+  int _reconnectAttempt = 0;
+  static const List<int> _reconnectBackoffSeconds = [15, 30, 60, 180];
 
   bool get isConnected => _isConnected;
   int get connectedRelayCount => _activeSockets.length;
@@ -40,6 +43,8 @@ class NostrRelayTransportService {
     await stop();
 
     _familyKeyHex = familyKeyHex;
+    _isStarted = true;
+    _reconnectAttempt = 0;
     final nowUtc = DateTime.now().toUtc();
     final dateStr = '${nowUtc.year}-${nowUtc.month.toString().padLeft(2, '0')}-${nowUtc.day.toString().padLeft(2, '0')}';
     _currentDailyChannel = channelDeriver(familyKeyHex, dateStr);
@@ -57,11 +62,28 @@ class NostrRelayTransportService {
       }
     });
 
-    // Monitor de reconexão automática
-    _reconnectTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+    // Monitor de reconexão automática com backoff exponencial (15s -> 30s -> 60s -> 180s)
+    _scheduleReconnectIfNeeded();
+  }
+
+  void _scheduleReconnectIfNeeded() {
+    _reconnectTimer?.cancel();
+    if (!_isStarted) return;
+    final delaySec = _reconnectBackoffSeconds[
+        _reconnectAttempt.clamp(0, _reconnectBackoffSeconds.length - 1)];
+    _reconnectTimer = Timer(Duration(seconds: delaySec), () async {
+      if (!_isStarted) return;
       if (_activeSockets.length < _relayUrls.length) {
-        _connectAllRelays();
+        await _connectAllRelays();
+        if (_activeSockets.length < _relayUrls.length) {
+          _reconnectAttempt = (_reconnectAttempt + 1).clamp(0, _reconnectBackoffSeconds.length - 1);
+        } else {
+          _reconnectAttempt = 0;
+        }
+      } else {
+        _reconnectAttempt = 0;
       }
+      _scheduleReconnectIfNeeded();
     });
   }
 
@@ -154,6 +176,7 @@ class NostrRelayTransportService {
           final socket = await WebSocket.connect(url).timeout(const Duration(seconds: 4));
           _activeSockets[url] = socket;
           _isConnected = true;
+          _reconnectAttempt = 0;
 
           _subscribeRelay(socket);
 
@@ -240,6 +263,8 @@ class NostrRelayTransportService {
 
   /// Encerra todas as conexões e timers (respeito estrito à economia de bateria)
   Future<void> stop() async {
+    _isStarted = false;
+    _reconnectAttempt = 0;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
 

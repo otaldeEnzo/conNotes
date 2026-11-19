@@ -16,11 +16,11 @@ serde_json = "1.0"
 uuid = { version = "1.0", features = ["v4", "serde"] }
 bumpalo = "3.16"                 # Arena allocator para hot-paths
 
-# Wgpu Rendering Pipeline
-wgpu = "22.0"
-bytemuck = { version = "1.19", features = ["derive"] }
-lyon_tessellation = "1.0"
-raw-window-handle = "0.6"
+# Wgpu Rendering Pipeline (opcional até integração direta no surface nativo)
+wgpu = { version = "22.0", optional = true }
+bytemuck = { version = "1.19", features = ["derive"], optional = true }
+lyon_tessellation = { version = "1.0", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
 
 # connotes_sync Dependencies (Fase 1: Crypto, CRDT, CAS, Compression)
 chacha20poly1305 = "0.10"
@@ -33,6 +33,10 @@ hmac = "0.12"
 sha2 = "0.10"
 rand = "0.8"
 k256 = { version = "0.13", default-features = false, features = ["schnorr", "sha256", "std"] }
+
+[features]
+default = []
+wgpu-renderer = ["dep:wgpu", "dep:lyon_tessellation", "dep:bytemuck", "dep:raw-window-handle"]
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -93,6 +94,29 @@ class PerformanceTelemetryController extends ChangeNotifier {
       currentMemoryRssMb = ProcessInfo.currentRss ~/ (1024 * 1024);
       _lastRssCheck = DateTime.now();
     } catch (_) {}
+  }
+
+  /// Desconecta o callback de frames quando não há necessidade de telemetria ativa
+  void shutdown() {
+    if (!_isHooked) return;
+    _isHooked = false;
+    SchedulerBinding.instance.removeTimingsCallback(_onFrameTimings);
+  }
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    if (!_isHooked) {
+      initialize();
+    }
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    if (!kDebugMode && !hasListeners && _isHooked) {
+      shutdown();
+    }
   }
 
   void _onFrameTimings(List<FrameTiming> timings) {

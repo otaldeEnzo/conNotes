@@ -117,12 +117,14 @@ class InkStroke {
   // Blocos de contorno já finalizados da caneta com pressão (o contorno fechado não é append-only)
   final List<Path> liveFrozenOutlines = [];
   int liveFrozenUpTo = 0;
+  int liveCachedPointCount = 0;
 
   void disposeLiveCache() {
     incrementalSpinePath = null;
     incrementalSpineCount = 0;
     liveFrozenOutlines.clear();
     liveFrozenUpTo = 0;
+    liveCachedPointCount = 0;
   }
 
   InkStroke({

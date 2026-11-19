@@ -147,21 +147,29 @@ impl Document {
         self.doc_version += 1;
     }
 
-    /// Duplicação paralela de alta escala usando Rayon (memcpy e offsets SIMD)
+    /// Duplicação paralela de alta escala usando Rayon (memcpy e offsets SIMD) apenas acima do limiar
     pub fn duplicate_strokes_parallel(&mut self, ids: &[Uuid], dx: f32, dy: f32) -> Vec<Uuid> {
+        const RAYON_THRESHOLD: usize = 128;
         let set: HashSet<Uuid> = ids.iter().copied().collect();
 
-        // Filtra e duplica paralelamente com Rayon
+        // Filtra e duplica em paralelo apenas para lotes grandes (>= 128 traços)
         let matching_strokes: Vec<&InkStroke> = self
             .strokes
             .iter()
             .filter(|s| set.contains(&s.id))
             .collect();
 
-        let new_strokes: Vec<InkStroke> = matching_strokes
-            .into_par_iter()
-            .map(|s| s.duplicate_offset(dx, dy))
-            .collect();
+        let new_strokes: Vec<InkStroke> = if matching_strokes.len() >= RAYON_THRESHOLD {
+            matching_strokes
+                .into_par_iter()
+                .map(|s| s.duplicate_offset(dx, dy))
+                .collect()
+        } else {
+            matching_strokes
+                .into_iter()
+                .map(|s| s.duplicate_offset(dx, dy))
+                .collect()
+        };
 
         let new_ids: Vec<Uuid> = new_strokes.iter().map(|s| s.id).collect();
 
@@ -172,8 +180,9 @@ impl Document {
         new_ids
     }
 
-    /// Translada múltiplos traços simultaneamente em paralelo
+    /// Translada múltiplos traços simultaneamente (usa Rayon apenas para >= 128 traços alvo)
     pub fn translate_strokes_parallel(&mut self, ids: &[Uuid], dx: f32, dy: f32) {
+        const RAYON_THRESHOLD: usize = 128;
         let set: HashSet<Uuid> = ids.iter().copied().collect();
 
         // Remove do spatial index / eraser antes de mover
@@ -185,12 +194,20 @@ impl Document {
             }
         }
 
-        // Translada em paralelo
-        self.strokes.par_iter_mut().for_each(|s| {
-            if set.contains(&s.id) {
-                s.translate(dx, dy);
+        // Translada em paralelo apenas se o lote justificar o overhead do pool Rayon
+        if set.len() >= RAYON_THRESHOLD && self.strokes.len() >= RAYON_THRESHOLD {
+            self.strokes.par_iter_mut().for_each(|s| {
+                if set.contains(&s.id) {
+                    s.translate(dx, dy);
+                }
+            });
+        } else {
+            for s in &mut self.strokes {
+                if set.contains(&s.id) {
+                    s.translate(dx, dy);
+                }
             }
-        });
+        }
 
         // Re-insere nos índices espaciais
         for s in &self.strokes {

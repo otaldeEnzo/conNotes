@@ -79,10 +79,34 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
   }
 
   static final Map<String, Uint8List> _globalMediaCache = {};
+  String? _asyncLoadingKey;
+
+  void _cacheBytes(String cacheKey, Uint8List bytes) {
+    _globalMediaCache.remove(cacheKey);
+    _globalMediaCache[cacheKey] = bytes;
+    if (_globalMediaCache.length > 32) {
+      _globalMediaCache.remove(_globalMediaCache.keys.first);
+    }
+  }
+
+  Future<void> _loadFileBytesAsync(File file, String cacheKey, String? expectedDataUri) async {
+    _asyncLoadingKey = cacheKey;
+    try {
+      final bytes = await file.readAsBytes();
+      if (!mounted || _lastDataUri != expectedDataUri || _asyncLoadingKey != cacheKey) {
+        return;
+      }
+      _cacheBytes(cacheKey, bytes);
+      setState(() {
+        _cachedBytes = bytes;
+      });
+    } catch (_) {}
+  }
 
   void _decodeMediaData() {
     final mediaData = widget.card.mediaData;
     _lastDataUri = mediaData;
+    _asyncLoadingKey = null;
     if (mediaData == null || mediaData.isEmpty) {
       _cachedBytes = null;
       return;
@@ -90,12 +114,18 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
 
     final casHash = widget.card.casBlobHash;
     if (casHash != null && casHash.isNotEmpty) {
+      final cacheKey = 'cas_$casHash';
+      final cached = _globalMediaCache.remove(cacheKey);
+      if (cached != null) {
+        _globalMediaCache[cacheKey] = cached;
+        _cachedBytes = cached;
+        return;
+      }
       final blobFile = BlobCasService.instance.getBlobFile(casHash);
       if (blobFile != null && blobFile.existsSync()) {
-        try {
-          _cachedBytes = blobFile.readAsBytesSync();
-          return;
-        } catch (_) {}
+        _cachedBytes = null;
+        _loadFileBytesAsync(blobFile, cacheKey, mediaData);
+        return;
       } else {
         FamilySyncController.instance.requestMissingBlob(casHash, widget.card.id);
       }
@@ -103,12 +133,18 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
 
     if (mediaData.startsWith('cas://')) {
       final hash = mediaData.substring('cas://'.length);
+      final cacheKey = 'cas_$hash';
+      final cached = _globalMediaCache.remove(cacheKey);
+      if (cached != null) {
+        _globalMediaCache[cacheKey] = cached;
+        _cachedBytes = cached;
+        return;
+      }
       final blobFile = BlobCasService.instance.getBlobFile(hash);
       if (blobFile != null && blobFile.existsSync()) {
-        try {
-          _cachedBytes = blobFile.readAsBytesSync();
-          return;
-        } catch (_) {}
+        _cachedBytes = null;
+        _loadFileBytesAsync(blobFile, cacheKey, mediaData);
+        return;
       } else {
         FamilySyncController.instance.requestMissingBlob(hash, widget.card.id);
         _cachedBytes = null;
@@ -122,12 +158,18 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
     }
 
     if (!mediaData.startsWith('data:') && !mediaData.startsWith('http')) {
+      final cacheKey = 'file_${mediaData.hashCode}_${mediaData.length}';
+      final cached = _globalMediaCache.remove(cacheKey);
+      if (cached != null) {
+        _globalMediaCache[cacheKey] = cached;
+        _cachedBytes = cached;
+        return;
+      }
       final file = File(mediaData);
       if (file.existsSync()) {
-        try {
-          _cachedBytes = file.readAsBytesSync();
-          return;
-        } catch (_) {}
+        _cachedBytes = null;
+        _loadFileBytesAsync(file, cacheKey, mediaData);
+        return;
       }
     }
 
@@ -145,10 +187,7 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
 
         try {
           _cachedBytes = base64Decode(b64);
-          _globalMediaCache[cacheKey] = _cachedBytes!;
-          if (_globalMediaCache.length > 32) {
-            _globalMediaCache.remove(_globalMediaCache.keys.first);
-          }
+          _cacheBytes(cacheKey, _cachedBytes!);
         } catch (e) {
           debugPrint('[CanvasCardMediaView] Erro ao decodificar Base64: $e');
           _cachedBytes = null;

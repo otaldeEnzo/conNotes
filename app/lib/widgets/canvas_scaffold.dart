@@ -380,6 +380,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   Timer? _telemetrySyncTimer;
   final Map<String, InkStroke> _pendingErasures = {};
   bool _eraseCommitScheduled = false;
+  DateTime? _lastLifecyclePersistAt;
+  Offset? _pendingMousePos;
+  bool _hasPendingMousePosUpdate = false;
+  bool _mousePosFrameScheduled = false;
+  final List<Offset> _pendingEraserSamples = [];
+  Rect? _pendingEraserSweptBox;
+  double _pendingEraserRadius = 16.0;
+  EraserMode? _pendingEraserMode;
+  NoteDocument? _pendingEraserNote;
+  bool _eraserBatchScheduled = false;
 
   // Estado das Configurações do conNotes (Fase 6)
   AppSettingsState _settings = AppSettingsState.defaults();
@@ -1034,23 +1044,33 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _dragPictureCache.dispose();
     _transientPictureCache.dispose();
     _pendingErasures.clear();
+    _pendingEraserSamples.clear();
+    _pendingEraserSweptBox = null;
+    _pendingEraserNote = null;
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
-      _syncAiMessagesToNote(_currentNote, !_isAiStreaming);
-      if (_currentNote != null) {
-        WorkspaceStorageService.instance.queueAutosave(_currentNote!);
+      _flushPendingEraserBatch();
+      final now = DateTime.now();
+      final shouldPersist = _lastLifecyclePersistAt == null ||
+          now.difference(_lastLifecyclePersistAt!).inMilliseconds > 500;
+      if (shouldPersist) {
+        _lastLifecyclePersistAt = now;
+        _syncAiMessagesToNote(_currentNote, !_isAiStreaming);
+        if (_currentNote != null) {
+          WorkspaceStorageService.instance.queueAutosave(_currentNote!);
+        }
+        AppSessionService.instance.saveSession(
+          activeScreen: 'canvas',
+          lastActiveNoteId: _selectedNoteId,
+          selectedTabNoteId: _selectedNoteId,
+          openTabNoteIds: List<String>.from(_activeNoteIds),
+        );
+        WorkspaceStorageService.instance.flushPendingSaves();
       }
-      AppSessionService.instance.saveSession(
-        activeScreen: 'canvas',
-        lastActiveNoteId: _selectedNoteId,
-        selectedTabNoteId: _selectedNoteId,
-        openTabNoteIds: List<String>.from(_activeNoteIds),
-      );
-      WorkspaceStorageService.instance.flushPendingSaves();
       ScreenWakelockService.instance.releaseOnPause();
       _drawAndHoldTimer?.cancel();
       if (Platform.isAndroid || Platform.isIOS) {
@@ -4343,6 +4363,30 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   Offset? _lastEraseCanvasPoint;
 
+  void _flushPendingEraserBatch() {
+    if (!mounted) {
+      _pendingEraserSamples.clear();
+      _pendingEraserSweptBox = null;
+      _pendingEraserNote = null;
+      return;
+    }
+    final note = _pendingEraserNote;
+    final sweptBox = _pendingEraserSweptBox;
+    if (note == null || sweptBox == null || _pendingEraserSamples.isEmpty) {
+      _pendingEraserSamples.clear();
+      _pendingEraserSweptBox = null;
+      _pendingEraserNote = null;
+      return;
+    }
+    final samples = List<Offset>.from(_pendingEraserSamples, growable: false);
+    final radius = _pendingEraserRadius;
+    final mode = _pendingEraserMode;
+    _pendingEraserSamples.clear();
+    _pendingEraserSweptBox = null;
+    _pendingEraserNote = null;
+    _eraseStrokesInBatch(note, samples, sweptBox, radius, mode: mode);
+  }
+
   void _eraseStrokesNear(Offset canvasPoint, {EraserMode? mode}) {
     final note = _currentNote;
     if (note == null) return;
@@ -4369,7 +4413,25 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       }
     }
 
-    _eraseStrokesInBatch(note, samplePoints, sweptBox, eraserRadius, mode: mode);
+    if (_pendingEraserNote != null &&
+        (!identical(_pendingEraserNote, note) || _pendingEraserMode != mode)) {
+      _flushPendingEraserBatch();
+    }
+
+    _pendingEraserNote = note;
+    _pendingEraserRadius = eraserRadius;
+    _pendingEraserMode = mode;
+    _pendingEraserSamples.addAll(samplePoints);
+    _pendingEraserSweptBox = _pendingEraserSweptBox == null
+        ? sweptBox
+        : _pendingEraserSweptBox!.expandToInclude(sweptBox);
+
+    if (_eraserBatchScheduled) return;
+    _eraserBatchScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _eraserBatchScheduled = false;
+      _flushPendingEraserBatch();
+    });
   }
 
   void _eraseStrokesInBatch(
@@ -4758,6 +4820,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void scheduleEraseCommit() {
+    _flushPendingEraserBatch();
     _lastEraseCanvasPoint = null;
     final note = _currentNote;
     if (note != null) _scheduleEraseCommit(note);
@@ -4777,7 +4840,26 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void updateMousePos(Offset? pos) {
-    _mousePosNotifier.value = pos;
+    _pendingMousePos = pos;
+    if (pos == null) {
+      _hasPendingMousePosUpdate = false;
+      if (_mousePosNotifier.value != null) {
+        _mousePosNotifier.value = null;
+      }
+      return;
+    }
+    _hasPendingMousePosUpdate = true;
+    if (_mousePosFrameScheduled) return;
+    _mousePosFrameScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _mousePosFrameScheduled = false;
+      if (!mounted || !_hasPendingMousePosUpdate) return;
+      _hasPendingMousePosUpdate = false;
+      final nextPos = _pendingMousePos;
+      if (_mousePosNotifier.value != nextPos) {
+        _mousePosNotifier.value = nextPos;
+      }
+    });
   }
 
   /// Uma passada de borracha pode receber centenas de eventos por segundo.

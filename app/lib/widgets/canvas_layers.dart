@@ -69,6 +69,12 @@ class TileSubChunk {
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
+    canvas.clipRect(const Rect.fromLTWH(
+      -64.0,
+      -64.0,
+      StrokePictureCache.tileSize + 128.0,
+      StrokePictureCache.tileSize + 128.0,
+    ));
     canvas.translate(-tileX * StrokePictureCache.tileSize, -tileY * StrokePictureCache.tileSize);
 
     // 1. Marca-textos primeiro (para ficarem "atrás" de traços normais)
@@ -171,6 +177,7 @@ class CanvasTile {
   final int tileY;
   final List<TileSubChunk> _chunks = [];
   final Map<String, TileSubChunk> _strokeToChunkMap = {};
+  ui.Picture? _combinedPicture;
   ui.Image? image;
   bool hasRenderedPictures = false;
   bool isDirty = true;
@@ -259,6 +266,8 @@ class CanvasTile {
 
     if (_chunks.isEmpty) {
       hasRenderedPictures = false;
+      StrokePictureCache.safeDisposePicture(_combinedPicture);
+      _combinedPicture = null;
       StrokePictureCache.safeDisposeImage(image);
       image = null;
       isDirty = false;
@@ -275,8 +284,22 @@ class CanvasTile {
     }
 
     if (anyChunkChanged) {
+      StrokePictureCache.safeDisposePicture(_combinedPicture);
+      _combinedPicture = null;
       StrokePictureCache.safeDisposeImage(image);
       image = null;
+    }
+
+    if (_combinedPicture == null && _chunks.length > 1) {
+      final recorder = ui.PictureRecorder();
+      final recCanvas = Canvas(recorder);
+      for (var i = 0; i < _chunks.length; i++) {
+        final p = _chunks[i].picture;
+        if (p != null) {
+          recCanvas.drawPicture(p);
+        }
+      }
+      _combinedPicture = recorder.endRecording();
     }
 
     hasRenderedPictures = _chunks.isNotEmpty;
@@ -299,6 +322,11 @@ class CanvasTile {
       return;
     }
 
+    if (_combinedPicture != null) {
+      canvas.drawPicture(_combinedPicture!);
+      return;
+    }
+
     for (var i = 0; i < _chunks.length; i++) {
       final p = _chunks[i].picture;
       if (p != null) {
@@ -311,6 +339,8 @@ class CanvasTile {
   bool tryBake() => false;
 
   void invalidatePictures() {
+    StrokePictureCache.safeDisposePicture(_combinedPicture);
+    _combinedPicture = null;
     StrokePictureCache.safeDisposeImage(image);
     image = null;
     hasRenderedPictures = false;
@@ -322,6 +352,8 @@ class CanvasTile {
   }
 
   void dispose() {
+    StrokePictureCache.safeDisposePicture(_combinedPicture);
+    _combinedPicture = null;
     StrokePictureCache.safeDisposeImage(image);
     image = null;
     hasRenderedPictures = false;
@@ -1010,7 +1042,9 @@ class CommittedStrokesPainter extends CustomPainter {
         oldDelegate.panOffset != panOffset ||
         oldDelegate.zoomScale != zoomScale ||
         oldDelegate.panNotifier != panNotifier ||
-        oldDelegate.zoomNotifier != zoomNotifier;
+        oldDelegate.zoomNotifier != zoomNotifier ||
+        oldDelegate.isInteracting != isInteracting ||
+        oldDelegate.pictureCache != pictureCache;
   }
 }
 
@@ -1220,12 +1254,15 @@ class ActiveStrokePainter extends CustomPainter {
 
     if (!isOpaque || len < _liveChunkSize + _liveTipWindow) {
       if (stroke.liveFrozenUpTo != 0) stroke.disposeLiveCache();
-      stroke.cachedPath ??= FreehandOutlineRenderer.generateOutlinePath(
-        pts,
-        baseWidth: stroke.strokeWidth,
-        isTapered: isTapered,
-        isLive: true,
-      );
+      if (stroke.cachedPath == null || stroke.liveCachedPointCount != len) {
+        stroke.cachedPath = FreehandOutlineRenderer.generateOutlinePath(
+          pts,
+          baseWidth: stroke.strokeWidth,
+          isTapered: isTapered,
+          isLive: true,
+        );
+        stroke.liveCachedPointCount = len;
+      }
       canvas.drawPath(stroke.cachedPath!, _reusablePaint);
       return;
     }

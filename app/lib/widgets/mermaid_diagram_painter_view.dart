@@ -85,9 +85,12 @@ class _DiagramSubgraph {
 class _MermaidDiagramPainterViewState extends State<MermaidDiagramPainterView> {
   bool _showRawCode = false;
   final ScrollController _hScrollController = ScrollController();
+  String? _cachedDiagramKey;
+  Widget? _cachedDiagramWidget;
 
   @override
   void dispose() {
+    _cachedDiagramWidget = null;
     _hScrollController.dispose();
     super.dispose();
   }
@@ -123,11 +126,21 @@ class _MermaidDiagramPainterViewState extends State<MermaidDiagramPainterView> {
         ),
       );
     } else {
+      final cacheKey =
+          '$cleanCode|${accent.toARGB32()}|${secondaryAccent.toARGB32()}|${widget.fontSize}|${MoscaroTokens.isLight}';
       Widget diagram;
-      try {
-        diagram = _buildParsedMermaidDiagram(cleanCode, accent, secondaryAccent);
-      } catch (e) {
-        diagram = _buildFallbackView(cleanCode, accent);
+      if (_cachedDiagramKey == cacheKey && _cachedDiagramWidget != null) {
+        diagram = _cachedDiagramWidget!;
+      } else {
+        try {
+          diagram = RepaintBoundary(
+            child: _buildParsedMermaidDiagram(cleanCode, accent, secondaryAccent),
+          );
+        } catch (e) {
+          diagram = _buildFallbackView(cleanCode, accent);
+        }
+        _cachedDiagramKey = cacheKey;
+        _cachedDiagramWidget = diagram;
       }
 
       if (diagram is SizedBox && (diagram.width == 0 || diagram.width == null) && (diagram.height == 0 || diagram.height == null)) {

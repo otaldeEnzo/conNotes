@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/diagnostics_override_controller.dart';
 import '../../theme/moscaro_theme_controller.dart';
 
 /// Overlay de destaque animado no padrão Moscaro v2 + Tema Ativo
@@ -31,12 +32,26 @@ class _CanvasCardHighlightOverlayState extends State<CanvasCardHighlightOverlay>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
+    );
+    if (!DiagnosticsOverrideController.instance.pauseIdleAnimations) {
+      _controller.repeat(reverse: true);
+    }
+    DiagnosticsOverrideController.instance.addListener(_onDiagOverrideChanged);
     _pulse = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+  }
+
+  void _onDiagOverrideChanged() {
+    if (!mounted) return;
+    if (DiagnosticsOverrideController.instance.pauseIdleAnimations) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
   void dispose() {
+    DiagnosticsOverrideController.instance.removeListener(_onDiagOverrideChanged);
     _controller.dispose();
     super.dispose();
   }

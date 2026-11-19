@@ -12,6 +12,7 @@ import 'aurora_border_painter.dart';
 import 'svg_icon.dart';
 import 'modals/media_source_picker_sheet.dart';
 import 'canvas_media_loading_pulse.dart';
+import '../services/diagnostics_override_controller.dart';
 import '../services/media_compression_service.dart';
 
 /// Caixa de Prompt de IA com suporte a Anexo de Imagens, Seleção de Área do Canvas, Menções @notas, Borda Aurora e Moscaro v2
@@ -101,9 +102,10 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
       vsync: this,
       duration: const Duration(seconds: 4),
     );
-    if (widget.isActive) {
+    if (widget.isActive && !DiagnosticsOverrideController.instance.pauseIdleAnimations) {
       _auroraController.repeat();
     }
+    DiagnosticsOverrideController.instance.addListener(_onDiagOverrideChanged);
 
     _focusNode.onKeyEvent = (node, event) {
       if (event is KeyDownEvent &&
@@ -122,12 +124,21 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
     globalIsEditingText = _focusNode.hasFocus;
   }
 
+  void _onDiagOverrideChanged() {
+    if (!mounted) return;
+    if (DiagnosticsOverrideController.instance.pauseIdleAnimations || !widget.isActive) {
+      _auroraController.stop();
+    } else if (!_auroraController.isAnimating) {
+      _auroraController.repeat();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant PromptInputBox oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
       if (widget.isActive) {
-        if (!_auroraController.isAnimating) {
+        if (!DiagnosticsOverrideController.instance.pauseIdleAnimations && !_auroraController.isAnimating) {
           _auroraController.repeat();
         }
       } else {
@@ -296,6 +307,7 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
 
   @override
   void dispose() {
+    DiagnosticsOverrideController.instance.removeListener(_onDiagOverrideChanged);
     if (_focusNode.hasFocus) {
       globalIsEditingText = false;
     }

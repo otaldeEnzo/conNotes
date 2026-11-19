@@ -1,29 +1,39 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
+use std::sync::Mutex;
 use crate::document::Document;
 
 /// Versão do formato binário de arquivo .connote
 pub const CONNOTE_BINARY_VERSION: u32 = 1;
 pub const CONNOTE_MAGIC_HEADER: &[u8; 8] = b"CONNOTE\0";
 
+static SAVE_MUTEX: Mutex<()> = Mutex::new(());
+
 pub struct Persistence;
 
 impl Persistence {
-    /// Salva o documento de forma ultra-compacta no formato binário .connote com cabeçalho mágico e versionamento.
+    /// Salva o documento de forma atômica (.tmp + sync_all + rename) e serializada por mutex.
     pub fn save_to_file<P: AsRef<Path>>(doc: &Document, path: P) -> Result<(), std::io::Error> {
-        let mut file = File::create(path)?;
-        
-        // Escreve cabeçalho mágico (8 bytes)
-        file.write_all(CONNOTE_MAGIC_HEADER)?;
-        // Escreve versão do formato (4 bytes)
-        file.write_all(&CONNOTE_BINARY_VERSION.to_le_bytes())?;
+        let _guard = SAVE_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let target_path = path.as_ref();
+        let tmp_path = target_path.with_extension("connote.tmp");
 
-        // Serializa os dados do documento com bincode
-        let encoded_bytes = bincode::serialize(doc).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        file.write_all(&encoded_bytes)?;
-        file.flush()?;
+        let encoded_bytes = bincode::serialize(doc)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
 
+        {
+            let mut file = File::create(&tmp_path)?;
+            // Escreve cabeçalho mágico (8 bytes)
+            file.write_all(CONNOTE_MAGIC_HEADER)?;
+            // Escreve versão do formato (4 bytes)
+            file.write_all(&CONNOTE_BINARY_VERSION.to_le_bytes())?;
+            file.write_all(&encoded_bytes)?;
+            file.flush()?;
+            file.sync_all()?;
+        }
+
+        std::fs::rename(&tmp_path, target_path)?;
         Ok(())
     }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -1150,10 +1151,12 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
     }
     final int activeRow = activeIdx ~/ 2;
 
+    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    final int maxRowDelta = isMobile ? 1 : 2;
     final rows = <Widget>[];
     for (int i = 0; i < activePages.length; i += 2) {
       final int currentRow = i ~/ 2;
-      final bool isVisible = (currentRow - activeRow).abs() <= 2;
+      final bool isVisible = (currentRow - activeRow).abs() <= maxRowDelta;
 
       final p1 = activePages[i];
       final p2 = (i + 1 < activePages.length) ? activePages[i + 1] : null;

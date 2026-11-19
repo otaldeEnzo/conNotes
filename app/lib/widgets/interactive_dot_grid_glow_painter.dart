@@ -110,6 +110,9 @@ class InteractiveDotGridGlowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant InteractiveDotGridGlowPainter oldDelegate) {
+    if (oldDelegate.mousePosNotifier.value == null && mousePosNotifier.value == null) {
+      return false;
+    }
     return oldDelegate.gridSpacing != gridSpacing ||
         oldDelegate.glowRadius != glowRadius ||
         oldDelegate.glowColor != glowColor ||

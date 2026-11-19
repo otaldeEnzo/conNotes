@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/canvas_card_model.dart';
 
 /// Zonas de Hover e Interação com Cards no Canvas
@@ -134,6 +135,8 @@ class CardsTelemetryController extends ChangeNotifier {
 
   final ValueNotifier<CardsTelemetryData> telemetryNotifier = ValueNotifier(const CardsTelemetryData());
   bool isOverlayActive = false;
+  CardsTelemetryData? _pendingTelemetryData;
+  bool _telemetryFlushScheduled = false;
 
   CardsTelemetryData get current => telemetryNotifier.value;
   bool get isInteractingWithCard => current.isInteractingWithCard || current.isDraggingCard || current.isResizingCard;
@@ -317,7 +320,7 @@ class CardsTelemetryController extends ChangeNotifier {
       return;
     }
 
-    telemetryNotifier.value = current.copyWith(
+    _pendingTelemetryData = (_pendingTelemetryData ?? current).copyWith(
       lastEventType: eventType,
       deviceKind: deviceKind,
       buttons: buttons,
@@ -333,7 +336,19 @@ class CardsTelemetryController extends ChangeNotifier {
       clearHoveredCard: detectedCard == null,
       isInteractingWithCard: interacting,
     );
-    notifyListeners();
+
+    if (!_telemetryFlushScheduled) {
+      _telemetryFlushScheduled = true;
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _telemetryFlushScheduled = false;
+        final pending = _pendingTelemetryData;
+        if (pending != null) {
+          _pendingTelemetryData = null;
+          telemetryNotifier.value = pending;
+          notifyListeners();
+        }
+      });
+    }
   }
 
   void startCardDrag({required String cardId}) {

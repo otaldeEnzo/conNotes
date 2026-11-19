@@ -103,6 +103,7 @@ class AiSidebarState extends State<AiSidebar> {
   double _dragStartGlobalX = 0.0;
   double _dragStartWidth = 480.0;
   int _lastResizeTime = 0;
+  bool _keepMounted = false;
 
   /// Permite anexar imagem externamente (captura do canvas ou card de mídia)
   void attachImage({
@@ -136,6 +137,7 @@ class AiSidebarState extends State<AiSidebar> {
     _widthNotifier = ValueNotifier<double>(settings.aiSidebarWidth);
     widget.onWidthChanged?.call(settings.aiSidebarWidth);
     _customFontSize = settings.aiSidebarFontSize;
+    _keepMounted = widget.isOpen;
     if (widget.isOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         promptInputKey.currentState?.focus();
@@ -208,6 +210,7 @@ class AiSidebarState extends State<AiSidebar> {
       promptInputKey.currentState?.unfocus();
     }
     if (widget.isOpen && !oldWidget.isOpen) {
+      _keepMounted = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !widget.isOpen) return;
         promptInputKey.currentState?.focus();
@@ -286,20 +289,27 @@ class AiSidebarState extends State<AiSidebar> {
           right: widget.isOpen ? rightMargin : -(effectiveWidth + 60.0),
           top: topMargin,
           bottom: bottomMargin,
-          child: IgnorePointer(
-            ignoring: !widget.isOpen,
-            child: RepaintBoundary(
-              child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  MoscaroThemeController.instance,
-                  SettingsService.instance,
-                ]),
-                builder: (context, _) {
-                  return _buildSidebarContainer(effectiveWidth, isMobile: isMobile);
-                },
-              ),
-            ),
-          ),
+          onEnd: () {
+            if (!widget.isOpen && mounted && _keepMounted) {
+              setState(() => _keepMounted = false);
+            }
+          },
+          child: (!widget.isOpen && !_keepMounted)
+              ? const SizedBox.shrink()
+              : IgnorePointer(
+                  ignoring: !widget.isOpen,
+                  child: RepaintBoundary(
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([
+                        MoscaroThemeController.instance,
+                        SettingsService.instance,
+                      ]),
+                      builder: (context, _) {
+                        return _buildSidebarContainer(effectiveWidth, isMobile: isMobile);
+                      },
+                    ),
+                  ),
+                ),
         );
       },
     );

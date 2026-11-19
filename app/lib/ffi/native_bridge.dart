@@ -717,12 +717,13 @@ class ConnotesNativeBridge {
         'mime_type': 'application/octet-stream',
       };
     }
-    final ffi.Pointer<ffi.Uint8> buffer = calloc<ffi.Uint8>(bytes.length);
-    final byteList = buffer.asTypedList(bytes.length);
-    byteList.setAll(0, bytes);
-
+    ffi.Pointer<ffi.Uint8>? buffer;
     ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
     try {
+      buffer = calloc<ffi.Uint8>(bytes.length);
+      final byteList = buffer.asTypedList(bytes.length);
+      byteList.setAll(0, bytes);
+
       resultPtr = _syncSliceBlob!(buffer, bytes.length);
       if (resultPtr == ffi.nullptr) return null;
       return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
@@ -730,7 +731,7 @@ class ConnotesNativeBridge {
       debugPrint('[syncSliceBlob] Erro: $e');
       return null;
     } finally {
-      calloc.free(buffer);
+      if (buffer != null) calloc.free(buffer);
       if (resultPtr != ffi.nullptr) _freeString(resultPtr);
     }
   }

@@ -237,9 +237,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
       if (prevMeasured == null || (prevMeasured - measuredTotal).abs() > 0.5 || shouldSyncCardHeight) {
         _measuredMinHeightNotifier.value = measuredTotal;
-        if (shouldSyncCardHeight) {
-          setState(() {});
-        }
       }
 
       if (followUpFrame && (prevMeasured == null || (prevMeasured - measuredTotal).abs() > 2.0)) {
@@ -1482,11 +1479,13 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                   );
 
                   if (headerBlur > 0) {
-                    return ClipRRect(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: headerBlur, sigmaY: headerBlur),
-                        child: headerChild,
+                    return RepaintBoundary(
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                        child: BackdropFilter(
+                          filter: MoscaroV2Extension.getCachedBlurFilter(headerBlur),
+                          child: headerChild,
+                        ),
                       ),
                     );
                   }

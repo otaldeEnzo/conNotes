@@ -81,6 +81,7 @@ class AppSessionService extends ChangeNotifier {
   static const String _sessionFileName = '.session.json';
   AppSessionData? _currentSession;
   AppSessionData? get currentSession => _currentSession;
+  Future<void> _saveQueue = Future<void>.value();
 
   Future<File> _getSessionFile() async {
     try {
@@ -156,13 +157,27 @@ class AppSessionService extends ChangeNotifier {
     _currentSession = updated;
     notifyListeners();
 
-    try {
-      final file = await _getSessionFile();
-      final content = const JsonEncoder.withIndent('  ').convert(updated.toJson());
-      await file.writeAsString(content, flush: true);
-    } catch (e) {
-      debugPrint('[AppSessionService] Erro ao salvar sessão: $e');
-    }
+    final content = const JsonEncoder.withIndent('  ').convert(updated.toJson());
+    _saveQueue = _saveQueue.catchError((_) {}).then((_) async {
+      try {
+        final file = await _getSessionFile();
+        final tmpFile = File('${file.path}.tmp');
+        await tmpFile.writeAsString(content, flush: true);
+        if (await tmpFile.exists()) {
+          try {
+            await tmpFile.rename(file.path);
+          } on FileSystemException {
+            await tmpFile.copy(file.path);
+            try {
+              await tmpFile.delete();
+            } catch (_) {}
+          }
+        }
+      } catch (e) {
+        debugPrint('[AppSessionService] Erro ao salvar sessão: $e');
+      }
+    });
+    return _saveQueue;
   }
 
   /// Persiste as dimensões e posição da janela do Windows

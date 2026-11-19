@@ -133,11 +133,13 @@ static LRESULT CALLBACK FlutterChildSubclassProc(
       if (pointerInfo.pointerType == PT_PEN) {
         POINTER_PEN_INFO penInfo = {0};
         if (GetPointerPenInfo(pointerId, &penInfo)) {
-          // Log detalhado no DebugView / Output do Visual Studio
+          // Log detalhado no DebugView / Output do Visual Studio (apenas Debug)
+#ifdef _DEBUG
           char debugBuf[128];
           sprintf_s(debugBuf, "[conNotes Stylus] penFlags: 0x%08X | pointerFlags: 0x%08X\n", 
                     penInfo.penFlags, penInfo.pointerInfo.pointerFlags);
           OutputDebugStringA(debugBuf);
+#endif
 
           // Botão 1 (Inferior): PEN_FLAG_BARREL
           bool new_b1 = (penInfo.penFlags & PEN_FLAG_BARREL) != 0;
@@ -440,7 +442,14 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  g_messenger = nullptr;
   if (flutter_controller_) {
+    if (flutter_controller_->view()) {
+      HWND child_window = flutter_controller_->view()->GetNativeWindow();
+      if (child_window) {
+        RemoveWindowSubclass(child_window, FlutterChildSubclassProc, 1001);
+      }
+    }
     flutter_controller_ = nullptr;
   }
 

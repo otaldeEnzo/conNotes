@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/theme_models.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import 'canvas_layers.dart';
 
 enum CanvasBackgroundType { dotGrid, pautado, isometric, emBranco }
 
@@ -12,10 +13,14 @@ enum CanvasBackgroundType { dotGrid, pautado, isometric, emBranco }
 /// Grid Isométrico Rígido, Temas Dinâmicos e Texturas Procedurais STEM.
 class CanvasDotGridPainter extends CustomPainter {
   static Float32List _rawPointsBuffer = Float32List(16384 * 2);
+  static Float32List _linesBuffer = Float32List(16384 * 4);
+  static Float32List _majorLinesBuffer = Float32List(4096 * 4);
   static final Paint _dotPaint = Paint()..strokeCap = StrokeCap.round;
   static final Paint _bgPaint = Paint();
   static final Paint _linePaint = Paint();
   static final Paint _fillPaint = Paint()..style = PaintingStyle.fill;
+  static final Path _evenRectsPath = Path();
+  static final Path _oddRectsPath = Path();
   static ui.Shader? _cachedBgShader;
   static String? _cachedBgShaderKey;
 
@@ -26,6 +31,26 @@ class CanvasDotGridPainter extends CustomPainter {
         newLen *= 2;
       }
       _rawPointsBuffer = Float32List(newLen);
+    }
+  }
+
+  static void _ensureLinesBufferSize(int requiredFloats) {
+    if (_linesBuffer.length < requiredFloats) {
+      int newLen = _linesBuffer.length * 2;
+      while (newLen < requiredFloats) {
+        newLen *= 2;
+      }
+      _linesBuffer = Float32List(newLen);
+    }
+  }
+
+  static void _ensureMajorLinesBufferSize(int requiredFloats) {
+    if (_majorLinesBuffer.length < requiredFloats) {
+      int newLen = _majorLinesBuffer.length * 2;
+      while (newLen < requiredFloats) {
+        newLen *= 2;
+      }
+      _majorLinesBuffer = Float32List(newLen);
     }
   }
   final Offset panOffset;
@@ -190,19 +215,69 @@ class CanvasDotGridPainter extends CustomPainter {
         final startX = (left / minorSpacing).floor() * minorSpacing;
         final startY = (top / minorSpacing).floor() * minorSpacing;
 
+        int minorCount = 0;
+        int majorCount = 0;
+
         for (double x = startX; x <= right; x += minorSpacing) {
           final isMajor = (x.round() % majorSpacing.round()).abs() < 0.5;
-          _linePaint
-            ..color = isMajor ? majorColor : minorColor
-            ..strokeWidth = isMajor ? 0.9 : 0.5;
-          canvas.drawLine(Offset(x, top), Offset(x, bottom), _linePaint);
+          if (isMajor) {
+            if (majorCount + 4 > _majorLinesBuffer.length) {
+              _ensureMajorLinesBufferSize(_majorLinesBuffer.length * 2);
+            }
+            _majorLinesBuffer[majorCount++] = x;
+            _majorLinesBuffer[majorCount++] = top;
+            _majorLinesBuffer[majorCount++] = x;
+            _majorLinesBuffer[majorCount++] = bottom;
+          } else {
+            if (minorCount + 4 > _linesBuffer.length) {
+              _ensureLinesBufferSize(_linesBuffer.length * 2);
+            }
+            _linesBuffer[minorCount++] = x;
+            _linesBuffer[minorCount++] = top;
+            _linesBuffer[minorCount++] = x;
+            _linesBuffer[minorCount++] = bottom;
+          }
         }
         for (double y = startY; y <= bottom; y += minorSpacing) {
           final isMajor = (y.round() % majorSpacing.round()).abs() < 0.5;
+          if (isMajor) {
+            if (majorCount + 4 > _majorLinesBuffer.length) {
+              _ensureMajorLinesBufferSize(_majorLinesBuffer.length * 2);
+            }
+            _majorLinesBuffer[majorCount++] = left;
+            _majorLinesBuffer[majorCount++] = y;
+            _majorLinesBuffer[majorCount++] = right;
+            _majorLinesBuffer[majorCount++] = y;
+          } else {
+            if (minorCount + 4 > _linesBuffer.length) {
+              _ensureLinesBufferSize(_linesBuffer.length * 2);
+            }
+            _linesBuffer[minorCount++] = left;
+            _linesBuffer[minorCount++] = y;
+            _linesBuffer[minorCount++] = right;
+            _linesBuffer[minorCount++] = y;
+          }
+        }
+
+        if (minorCount > 0) {
           _linePaint
-            ..color = isMajor ? majorColor : minorColor
-            ..strokeWidth = isMajor ? 0.9 : 0.5;
-          canvas.drawLine(Offset(left, y), Offset(right, y), _linePaint);
+            ..color = minorColor
+            ..strokeWidth = 0.5;
+          canvas.drawRawPoints(
+            ui.PointMode.lines,
+            Float32List.sublistView(_linesBuffer, 0, minorCount),
+            _linePaint,
+          );
+        }
+        if (majorCount > 0) {
+          _linePaint
+            ..color = majorColor
+            ..strokeWidth = 0.9;
+          canvas.drawRawPoints(
+            ui.PointMode.lines,
+            Float32List.sublistView(_majorLinesBuffer, 0, majorCount),
+            _linePaint,
+          );
         }
         break;
 
@@ -213,11 +288,31 @@ class CanvasDotGridPainter extends CustomPainter {
           ..strokeWidth = 0.6;
         final startX = (left / spacing).floor() * spacing;
         final startY = (top / spacing).floor() * spacing;
+        int count = 0;
         for (double x = startX; x <= right; x += spacing) {
-          canvas.drawLine(Offset(x, top), Offset(x, bottom), _linePaint);
+          if (count + 4 > _linesBuffer.length) {
+            _ensureLinesBufferSize(_linesBuffer.length * 2);
+          }
+          _linesBuffer[count++] = x;
+          _linesBuffer[count++] = top;
+          _linesBuffer[count++] = x;
+          _linesBuffer[count++] = bottom;
         }
         for (double y = startY; y <= bottom; y += spacing) {
-          canvas.drawLine(Offset(left, y), Offset(right, y), _linePaint);
+          if (count + 4 > _linesBuffer.length) {
+            _ensureLinesBufferSize(_linesBuffer.length * 2);
+          }
+          _linesBuffer[count++] = left;
+          _linesBuffer[count++] = y;
+          _linesBuffer[count++] = right;
+          _linesBuffer[count++] = y;
+        }
+        if (count > 0) {
+          canvas.drawRawPoints(
+            ui.PointMode.lines,
+            Float32List.sublistView(_linesBuffer, 0, count),
+            _linePaint,
+          );
         }
         break;
 
@@ -227,27 +322,47 @@ class CanvasDotGridPainter extends CustomPainter {
         final color2 = Colors.black.withValues(alpha: 0.2);
         final startX = (left / step).floor() * step;
         final startY = (top / step).floor() * step;
+        _evenRectsPath.reset();
+        _oddRectsPath.reset();
         for (double x = startX; x <= right; x += step) {
           for (double y = startY; y <= bottom; y += step) {
             final isEven = ((x / step).round() + (y / step).round()) % 2 == 0;
-            _fillPaint.color = isEven ? color1 : color2;
-            canvas.drawRect(Rect.fromLTWH(x, y, step * 0.9, step * 0.9), _fillPaint);
+            final target = isEven ? _evenRectsPath : _oddRectsPath;
+            target.addRect(Rect.fromLTWH(x, y, step * 0.9, step * 0.9));
           }
         }
+        _fillPaint.color = color1;
+        canvas.drawPath(_evenRectsPath, _fillPaint);
+        _fillPaint.color = color2;
+        canvas.drawPath(_oddRectsPath, _fillPaint);
         break;
 
       case CanvasTextureType.analogGrain:
-        _fillPaint.color = Colors.white.withValues(alpha: 0.03);
+        _dotPaint
+          ..color = Colors.white.withValues(alpha: 0.03)
+          ..strokeWidth = 1.4;
         const double grainSpacing = 28.0;
         final startX = (left / grainSpacing).floor() * grainSpacing;
         final startY = (top / grainSpacing).floor() * grainSpacing;
+        int count = 0;
         for (double x = startX; x <= right; x += grainSpacing) {
           for (double y = startY; y <= bottom; y += grainSpacing) {
             final pseudoRandom = math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
             final offsetX = (pseudoRandom - pseudoRandom.floor()) * 12.0;
             final offsetY = ((pseudoRandom * 2.0) - (pseudoRandom * 2.0).floor()) * 12.0;
-            canvas.drawCircle(Offset(x + offsetX, y + offsetY), 0.7, _fillPaint);
+            if (count + 2 > _rawPointsBuffer.length) {
+              _ensureRawPointsBufferSize(math.max(_rawPointsBuffer.length * 2, count + 2));
+            }
+            _rawPointsBuffer[count++] = x + offsetX;
+            _rawPointsBuffer[count++] = y + offsetY;
           }
+        }
+        if (count > 0) {
+          canvas.drawRawPoints(
+            ui.PointMode.points,
+            Float32List.sublistView(_rawPointsBuffer, 0, count),
+            _dotPaint,
+          );
         }
         break;
 
@@ -270,7 +385,8 @@ class CanvasDotGridPainter extends CustomPainter {
       return;
     }
 
-    _cachedWpPicture?.dispose();
+    StrokePictureCache.safeDisposePicture(_cachedWpPicture);
+    _cachedWpPicture = null;
     final recorder = ui.PictureRecorder();
     final recCanvas = Canvas(recorder);
 
@@ -396,17 +512,28 @@ class CanvasDotGridPainter extends CustomPainter {
   ) {
     const double lineSpacing = 34.0;
     final double startY = math.max(0.0, (top / lineSpacing).floor() * lineSpacing);
+    final double clampedLeft = math.max(0.0, left);
 
     _linePaint
       ..color = effTheme.gridColor.withValues(alpha: effTheme.gridColor.a > 0.05 ? effTheme.gridColor.a : 0.25)
       ..strokeWidth = 1.0 / effZoom;
 
-    // Linhas horizontais pautadas
+    int count = 0;
     for (double y = startY; y <= bottom + lineSpacing; y += lineSpacing) {
       if (y < 0) continue;
-      canvas.drawLine(
-        Offset(math.max(0.0, left), y),
-        Offset(right, y),
+      if (count + 4 > _linesBuffer.length) {
+        _ensureLinesBufferSize(_linesBuffer.length * 2);
+      }
+      _linesBuffer[count++] = clampedLeft;
+      _linesBuffer[count++] = y;
+      _linesBuffer[count++] = right;
+      _linesBuffer[count++] = y;
+    }
+
+    if (count > 0) {
+      canvas.drawRawPoints(
+        ui.PointMode.lines,
+        Float32List.sublistView(_linesBuffer, 0, count),
         _linePaint,
       );
     }
@@ -430,11 +557,20 @@ class CanvasDotGridPainter extends CustomPainter {
       ..color = effTheme.gridColor.withValues(alpha: effTheme.gridColor.a > 0.05 ? effTheme.gridColor.a * 0.8 : 0.20)
       ..strokeWidth = 0.8 / effZoom;
 
+    int count = 0;
+    final double clampedLeft = math.max(0.0, left);
+
     // 1. Linhas Horizontais (y = j * H)
     final double startY = (top / H).floor() * H;
     for (double y = startY; y <= bottom + H; y += H) {
       if (y < 0) continue;
-      canvas.drawLine(Offset(math.max(0.0, left), y), Offset(right, y), _linePaint);
+      if (count + 4 > _linesBuffer.length) {
+        _ensureLinesBufferSize(_linesBuffer.length * 2);
+      }
+      _linesBuffer[count++] = clampedLeft;
+      _linesBuffer[count++] = y;
+      _linesBuffer[count++] = right;
+      _linesBuffer[count++] = y;
     }
 
     // 2. Linhas Diagonais a +60° (x(y) = x0 + y / sqrt(3)) e -60° (x(y) = x0 - y / sqrt(3))
@@ -446,15 +582,28 @@ class CanvasDotGridPainter extends CustomPainter {
     final double effectiveTop = math.max(0.0, top);
 
     for (double x0 = startX0; x0 <= maxX0 + S; x0 += S) {
+      if (count + 8 > _linesBuffer.length) {
+        _ensureLinesBufferSize(_linesBuffer.length * 2);
+      }
       // Diagonal Descendente (+60°)
-      final xTop1 = x0 + effectiveTop * invSlope;
-      final xBottom1 = x0 + bottom * invSlope;
-      canvas.drawLine(Offset(xTop1, effectiveTop), Offset(xBottom1, bottom), _linePaint);
+      _linesBuffer[count++] = x0 + effectiveTop * invSlope;
+      _linesBuffer[count++] = effectiveTop;
+      _linesBuffer[count++] = x0 + bottom * invSlope;
+      _linesBuffer[count++] = bottom;
 
       // Diagonal Ascendente (-60°)
-      final xTop2 = x0 - effectiveTop * invSlope;
-      final xBottom2 = x0 - bottom * invSlope;
-      canvas.drawLine(Offset(xTop2, effectiveTop), Offset(xBottom2, bottom), _linePaint);
+      _linesBuffer[count++] = x0 - effectiveTop * invSlope;
+      _linesBuffer[count++] = effectiveTop;
+      _linesBuffer[count++] = x0 - bottom * invSlope;
+      _linesBuffer[count++] = bottom;
+    }
+
+    if (count > 0) {
+      canvas.drawRawPoints(
+        ui.PointMode.lines,
+        Float32List.sublistView(_linesBuffer, 0, count),
+        _linePaint,
+      );
     }
   }
 

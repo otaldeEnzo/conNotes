@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../models/canvas_card_model.dart';
 import '../controllers/canvas_input_context.dart';
@@ -115,9 +116,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
   // Notifier para renderização desacoplada e suave do feedback de hover
   final ValueNotifier<CanvasHoverState> _hoverNotifier = ValueNotifier(const CanvasHoverState());
+  CanvasHoverState? _pendingHoverState;
+  bool _hoverFlushScheduled = false;
 
   // Rastreamento de Stylus e Rejeição de Palma
-  int _lastStylusTimestampMs = 0;
+  int _lastStylusTimestampMs = -10000;
   final Set<int> _activePalmPointerIds = {};
   int? _activeDrawingPointerId;
 
@@ -282,12 +285,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
   /// Heurística estrita de Rejeição de Palma (Palm Rejection)
   bool _isPalmContact(PointerEvent event) {
+    final now = event.timeStamp.inMilliseconds;
     if (event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus) {
-      _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
+      _lastStylusTimestampMs = now;
       return false;
     }
-
-    final now = DateTime.now().millisecondsSinceEpoch;
 
     // 0. Regra 0 de Prioridade da Caneta: se o stylus estiver desenhando ativamente, qualquer toque capacitivo é rejeitado como palma
     if (_inkHandler.isDrawing) {
@@ -422,7 +424,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     bool isVisible = true,
   }) {
     final nextVisible = isVisible && position != null;
-    final prev = _hoverNotifier.value;
+    final prev = _pendingHoverState ?? _hoverNotifier.value;
     if (!nextVisible && !prev.isVisible) {
       return;
     }
@@ -442,7 +444,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         barrelAction == StylusBarrelAction.strokeEraser ||
         barrelAction == StylusBarrelAction.pixelEraser;
 
-    _hoverNotifier.value = CanvasHoverState(
+    _pendingHoverState = CanvasHoverState(
       position: position,
       deviceKind: deviceKind,
       buttons: buttons,
@@ -454,6 +456,19 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
       activeBarrelAction: barrelAction,
       isVisible: nextVisible,
     );
+
+    if (!_hoverFlushScheduled) {
+      _hoverFlushScheduled = true;
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _hoverFlushScheduled = false;
+        if (!mounted) return;
+        final pending = _pendingHoverState;
+        if (pending != null) {
+          _pendingHoverState = null;
+          _hoverNotifier.value = pending;
+        }
+      });
+    }
   }
   void _updateCursorForSelection(Offset canvasPoint) {
     MouseCursor nextCursor = SystemMouseCursors.basic;
@@ -544,7 +559,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           );
 
           if (event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus) {
-            _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
+            _lastStylusTimestampMs = event.timeStamp.inMilliseconds;
             ctx.onStylusHover(
               position: event.localPosition,
               pressure: event.pressure > 0.0 ? event.pressure : null,
@@ -574,7 +589,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
 
           if (event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus) {
-            _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
+            _lastStylusTimestampMs = event.timeStamp.inMilliseconds;
             _hasSeenStylusInSession = true;
           }
 
@@ -601,7 +616,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               _longPressTimer = null;
 
               // Cancelamento Imediato de Traço Fantasma (apenas se não for traço de stylus ativo)
-              final now = DateTime.now().millisecondsSinceEpoch;
+              final now = event.timeStamp.inMilliseconds;
               final isStylusActive = (now - _lastStylusTimestampMs < 1200);
               if (_inkHandler.isDrawing && !isStylusActive) {
                 _inkHandler.cancelActiveStroke();
@@ -725,7 +740,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           );
 
           // Agenda gesto de Long-Press no Canvas Vazio
-          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          final nowMs = event.timeStamp.inMilliseconds;
           final isStylusActiveRecently = (nowMs - _lastStylusTimestampMs < 1200);
           final shouldInhibitTouch = _inkHandler.isDrawing || isStylusActiveRecently;
 
@@ -1017,7 +1032,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
 
           if (event.kind == PointerDeviceKind.stylus || event.kind == PointerDeviceKind.invertedStylus) {
-            _lastStylusTimestampMs = DateTime.now().millisecondsSinceEpoch;
+            _lastStylusTimestampMs = event.timeStamp.inMilliseconds;
           }
 
           final isPanningMove = _isMultiTouching ||

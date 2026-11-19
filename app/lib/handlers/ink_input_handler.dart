@@ -3,6 +3,7 @@ import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../widgets/ink_models.dart';
 import '../widgets/canvas_layers.dart';
@@ -68,7 +69,19 @@ class InkInputHandler {
     required this.onInteracting,
   });
 
+  bool _strokeRepaintScheduled = false;
+
+  void _scheduleStrokeRepaint() {
+    if (_strokeRepaintScheduled) return;
+    _strokeRepaintScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _strokeRepaintScheduled = false;
+      activeStrokeUpdateNotifier.value++;
+    });
+  }
+
   void cancelActiveStroke() {
+    _strokeRepaintScheduled = false;
     isDrawing = false;
     activeStroke = null;
     activeModifierShapeType = null;
@@ -281,7 +294,7 @@ class InkInputHandler {
         isShape: true,
         cachedPath: shapePath,
       );
-      activeStrokeUpdateNotifier.value++;
+      _scheduleStrokeRepaint();
       return;
     }
 
@@ -332,7 +345,7 @@ class InkInputHandler {
         isShape: true,
         cachedPath: shapePath,
       );
-      activeStrokeUpdateNotifier.value++;
+      _scheduleStrokeRepaint();
       return;
     }
 
@@ -378,7 +391,7 @@ class InkInputHandler {
     if (distSq >= 0.9) {
       pts.add(StrokePoint(point: effectivePoint, pressure: _smoothedPressure));
       activeStroke!.cachedPath = null;
-      activeStrokeUpdateNotifier.value++;
+      _scheduleStrokeRepaint();
 
       if (pts.length >= 12) {
         final now = DateTime.now().millisecondsSinceEpoch;
@@ -500,11 +513,13 @@ class InkInputHandler {
       }
     }
 
+    _strokeRepaintScheduled = false;
     activeStrokeUpdateNotifier.value++;
     return finished;
   }
 
   void cancel() {
+    _strokeRepaintScheduled = false;
     drawAndHoldTimer?.cancel();
     _holdAnchorPoint = null;
     isDrawing = false;

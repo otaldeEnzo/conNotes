@@ -12,8 +12,29 @@ class PdfObjectDetectionService {
 
   static final PdfObjectDetectionService instance = PdfObjectDetectionService._internal();
 
+  static const int _maxCachedPages = 48;
   final Map<String, Map<int, List<PdfInternalObject>>> _objectCache = {};
   final Map<String, Map<int, PdfPageSpatialIndex>> _spatialIndexCache = {};
+  final List<(String, int)> _objectLru = [];
+  final List<(String, int)> _spatialIndexLru = [];
+
+  void _touchPageLru<T>(
+    List<(String, int)> lru,
+    Map<String, Map<int, T>> cache,
+    String filePath,
+    int pageNumber,
+  ) {
+    lru.removeWhere((e) => e.$1 == filePath && e.$2 == pageNumber);
+    lru.add((filePath, pageNumber));
+    while (lru.length > _maxCachedPages) {
+      final oldest = lru.removeAt(0);
+      final map = cache[oldest.$1];
+      map?.remove(oldest.$2);
+      if (map != null && map.isEmpty) {
+        cache.remove(oldest.$1);
+      }
+    }
+  }
 
   /// Retrieves or builds the spatial index for a given page.
   Future<PdfPageSpatialIndex?> getSpatialIndex({
@@ -23,6 +44,7 @@ class PdfObjectDetectionService {
   }) async {
     final docMap = _spatialIndexCache.putIfAbsent(filePath, () => {});
     if (docMap.containsKey(pageNumber)) {
+      _touchPageLru(_spatialIndexLru, _spatialIndexCache, filePath, pageNumber);
       return docMap[pageNumber];
     }
 
@@ -35,6 +57,7 @@ class PdfObjectDetectionService {
         nativeHeight: page.height,
       );
       docMap[pageNumber] = index;
+      _touchPageLru(_spatialIndexLru, _spatialIndexCache, filePath, pageNumber);
       return index;
     } catch (e) {
       debugPrint('[PdfObjectDetectionService] getSpatialIndex error: $e');
@@ -50,6 +73,7 @@ class PdfObjectDetectionService {
   }) async {
     final docMap = _objectCache.putIfAbsent(filePath, () => {});
     if (docMap.containsKey(pageNumber)) {
+      _touchPageLru(_objectLru, _objectCache, filePath, pageNumber);
       return docMap[pageNumber]!;
     }
 
@@ -71,6 +95,7 @@ class PdfObjectDetectionService {
       }
 
       docMap[pageNumber] = detected;
+      _touchPageLru(_objectLru, _objectCache, filePath, pageNumber);
       return detected;
     } catch (e) {
       debugPrint('[PdfObjectDetectionService] detectObjects error: $e');
@@ -228,9 +253,13 @@ class PdfObjectDetectionService {
     if (filePath != null) {
       _objectCache.remove(filePath);
       _spatialIndexCache.remove(filePath);
+      _objectLru.removeWhere((e) => e.$1 == filePath);
+      _spatialIndexLru.removeWhere((e) => e.$1 == filePath);
     } else {
       _objectCache.clear();
       _spatialIndexCache.clear();
+      _objectLru.clear();
+      _spatialIndexLru.clear();
     }
   }
 }

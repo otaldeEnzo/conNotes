@@ -12,6 +12,7 @@ class LanTransportService {
   RawDatagramSocket? _udpSocket;
   ServerSocket? _tcpServer;
   Timer? _beaconTimer;
+  int _beaconBurstCount = 0;
 
   String? _familyKeyHex;
   String? _deviceId;
@@ -104,11 +105,10 @@ class LanTransportService {
       _udpSocket!.listen(_handleUdpEvent);
 
       _isListening = true;
+      _beaconBurstCount = 0;
 
-      // 3. Dispara beacon periódico a cada 3 segundos
-      _beaconTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-        _broadcastPresence();
-      });
+      // 3. Cadência adaptativa: 3s nos primeiros 5 broadcasts, depois 15s em regime contínuo
+      _scheduleNextBeacon();
 
       // Dispara o primeiro anúncio imediatamente
       _broadcastPresence();
@@ -116,6 +116,20 @@ class LanTransportService {
       debugPrint('[LanTransportService] Erro ao inicializar LAN sockets: $e');
       _isListening = false;
     }
+  }
+
+  void _scheduleNextBeacon() {
+    _beaconTimer?.cancel();
+    if (!_isListening) return;
+    final delay = _beaconBurstCount < 5
+        ? const Duration(seconds: 3)
+        : const Duration(seconds: 15);
+    _beaconTimer = Timer(delay, () {
+      if (!_isListening) return;
+      _beaconBurstCount++;
+      _broadcastPresence();
+      _scheduleNextBeacon();
+    });
   }
 
   /// Transmite um pacote de dados selado para um nó específico da rede local
@@ -319,7 +333,7 @@ class LanTransportService {
 
   /// Trata conexão de entrada TCP com framing seguro para múltiplos pacotes
   void _handleTcpConnection(Socket socket) {
-    final buffer = <int>[];
+    final builder = BytesBuilder(copy: false);
     int? expectedLength;
     const int maxPacketBytes = 16 * 1024 * 1024; // 16 MB max para envelopes diretos
 
@@ -330,25 +344,31 @@ class LanTransportService {
         )
         .listen(
       (data) {
-        buffer.addAll(data);
+        builder.add(data);
         while (true) {
           if (expectedLength == null) {
-            if (buffer.length >= 4) {
-              final header = Uint8List.fromList(buffer.sublist(0, 4));
-              expectedLength = ByteData.sublistView(header).getUint32(0, Endian.big);
+            if (builder.length >= 4) {
+              final bytes = builder.takeBytes();
+              expectedLength = ByteData.sublistView(bytes, 0, 4).getUint32(0, Endian.big);
               if (expectedLength! > maxPacketBytes) {
                 socket.destroy();
                 return;
+              }
+              if (bytes.length > 4) {
+                builder.add(Uint8List.sublistView(bytes, 4));
               }
             } else {
               break;
             }
           }
 
-          if (expectedLength != null && buffer.length >= 4 + expectedLength!) {
+          if (expectedLength != null && builder.length >= expectedLength!) {
             final len = expectedLength!;
-            final payload = Uint8List.fromList(buffer.sublist(4, 4 + len));
-            buffer.removeRange(0, 4 + len);
+            final bytes = builder.takeBytes();
+            final payload = Uint8List.sublistView(bytes, 0, len);
+            if (bytes.length > len) {
+              builder.add(Uint8List.sublistView(bytes, len));
+            }
             expectedLength = null;
 
             final remoteIp = socket.remoteAddress.address;

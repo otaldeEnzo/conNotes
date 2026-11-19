@@ -2,11 +2,14 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt;
 
+pub const MAX_UNCOMPRESSED_BYTES: usize = 32 * 1024 * 1024; // 32 MiB
+
 #[derive(Debug)]
 pub enum CompressionError {
     Serialization(bincode::Error),
     Deserialization(bincode::Error),
     Decompression(lz4_flex::block::DecompressError),
+    DecompressionFailed(String),
 }
 
 impl fmt::Display for CompressionError {
@@ -15,6 +18,7 @@ impl fmt::Display for CompressionError {
             CompressionError::Serialization(e) => write!(f, "Erro de serialização bincode: {}", e),
             CompressionError::Deserialization(e) => write!(f, "Erro de deserialização bincode: {}", e),
             CompressionError::Decompression(e) => write!(f, "Erro de descompressão LZ4: {}", e),
+            CompressionError::DecompressionFailed(msg) => write!(f, "Falha na validação LZ4: {}", msg),
         }
     }
 }
@@ -26,8 +30,25 @@ pub fn compress_bytes(input: &[u8]) -> Vec<u8> {
     lz4_flex::compress_prepend_size(input)
 }
 
-/// Descomprime um buffer LZ4 previamente comprimido
+/// Descomprime um buffer LZ4 previamente comprimido validando o prefixo de tamanho contra OOM/zip-bomb
 pub fn decompress_bytes(compressed: &[u8]) -> Result<Vec<u8>, CompressionError> {
+    if compressed.len() < 4 {
+        return Err(CompressionError::DecompressionFailed(
+            "Payload LZ4 menor que 4 bytes (sem prefixo de tamanho)".to_string(),
+        ));
+    }
+    let declared_len = u32::from_le_bytes([
+        compressed[0],
+        compressed[1],
+        compressed[2],
+        compressed[3],
+    ]) as usize;
+    if declared_len > MAX_UNCOMPRESSED_BYTES {
+        return Err(CompressionError::DecompressionFailed(format!(
+            "Tamanho descomprimido declarado ({} bytes) excede limite de {} bytes",
+            declared_len, MAX_UNCOMPRESSED_BYTES
+        )));
+    }
     lz4_flex::decompress_size_prepended(compressed).map_err(CompressionError::Decompression)
 }
 
@@ -82,5 +103,21 @@ mod tests {
         let restored: SyncDeltaOp = decompress_and_deserialize(&compressed)
             .expect("Descompressão e deserialização devem funcionar");
         assert_eq!(op, restored);
+    }
+
+    #[test]
+    fn test_lz4_rejects_oversized_or_short_payload() {
+        assert!(matches!(
+            decompress_bytes(&[1, 2, 3]),
+            Err(CompressionError::DecompressionFailed(_))
+        ));
+
+        // Declara 64 MiB no prefixo little-endian (acima do limite de 32 MiB)
+        let mut crafted = (64u32 * 1024 * 1024).to_le_bytes().to_vec();
+        crafted.extend_from_slice(&[0u8; 8]);
+        assert!(matches!(
+            decompress_bytes(&crafted),
+            Err(CompressionError::DecompressionFailed(_))
+        ));
     }
 }

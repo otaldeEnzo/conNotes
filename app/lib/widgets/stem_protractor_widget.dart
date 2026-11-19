@@ -214,6 +214,21 @@ class StemProtractorPainter extends CustomPainter {
   final Offset panOffset;
   final double zoomScale;
 
+  static final Map<(int, int, int), TextPainter> _degreeTextCache = {};
+  static const int _maxDegreeCacheEntries = 512;
+
+  final Paint _glowPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _borderPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _innerArcPaint = Paint()..style = PaintingStyle.stroke;
+  final Paint _originPaint = Paint();
+  final Paint _handlePaint = Paint()..style = PaintingStyle.fill;
+  final Paint _tickPaint1Deg = Paint();
+  final Paint _tickPaint5Deg = Paint();
+  final Paint _tickPaint10Deg = Paint();
+  final Paint _rayPaint = Paint();
+  final Paint _hudBgPaint = Paint()..style = PaintingStyle.fill;
+  final Paint _hudBorderPaint = Paint()..style = PaintingStyle.stroke;
+
   StemProtractorPainter({
     required this.state,
     required this.panOffset,
@@ -223,6 +238,16 @@ class StemProtractorPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (!state.isVisible) return;
+
+    final screenCenter = state.center * zoomScale + panOffset;
+    final scaledRadius = state.radius * zoomScale;
+    const double cullMargin = 24.0;
+    if (screenCenter.dx + scaledRadius + cullMargin < 0 ||
+        screenCenter.dx - scaledRadius - cullMargin > size.width ||
+        screenCenter.dy + scaledRadius + cullMargin < 0 ||
+        screenCenter.dy - scaledRadius - cullMargin > size.height) {
+      return;
+    }
 
     canvas.save();
     canvas.translate(panOffset.dx, panOffset.dy);
@@ -235,10 +260,9 @@ class StemProtractorPainter extends CustomPainter {
     final r = state.radius;
 
     // 1. Halo Glow Ciano no Arco e na Base
-    final glowPaint = Paint()
+    _glowPaint
       ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.18)
       ..strokeWidth = 2.5 / zoomScale
-      ..style = PaintingStyle.stroke
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.0 / zoomScale);
 
     final arcPath = Path()
@@ -246,37 +270,37 @@ class StemProtractorPainter extends CustomPainter {
       ..arcToPoint(Offset(r, 0), radius: Radius.circular(r), clockwise: false)
       ..close();
 
-    canvas.drawPath(arcPath, glowPaint);
+    canvas.drawPath(arcPath, _glowPaint);
 
     // 2. Borda Neon Principal (Arco Semi-Circular e Linha de Base)
-    final borderPaint = Paint()
+    _borderPaint
       ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.75)
-      ..strokeWidth = 1.4 / zoomScale
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 1.4 / zoomScale;
 
-    canvas.drawPath(arcPath, borderPaint);
+    canvas.drawPath(arcPath, _borderPaint);
 
     // 3. Arco Interno Guia
-    final innerArcPaint = Paint()
+    _innerArcPaint
       ..color = Colors.white.withValues(alpha: 0.12)
-      ..strokeWidth = 1.0 / zoomScale
-      ..style = PaintingStyle.stroke;
+      ..strokeWidth = 1.0 / zoomScale;
 
     final innerRadius = r * 0.72;
     final innerArcPath = Path()
       ..moveTo(-innerRadius, 0)
       ..arcToPoint(Offset(innerRadius, 0), radius: Radius.circular(innerRadius), clockwise: false);
 
-    canvas.drawPath(innerArcPath, innerArcPaint);
+    canvas.drawPath(innerArcPath, _innerArcPaint);
 
     // 4. Cruz / Mira no Ponto de Origem Central
-    final originPaint = Paint()
+    _originPaint
       ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.8)
-      ..strokeWidth = 1.2 / zoomScale;
+      ..strokeWidth = 1.2 / zoomScale
+      ..style = PaintingStyle.stroke;
 
-    canvas.drawLine(const Offset(-8, 0), const Offset(8, 0), originPaint);
-    canvas.drawLine(const Offset(0, 0), const Offset(0, -10), originPaint);
-    canvas.drawCircle(Offset.zero, 3.0 / zoomScale, originPaint..style = PaintingStyle.fill);
+    canvas.drawLine(const Offset(-8, 0), const Offset(8, 0), _originPaint);
+    canvas.drawLine(const Offset(0, 0), const Offset(0, -10), _originPaint);
+    _originPaint.style = PaintingStyle.fill;
+    canvas.drawCircle(Offset.zero, 3.0 / zoomScale, _originPaint);
 
     // 5. Graduações Angulares (0° a 180°)
     _drawDegreeGraduations(canvas, r, innerRadius, zoomScale);
@@ -285,24 +309,22 @@ class StemProtractorPainter extends CustomPainter {
     _drawUprightAngleHUD(canvas, zoomScale);
 
     // 7. Alça de Rotação Superior no Topo do Arco
-    final handlePaint = Paint()
-      ..color = MoscaroTokens.auroraBlue
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset(0, -r), 4.5 / zoomScale, handlePaint);
+    _handlePaint.color = MoscaroTokens.auroraBlue;
+    canvas.drawCircle(Offset(0, -r), 4.5 / zoomScale, _handlePaint);
 
     canvas.restore();
   }
 
   void _drawDegreeGraduations(Canvas canvas, double r, double innerR, double zoom) {
-    final tickPaint1Deg = Paint()
+    _tickPaint1Deg
       ..color = Colors.white.withValues(alpha: 0.35)
       ..strokeWidth = 0.8 / zoom;
 
-    final tickPaint5Deg = Paint()
+    _tickPaint5Deg
       ..color = Colors.white.withValues(alpha: 0.65)
       ..strokeWidth = 1.0 / zoom;
 
-    final tickPaint10Deg = Paint()
+    _tickPaint10Deg
       ..color = MoscaroTokens.auroraBlue
       ..strokeWidth = 1.3 / zoom;
 
@@ -316,7 +338,7 @@ class StemProtractorPainter extends CustomPainter {
       final is5 = deg % 5 == 0 && !is10;
 
       final double tickLen = is10 ? 14.0 : (is5 ? 9.0 : 5.0);
-      final paint = is10 ? tickPaint10Deg : (is5 ? tickPaint5Deg : tickPaint1Deg);
+      final paint = is10 ? _tickPaint10Deg : (is5 ? _tickPaint5Deg : _tickPaint1Deg);
 
       final pOuter = Offset(cosVal * r, sinVal * r);
       final pInner = Offset(cosVal * (r - tickLen), sinVal * (r - tickLen));
@@ -324,13 +346,13 @@ class StemProtractorPainter extends CustomPainter {
 
       // Linhas radiais guias suaves a cada 30° e 45°
       if (deg == 30 || deg == 45 || deg == 60 || deg == 90 || deg == 120 || deg == 135 || deg == 150) {
-        final rayPaint = Paint()
+        _rayPaint
           ..color = (deg == 90 || deg == 45 || deg == 135)
               ? MoscaroTokens.auroraBlue.withValues(alpha: 0.25)
               : Colors.white.withValues(alpha: 0.08)
           ..strokeWidth = 0.9 / zoom;
         final pRayStart = Offset(cosVal * (innerR + 4.0), sinVal * (innerR + 4.0));
-        canvas.drawLine(pRayStart, pInner, rayPaint);
+        canvas.drawLine(pRayStart, pInner, _rayPaint);
       }
 
       // Numeração Angular Dupla (Escala Externa 0°-180° e Escala Interna 180°-0°)
@@ -338,32 +360,45 @@ class StemProtractorPainter extends CustomPainter {
         // 1. Escala Externa (0° na direita até 180° na esquerda)
         final numR = r - tickLen - 10.0;
         final textPosOuter = Offset(cosVal * numR, sinVal * numR);
-        _drawUprightText(canvas, '$deg', textPosOuter, MoscaroTokens.auroraBlue, 9.0);
+        _drawUprightText(canvas, deg, '$deg', textPosOuter, MoscaroTokens.auroraBlue, 9.0);
 
         // 2. Escala Interna (180° na direita até 0° na esquerda)
         if (deg % 30 == 0) {
           final innerDeg = 180 - deg;
           final numRInner = innerR + 10.0;
           final textPosInner = Offset(cosVal * numRInner, sinVal * numRInner);
-          _drawUprightText(canvas, '$innerDeg', textPosInner, Colors.white60, 8.0);
+          _drawUprightText(canvas, innerDeg, '$innerDeg', textPosInner, Colors.white60, 8.0);
         }
       }
     }
   }
 
-  void _drawUprightText(Canvas canvas, String text, Offset centerPos, Color color, double fontSize) {
-    final textSpan = TextSpan(
-      text: text,
-      style: TextStyle(
-        color: color,
-        fontSize: fontSize,
-        fontWeight: FontWeight.w600,
-      ),
-    );
+  TextPainter _getCachedDegreeTextPainter(int deg, String text, Color color, double fontSize, FontWeight weight) {
+    final key = (deg, color.toARGB32(), (fontSize * 10).round());
+    final existing = _degreeTextCache[key];
+    if (existing != null) return existing;
+
+    if (_degreeTextCache.length >= _maxDegreeCacheEntries) {
+      _degreeTextCache.remove(_degreeTextCache.keys.first);
+    }
+
     final textPainter = TextPainter(
-      text: textSpan,
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize,
+          fontWeight: weight,
+        ),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
+    _degreeTextCache[key] = textPainter;
+    return textPainter;
+  }
+
+  void _drawUprightText(Canvas canvas, int deg, String text, Offset centerPos, Color color, double fontSize) {
+    final textPainter = _getCachedDegreeTextPainter(deg, text, color, fontSize, FontWeight.w600);
 
     canvas.save();
     canvas.translate(centerPos.dx, centerPos.dy);
@@ -379,31 +414,23 @@ class StemProtractorPainter extends CustomPainter {
     const double radius = 22.0;
 
     // Fundo circular do HUD
-    final hudBg = Paint()
-      ..color = const Color(0xFF080D18).withValues(alpha: 0.85)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset.zero, radius, hudBg);
+    _hudBgPaint.color = const Color(0xFF080D18).withValues(alpha: 0.85);
+    canvas.drawCircle(Offset.zero, radius, _hudBgPaint);
 
-    final hudBorder = Paint()
+    _hudBorderPaint
       ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.6)
-      ..strokeWidth = 1.2 / zoom
-      ..style = PaintingStyle.stroke;
-    canvas.drawCircle(Offset.zero, radius, hudBorder);
+      ..strokeWidth = 1.2 / zoom;
+    canvas.drawCircle(Offset.zero, radius, _hudBorderPaint);
 
     // Texto de graus upright
-    final textSpan = TextSpan(
-      text: '${state.displayDegrees}°',
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 12.0,
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2,
-      ),
+    final deg = state.displayDegrees;
+    final textPainter = _getCachedDegreeTextPainter(
+      deg + 1000, // separa chave do HUD das escalas (fontWeight.w700)
+      '$deg°',
+      Colors.white,
+      12.0,
+      FontWeight.w700,
     );
-    final textPainter = TextPainter(
-      text: textSpan,
-      textDirection: TextDirection.ltr,
-    )..layout();
 
     canvas.save();
     canvas.rotate(-state.angle); // Upright absoluto

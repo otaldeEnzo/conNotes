@@ -21,6 +21,7 @@ pub const KEY_LEN: usize = 32;
 
 #[derive(Debug)]
 pub enum CryptoError {
+    EncryptionFailed,
     DecryptionFailed,
     PayloadTooShort,
     SignatureInvalid,
@@ -31,7 +32,8 @@ pub enum CryptoError {
 impl fmt::Display for CryptoError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            CryptoError::DecryptionFailed => write!(f, "Falha na decifragrem ChaCha20-Poly1305 (chave ou tag incorreta)"),
+            CryptoError::EncryptionFailed => write!(f, "Falha na cifragem ChaCha20-Poly1305"),
+            CryptoError::DecryptionFailed => write!(f, "Falha na decifragem ChaCha20-Poly1305 (chave ou tag incorreta)"),
             CryptoError::PayloadTooShort => write!(f, "Payload selado muito curto (menor que nonce + tag)"),
             CryptoError::SignatureInvalid => write!(f, "Assinatura digital Ed25519 inválida"),
             CryptoError::InvalidKeyLength => write!(f, "Comprimento de chave inválido"),
@@ -164,7 +166,7 @@ pub fn seal_payload(key: &[u8; 32], plaintext: &[u8]) -> Result<Vec<u8>, CryptoE
 
     let ciphertext = cipher
         .encrypt(nonce, plaintext)
-        .map_err(|_| CryptoError::DecryptionFailed)?;
+        .map_err(|_| CryptoError::EncryptionFailed)?;
 
     let mut sealed = Vec::with_capacity(NONCE_LEN + ciphertext.len());
     sealed.extend_from_slice(&nonce_bytes);

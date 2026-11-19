@@ -180,11 +180,15 @@ class SelectionGeometry {
   }
 
   /// Verifica se um traço está dentro do polígono do laço (Lasso) via Ray Casting
-  static bool isStrokeInLasso(InkStroke stroke, List<Offset> polygon) {
+  static bool isStrokeInLasso(
+    InkStroke stroke,
+    List<Offset> polygon, {
+    Rect? precomputedBounds,
+  }) {
     if (polygon.length < 3) return false;
 
     final strokeBounds = stroke.boundingBox ?? computeStrokeBounds(stroke);
-    final polyBounds = computePolygonBounds(polygon);
+    final polyBounds = precomputedBounds ?? computePolygonBounds(polygon);
 
     if (!polyBounds.overlaps(strokeBounds)) {
       return false;

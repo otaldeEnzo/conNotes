@@ -102,7 +102,12 @@ pub extern "C" fn connotes_add_stroke(
     a: f32,
     stroke_width: f32,
 ) -> *mut c_char {
-    if doc_id_ptr.is_null() || points_ptr.is_null() || points_count == 0 {
+    if doc_id_ptr.is_null()
+        || points_ptr.is_null()
+        || points_count == 0
+        || points_count > (isize::MAX as usize) / std::mem::size_of::<StrokePoint>()
+        || !points_ptr.is_aligned()
+    {
         return std::ptr::null_mut();
     }
 
@@ -117,16 +122,19 @@ pub extern "C" fn connotes_add_stroke(
             Err(_) => return std::ptr::null_mut(),
         };
 
+        let mut engine = lock_engine();
+        let session = match engine.sessions.get_mut(&doc_id) {
+            Some(s) => s,
+            None => return std::ptr::null_mut(),
+        };
+
         let points = unsafe { std::slice::from_raw_parts(points_ptr, points_count) }.to_vec();
         let stroke = InkStroke::new(points, [r, g, b, a], stroke_width);
         let stroke_id_str = stroke.id.to_string();
 
-        let mut engine = lock_engine();
-        if let Some(session) = engine.sessions.get_mut(&doc_id) {
-            // O histórico de Undo/Redo primário é gerenciado incrementalmente por deltas no Dart (AppUndoManager),
-            // evitando clonagem O(N) do documento inteiro a cada traço desenhado.
-            session.document.add_stroke(stroke);
-        }
+        // O histórico de Undo/Redo primário é gerenciado incrementalmente por deltas no Dart (AppUndoManager),
+        // evitando clonagem O(N) do documento inteiro a cada traço desenhado.
+        session.document.add_stroke(stroke);
 
         into_raw_cstring(stroke_id_str)
     })
@@ -487,26 +495,32 @@ pub extern "C" fn connotes_sync_derive_beacon(
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// Fatia um arquivo binário em chunks CAS de 64 KB e retorna os metadados em JSON
+/// Fatia um arquivo binário em chunks CAS de 64 KB e retorna os metadados em JSON sem copiar buffers
 #[no_mangle]
 pub extern "C" fn connotes_sync_slice_blob(file_bytes_ptr: *const u8, len: usize) -> *mut c_char {
-    if file_bytes_ptr.is_null() {
+    if file_bytes_ptr.is_null() || len > (isize::MAX as usize) {
         return std::ptr::null_mut();
     }
     std::panic::catch_unwind(|| {
         let slice = unsafe { std::slice::from_raw_parts(file_bytes_ptr, len) };
-        let (metadata, chunks) = slice_into_chunks(slice);
+        let metadata = match crate::sync::cas::slice_metadata_only(slice) {
+            Ok(m) => m,
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let chunk_size = crate::sync::cas::CHUNK_SIZE_BYTES;
 
         let json = serde_json::json!({
             "blob_hash": metadata.hash_hex(),
             "size_bytes": metadata.size_bytes,
             "chunk_count": metadata.chunk_count,
             "chunk_hashes": metadata.chunk_hashes.iter().map(|h| hex_encode(h)).collect::<Vec<_>>(),
-            "chunks": chunks.iter().map(|c| {
+            "chunks": metadata.chunk_hashes.iter().enumerate().map(|(idx, h)| {
+                let start = idx * chunk_size;
+                let size = len.saturating_sub(start).min(chunk_size);
                 serde_json::json!({
-                    "chunk_index": c.chunk_index,
-                    "chunk_hash": hex_encode(&c.chunk_hash),
-                    "size": c.data.len(),
+                    "chunk_index": idx as u32,
+                    "chunk_hash": hex_encode(h),
+                    "size": size,
                 })
             }).collect::<Vec<_>>(),
         });

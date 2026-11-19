@@ -1447,7 +1447,7 @@ class FamilySyncController extends ChangeNotifier {
       if (strokesToAdd.isNotEmpty) {
         note.addAllStrokes(strokesToAdd);
         CanvasHistoryController.instance.incrementStrokesVersion();
-        await WorkspaceStorageService.instance.saveNoteNow(note, broadcastSync: false);
+        unawaited(WorkspaceStorageService.instance.saveNote(note, broadcastSync: false));
       }
     } catch (_) {}
   }

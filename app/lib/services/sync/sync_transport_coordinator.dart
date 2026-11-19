@@ -23,6 +23,7 @@ class SyncTransportCoordinator {
   final List<void Function(List<SyncDeviceModel> peers)> _peersListeners = [];
 
   bool _isRunning = false;
+  Future<void> _envelopeQueue = Future<void>.value();
   bool get isRunning => _isRunning;
   List<SyncDeviceModel> get activeLanPeers => lanTransport.peers;
   int get activeNostrRelays => nostrTransport.connectedRelayCount;
@@ -104,8 +105,16 @@ class SyncTransportCoordinator {
       opJson = jsonEncode(op.toJson());
     }
     if (opJson.length > 512 * 1024 && activeLanPeers.isEmpty) return false;
-    // Criptografa com ChaCha20-Poly1305 + compressão LZ4 via Rust FFI
-    final sealedHex = bridge.syncSealPacket(_familyKeyHex!, opJson);
+    // Criptografa com ChaCha20-Poly1305 + compressão LZ4 via Rust FFI (offload para Isolate se > 16 KB)
+    final familyKey = _familyKeyHex!;
+    final String? sealedHex;
+    if (opJson.length > 16384 && identical(bridge, ConnotesNativeBridge.instance)) {
+      sealedHex = await Isolate.run(
+        () => ConnotesNativeBridge.instance.syncSealPacket(familyKey, opJson),
+      );
+    } else {
+      sealedHex = bridge.syncSealPacket(familyKey, opJson);
+    }
     if (sealedHex == null) return false;
 
     bool sentLan = false;
@@ -142,27 +151,42 @@ class SyncTransportCoordinator {
   void _handleIncomingLanPacket(Uint8List packetBytes, String peerAddress) {
     try {
       final sealedHex = utf8.decode(packetBytes);
-      _processSealedEnvelope(sealedHex, peerAddress: peerAddress);
+      _enqueueEnvelope(sealedHex, peerAddress: peerAddress);
     } catch (_) {}
   }
 
   void _handleIncomingNostrEnvelope(String sealedHex, String relayUrl) {
-    _processSealedEnvelope(sealedHex);
+    _enqueueEnvelope(sealedHex);
+  }
+
+  void _enqueueEnvelope(String sealedHex, {String? peerAddress}) {
+    _envelopeQueue = _envelopeQueue
+        .catchError((_) {})
+        .then((_) => _processSealedEnvelope(sealedHex, peerAddress: peerAddress));
   }
 
   Future<void> _processSealedEnvelope(String sealedHex, {String? peerAddress}) async {
-    if (_familyKeyHex == null) return;
+    final familyKey = _familyKeyHex;
+    if (familyKey == null) return;
 
-    // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (ou envelope autenticado CN1)
-    final plainJson = bridge.syncOpenPacket(_familyKeyHex!, sealedHex);
+    // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (offload para Isolate se > 16 KB)
+    final String? plainJson;
+    if (sealedHex.length > 16384 && identical(bridge, ConnotesNativeBridge.instance)) {
+      plainJson = await Isolate.run(
+        () => ConnotesNativeBridge.instance.syncOpenPacket(familyKey, sealedHex),
+      );
+    } else {
+      plainJson = bridge.syncOpenPacket(familyKey, sealedHex);
+    }
     if (plainJson == null) return;
+    final String rawJson = plainJson;
 
     try {
       final Map<String, dynamic> opMap;
-      if (plainJson.length > 32768) {
-        opMap = await Isolate.run(() => jsonDecode(plainJson) as Map<String, dynamic>);
+      if (rawJson.length > 32768) {
+        opMap = await Isolate.run(() => jsonDecode(rawJson) as Map<String, dynamic>);
       } else {
-        opMap = jsonDecode(plainJson) as Map<String, dynamic>;
+        opMap = jsonDecode(rawJson) as Map<String, dynamic>;
       }
       final op = SyncOperationModel.fromJson(opMap);
       // Ignora operações originadas por este próprio dispositivo (eco Nostr/UDP após reconexão ou reinício)

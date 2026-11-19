@@ -2,11 +2,13 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub const CHUNK_SIZE_BYTES: usize = 64 * 1024; // 64 KB
+pub const MAX_BLOB_SIZE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB
 
 #[derive(Debug)]
 pub enum CasError {
     ChunkCorrupted { index: u32 },
     MissingChunks { expected: u32, received: u32 },
+    ChunkCountMismatch { expected: u32, actual: usize, size_bytes: u64 },
     BlobHashMismatch,
 }
 
@@ -16,6 +18,9 @@ impl fmt::Display for CasError {
             CasError::ChunkCorrupted { index } => write!(f, "Chunk #{} corrompido (falha no hash BLAKE3)", index),
             CasError::MissingChunks { expected, received } => {
                 write!(f, "Faltam chunks para reconstrução (esperado: {}, recebido: {})", expected, received)
+            }
+            CasError::ChunkCountMismatch { expected, actual, size_bytes } => {
+                write!(f, "Metadados CAS inválidos (chunk_count={}, hashes={}, size_bytes={})", expected, actual, size_bytes)
             }
             CasError::BlobHashMismatch => write!(f, "O hash final do blob reconstruído não confere com o metadado"),
         }
@@ -102,9 +107,55 @@ pub fn slice_into_chunks(data: &[u8]) -> (BlobMetadata, Vec<BlobChunk>) {
     (metadata, blob_chunks)
 }
 
+/// Calcula metadados e hashes BLAKE3 de chunks de 64 KB sem copiar os dados para Vec<BlobChunk>.
+pub fn slice_metadata_only(data: &[u8]) -> Result<BlobMetadata, CasError> {
+    if (data.len() as u64) > MAX_BLOB_SIZE_BYTES {
+        return Err(CasError::ChunkCountMismatch {
+            expected: 0,
+            actual: 0,
+            size_bytes: data.len() as u64,
+        });
+    }
+
+    let blob_hash: [u8; 32] = *blake3::hash(data).as_bytes();
+    if data.is_empty() {
+        return Ok(BlobMetadata {
+            hash: blob_hash,
+            size_bytes: 0,
+            chunk_count: 0,
+            chunk_hashes: Vec::new(),
+        });
+    }
+
+    let chunks_iter = data.chunks(CHUNK_SIZE_BYTES);
+    let chunk_count = chunks_iter.len() as u32;
+    let mut chunk_hashes = Vec::with_capacity(chunks_iter.len());
+    for slice in chunks_iter {
+        chunk_hashes.push(*blake3::hash(slice).as_bytes());
+    }
+
+    Ok(BlobMetadata {
+        hash: blob_hash,
+        size_bytes: data.len() as u64,
+        chunk_count,
+        chunk_hashes,
+    })
+}
+
 /// Reconstroi o arquivo binário original a partir de uma lista de chunks, verificando a integridade
 /// de cada bloco individual e o hash global do arquivo.
 pub fn reassemble_blob(metadata: &BlobMetadata, mut chunks: Vec<BlobChunk>) -> Result<Vec<u8>, CasError> {
+    if metadata.chunk_hashes.len() != metadata.chunk_count as usize
+        || metadata.size_bytes > MAX_BLOB_SIZE_BYTES
+        || metadata.size_bytes > (metadata.chunk_count as u64).saturating_mul(CHUNK_SIZE_BYTES as u64)
+    {
+        return Err(CasError::ChunkCountMismatch {
+            expected: metadata.chunk_count,
+            actual: metadata.chunk_hashes.len(),
+            size_bytes: metadata.size_bytes,
+        });
+    }
+
     if chunks.len() as u32 != metadata.chunk_count {
         return Err(CasError::MissingChunks {
             expected: metadata.chunk_count,
@@ -166,5 +217,22 @@ mod tests {
 
         let result = reassemble_blob(&metadata, chunks);
         assert!(matches!(result, Err(CasError::ChunkCorrupted { index: 0 })));
+    }
+
+    #[test]
+    fn test_cas_slice_metadata_only_matches_full_slice() {
+        let sample_data = vec![0x7Au8; 150 * 1024];
+        let (full_meta, _) = slice_into_chunks(&sample_data);
+        let fast_meta = slice_metadata_only(&sample_data).expect("Metadata-only deve ter sucesso");
+        assert_eq!(full_meta, fast_meta);
+    }
+
+    #[test]
+    fn test_cas_reassemble_rejects_mismatched_metadata() {
+        let sample_data = vec![0x11u8; 64 * 1024];
+        let (mut meta, chunks) = slice_into_chunks(&sample_data);
+        meta.chunk_hashes.clear();
+        let res = reassemble_blob(&meta, chunks);
+        assert!(matches!(res, Err(CasError::ChunkCountMismatch { .. })));
     }
 }

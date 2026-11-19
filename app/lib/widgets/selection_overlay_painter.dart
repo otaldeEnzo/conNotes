@@ -96,6 +96,7 @@ class SelectionOverlayPainter extends CustomPainter {
   final Paint _boxBorderPaint = Paint()..style = PaintingStyle.stroke;
   final Paint _hudBgPaint = Paint()..style = PaintingStyle.fill;
   final Paint _hudBorderPaint = Paint()..style = PaintingStyle.stroke;
+  final Path _dashPath = Path();
 
   SelectionOverlayPainter({
     this.selectionState,
@@ -251,6 +252,9 @@ class SelectionOverlayPainter extends CustomPainter {
         _degCachedZoom = effZoom;
       }
       final textPainter = _degTextPainters.putIfAbsent(deg, () {
+        if (_degTextPainters.length >= 360) {
+          _degTextPainters.remove(_degTextPainters.keys.first);
+        }
         final textSpan = TextSpan(
           text: '$deg°',
           style: TextStyle(
@@ -326,13 +330,15 @@ class SelectionOverlayPainter extends CustomPainter {
       return;
     }
 
-    _drawDashedLine(canvas, rect.topLeft, rect.topRight, dashWidth, dashSpace, paint);
-    _drawDashedLine(canvas, rect.topRight, rect.bottomRight, dashWidth, dashSpace, paint);
-    _drawDashedLine(canvas, rect.bottomRight, rect.bottomLeft, dashWidth, dashSpace, paint);
-    _drawDashedLine(canvas, rect.bottomLeft, rect.topLeft, dashWidth, dashSpace, paint);
+    _dashPath.reset();
+    _appendDashedLine(_dashPath, rect.topLeft, rect.topRight, dashWidth, dashSpace);
+    _appendDashedLine(_dashPath, rect.topRight, rect.bottomRight, dashWidth, dashSpace);
+    _appendDashedLine(_dashPath, rect.bottomRight, rect.bottomLeft, dashWidth, dashSpace);
+    _appendDashedLine(_dashPath, rect.bottomLeft, rect.topLeft, dashWidth, dashSpace);
+    canvas.drawPath(_dashPath, paint);
   }
 
-  void _drawDashedLine(Canvas canvas, Offset start, Offset end, double dashWidth, double dashSpace, Paint paint) {
+  void _appendDashedLine(Path path, Offset start, Offset end, double dashWidth, double dashSpace) {
     final dx = end.dx - start.dx;
     final dy = end.dy - start.dy;
     final totalLen = math.sqrt(dx * dx + dy * dy);
@@ -345,11 +351,8 @@ class SelectionOverlayPainter extends CustomPainter {
 
     while (dist < totalLen) {
       final nextDist = math.min(dist + dashWidth, totalLen);
-      canvas.drawLine(
-        Offset(start.dx + ux * dist, start.dy + uy * dist),
-        Offset(start.dx + ux * nextDist, start.dy + uy * nextDist),
-        paint,
-      );
+      path.moveTo(start.dx + ux * dist, start.dy + uy * dist);
+      path.lineTo(start.dx + ux * nextDist, start.dy + uy * nextDist);
       dist += step;
     }
   }
@@ -376,6 +379,7 @@ class SelectionOverlayPainter extends CustomPainter {
       return;
     }
 
+    _dashPath.reset();
     bool drawing = true;
     double remaining = dashWidth;
 
@@ -394,11 +398,8 @@ class SelectionOverlayPainter extends CustomPainter {
       while (pos < segLen) {
         final advance = math.min(remaining, segLen - pos);
         if (drawing) {
-          canvas.drawLine(
-            Offset(p0.dx + ux * pos, p0.dy + uy * pos),
-            Offset(p0.dx + ux * (pos + advance), p0.dy + uy * (pos + advance)),
-            paint,
-          );
+          _dashPath.moveTo(p0.dx + ux * pos, p0.dy + uy * pos);
+          _dashPath.lineTo(p0.dx + ux * (pos + advance), p0.dy + uy * (pos + advance));
         }
         pos += advance;
         remaining -= advance;
@@ -408,6 +409,7 @@ class SelectionOverlayPainter extends CustomPainter {
         }
       }
     }
+    canvas.drawPath(_dashPath, paint);
   }
 
   @override

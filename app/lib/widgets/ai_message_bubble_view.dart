@@ -37,6 +37,7 @@ class AiMessageBubbleView extends StatefulWidget {
 }
 
 class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
+  static final Map<int, Uint8List> _userAttachedImageCache = {};
   static final RegExp _suggestionsRegex = RegExp(r'\[(?:SUGESTOES|SUGESTÕES):\s*(.*?)\]', caseSensitive: false);
   static final RegExp _quoteItemsRegex = RegExp(r'["“](.*?)["”]');
   static final RegExp _emojiRegex = RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]', unicode: true);
@@ -110,9 +111,22 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                       runSpacing: 8,
                       children: message.attachedImagesBase64.map((b64) {
                         try {
-                          final cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
-                              .replaceAll(RegExp(r'\s+'), '');
-                          final bytes = base64Decode(cleanB64);
+                          final key = b64.hashCode;
+                          Uint8List? bytes = _userAttachedImageCache.remove(key);
+                          late final String cleanB64;
+                          if (bytes != null) {
+                            _userAttachedImageCache[key] = bytes;
+                            cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
+                                .replaceAll(RegExp(r'\s+'), '');
+                          } else {
+                            cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
+                                .replaceAll(RegExp(r'\s+'), '');
+                            bytes = base64Decode(cleanB64);
+                            _userAttachedImageCache[key] = bytes;
+                            if (_userAttachedImageCache.length > 32) {
+                              _userAttachedImageCache.remove(_userAttachedImageCache.keys.first);
+                            }
+                          }
                           return GestureDetector(
                             onTap: () {
                               MediaLightboxModal.show(
@@ -136,6 +150,7 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                                 ),
                                 child: Image.memory(
                                   bytes,
+                                  cacheWidth: 440,
                                   fit: BoxFit.cover,
                                   gaplessPlayback: true,
                                 ),

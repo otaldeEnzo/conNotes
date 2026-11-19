@@ -59,8 +59,9 @@ class CardAnchoredStrokesPainter extends CustomPainter {
       final mapped = normalizedStrokes.map((s) {
         final cacheKey =
             '${s.id}_${refSize.width.toStringAsFixed(1)}_${refSize.height.toStringAsFixed(1)}_${quarterTurns}_${flipH}_${flipV}_${s.normalizedPoints!.length}';
-        var cached = _localPathCache[cacheKey];
+        var cached = _localPathCache.remove(cacheKey);
         if (cached != null) {
+          _localPathCache[cacheKey] = cached;
           return s.copyWith(cachedPath: cached, transform: Offset.zero);
         }
         final localPts = s.normalizedPoints!

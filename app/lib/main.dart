@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'theme/moscaro_v2_tokens.dart';
 import 'theme/moscaro_theme_controller.dart';
@@ -37,7 +38,9 @@ void main() async {
       Pdfrx.fontPaths.add(fontsDir);
     }
   }
-  PerformanceTelemetryController.instance.initialize();
+  if (kDebugMode) {
+    PerformanceTelemetryController.instance.initialize();
+  }
   WindowsMimeAssociationService.registerMimeAssociation();
   StylusNativeChannel.instance.initialize();
   final isRustReady = ConnotesNativeBridge.instance.isAvailable;
@@ -94,7 +97,35 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
   late final AppLifecycleListener _lifecycleListener;
   Timer? _windowBoundsSaveTimer;
   Timer? _windowBoundsPollTimer;
+  Timer? _backgroundPersistDebounceTimer;
+  bool _isPersistingBackground = false;
+  bool _isAppInForeground = true;
   String? _lastSavedWindowBoundsKey;
+
+  void _scheduleBackgroundPersistence() {
+    _backgroundPersistDebounceTimer?.cancel();
+    _backgroundPersistDebounceTimer = Timer(const Duration(milliseconds: 500), () async {
+      if (_isPersistingBackground) return;
+      _isPersistingBackground = true;
+      try {
+        if (Platform.isWindows) {
+          final b = await WindowControlsService.instance.getWindowBounds();
+          if (b != null) await AppSessionService.instance.saveWindowBounds(b);
+        }
+        if (_isShowingCanvas) {
+          await AppSessionService.instance.saveSession(
+            activeScreen: 'canvas',
+            lastActiveNoteId: _currentCanvasNote?.id,
+            selectedTabNoteId: _currentCanvasNote?.id,
+            openTabNoteIds: _initialOpenTabIds,
+          );
+        }
+        await WorkspaceStorageService.instance.flushPendingSaves();
+      } finally {
+        _isPersistingBackground = false;
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -112,6 +143,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     }
     _lifecycleListener = AppLifecycleListener(
       onExitRequested: () async {
+        _backgroundPersistDebounceTimer?.cancel();
         if (Platform.isWindows) {
           final bounds = await WindowControlsService.instance.getWindowBounds();
           if (bounds != null) {
@@ -130,59 +162,32 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
         return AppExitResponse.exit;
       },
       onHide: () {
-        if (Platform.isWindows) {
-          WindowControlsService.instance.getWindowBounds().then((b) {
-            if (b != null) AppSessionService.instance.saveWindowBounds(b);
-          });
+        if (_isAppInForeground && mounted) {
+          setState(() => _isAppInForeground = false);
         }
-        if (_isShowingCanvas) {
-          AppSessionService.instance.saveSession(
-            activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
-          );
-        }
-        WorkspaceStorageService.instance.flushPendingSaves();
+        _scheduleBackgroundPersistence();
       },
       onPause: () {
-        if (_isShowingCanvas) {
-          AppSessionService.instance.saveSession(
-            activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
-          );
+        if (_isAppInForeground && mounted) {
+          setState(() => _isAppInForeground = false);
         }
-        WorkspaceStorageService.instance.flushPendingSaves();
+        _scheduleBackgroundPersistence();
         FamilySyncController.instance.transport.onAppPaused();
         ScreenWakelockService.instance.releaseOnPause();
       },
       onResume: () {
+        if (!_isAppInForeground && mounted) {
+          setState(() => _isAppInForeground = true);
+        }
+        _backgroundPersistDebounceTimer?.cancel();
         FamilySyncController.instance.transport.onAppResumed();
         ScreenWakelockService.instance.resumeOnAppResume();
       },
       onInactive: () {
-        if (_isShowingCanvas) {
-          AppSessionService.instance.saveSession(
-            activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
-          );
-        }
-        WorkspaceStorageService.instance.flushPendingSaves();
+        _scheduleBackgroundPersistence();
       },
       onDetach: () {
-        if (_isShowingCanvas) {
-          AppSessionService.instance.saveSession(
-            activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
-          );
-        }
-        WorkspaceStorageService.instance.flushPendingSaves();
+        _scheduleBackgroundPersistence();
       },
     );
   }
@@ -248,6 +253,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
   void dispose() {
     _windowBoundsSaveTimer?.cancel();
     _windowBoundsPollTimer?.cancel();
+    _backgroundPersistDebounceTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _lifecycleListener.dispose();
     _transitionController.dispose();
@@ -356,7 +362,10 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
               ),
             );
           },
-          home: AnimatedSwitcher(
+          home: BackdropGroup(
+            child: TickerMode(
+              enabled: _isAppInForeground,
+              child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
@@ -381,6 +390,8 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
                     onOpenNote: _openNoteInCanvas,
                     onCreateNote: _createAndOpenNewNote,
                   ),
+            ),
+            ),
           ),
         );
       },

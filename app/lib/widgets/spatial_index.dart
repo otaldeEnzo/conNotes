@@ -61,9 +61,15 @@ class SpatialIndex {
   }
 
   /// Retorna os IDs dos traços cujas bounding boxes podem sobrepor o viewport.
-  Set<String> queryRect(Rect viewport) {
-    if (!viewport.isFinite) return const <String>{};
-    final result = <String>{};
+  Set<String> queryRect(Rect viewport, {Set<String>? outResult}) {
+    if (!viewport.isFinite) {
+      outResult?.clear();
+      return outResult ?? const <String>{};
+    }
+    final result = outResult ?? <String>{};
+    if (outResult != null) {
+      result.clear();
+    }
     
     final startX = (viewport.left / cellSize).floor();
     final startY = (viewport.top / cellSize).floor();

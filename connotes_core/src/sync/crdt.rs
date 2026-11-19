@@ -128,8 +128,39 @@ impl StateVector {
     }
 }
 
-/// Algoritmo simples e determinístico de 3-Way Line Merge para blocos de texto/Markdown.
-/// Permite que edições em linhas diferentes se fundam automaticamente sem conflitos.
+fn lcs_match_indices<'a>(base: &[&'a str], target: &[&'a str]) -> Vec<Option<usize>> {
+    let n = base.len();
+    let m = target.len();
+    let mut dp = vec![vec![0usize; m + 1]; n + 1];
+
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            dp[i][j] = if base[i] == target[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
+        }
+    }
+
+    let mut matches = vec![None; n];
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if base[i] == target[j] {
+            matches[i] = Some(j);
+            i += 1;
+            j += 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    matches
+}
+
+/// Algoritmo determinístico de 3-Way Line Merge baseado em LCS (consciente de deslocamentos).
+/// Permite que inserções/edições em linhas diferentes (incluindo inserção no topo) se fundam sem duplicação.
 pub fn merge_text_lines(base: &str, local: &str, remote: &str) -> String {
     if local == remote {
         return local.to_string();
@@ -145,40 +176,45 @@ pub fn merge_text_lines(base: &str, local: &str, remote: &str) -> String {
     let local_lines: Vec<&str> = local.lines().collect();
     let remote_lines: Vec<&str> = remote.lines().collect();
 
-    let mut result = Vec::new();
-    let max_lines = local_lines.len().max(remote_lines.len());
+    let local_matches = lcs_match_indices(&base_lines, &local_lines);
+    let remote_matches = lcs_match_indices(&base_lines, &remote_lines);
 
-    for i in 0..max_lines {
-        let b = base_lines.get(i).copied();
-        let l = local_lines.get(i).copied();
-        let r = remote_lines.get(i).copied();
-
-        match (l, r) {
-            (Some(l_str), Some(r_str)) => {
-                if l_str == r_str {
-                    result.push(l_str);
-                } else if Some(l_str) == b {
-                    result.push(r_str);
-                } else if Some(r_str) == b {
-                    result.push(l_str);
-                } else {
-                    // Ambas as partes alteraram a mesma linha: preserva ambas ordenadamente
-                    result.push(l_str);
-                    result.push(r_str);
-                }
-            }
-            (Some(l_str), None) => {
-                if Some(l_str) != b {
-                    result.push(l_str);
-                }
-            }
-            (None, Some(r_str)) => {
-                if Some(r_str) != b {
-                    result.push(r_str);
-                }
-            }
-            (None, None) => break,
+    let mut anchors: Vec<(usize, usize, usize)> = Vec::new();
+    for b_idx in 0..base_lines.len() {
+        if let (Some(l_idx), Some(r_idx)) = (local_matches[b_idx], remote_matches[b_idx]) {
+            anchors.push((b_idx, l_idx, r_idx));
         }
+    }
+
+    let mut result: Vec<&str> = Vec::new();
+    let (mut prev_b, mut prev_l, mut prev_r) = (0, 0, 0);
+
+    for (b_idx, l_idx, r_idx) in anchors
+        .into_iter()
+        .chain(std::iter::once((base_lines.len(), local_lines.len(), remote_lines.len())))
+    {
+        let b_gap = &base_lines[prev_b..b_idx];
+        let l_gap = &local_lines[prev_l..l_idx];
+        let r_gap = &remote_lines[prev_r..r_idx];
+
+        if l_gap == r_gap {
+            result.extend_from_slice(l_gap);
+        } else if l_gap == b_gap {
+            result.extend_from_slice(r_gap);
+        } else if r_gap == b_gap {
+            result.extend_from_slice(l_gap);
+        } else {
+            result.extend_from_slice(l_gap);
+            result.extend_from_slice(r_gap);
+        }
+
+        if b_idx < base_lines.len() {
+            result.push(base_lines[b_idx]);
+        }
+
+        prev_b = b_idx + 1;
+        prev_l = l_idx + 1;
+        prev_r = r_idx + 1;
     }
 
     result.join("\n")
@@ -263,5 +299,18 @@ mod tests {
         // Preserva ambas as contribuições sem perder dados
         assert!(merged.contains("x^2 + y^2"));
         assert!(merged.contains("x^2 + z^2"));
+    }
+
+    #[test]
+    fn test_3_way_text_line_merge_top_insertion_no_duplication() {
+        let base = "Linha A\nLinha B\nLinha C";
+        let local = "Nova Linha 0\nLinha A\nLinha B\nLinha C";
+        let remote = "Linha A\nLinha B\nLinha C (editada)";
+
+        let merged = merge_text_lines(base, local, remote);
+        assert_eq!(
+            merged,
+            "Nova Linha 0\nLinha A\nLinha B\nLinha C (editada)"
+        );
     }
 }

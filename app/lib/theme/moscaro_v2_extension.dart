@@ -37,6 +37,7 @@ extension MoscaroV2Extension on Widget {
     double borderWidth = MoscaroTokens.borderWidthSubtle,
     EdgeInsetsGeometry? padding,
     List<BoxShadow>? customShadows,
+    BackdropKey? backdropGroupKey,
   }) {
     final bool bypass = DiagnosticsOverrideController.instance.bypassBackdropFilter;
     final effectiveBlurSigma = blurSigma ?? MoscaroTokens.blurSigma;
@@ -72,11 +73,14 @@ extension MoscaroV2Extension on Widget {
     );
 
     if (computedBlur > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: _getCachedBlurFilter(computedBlur),
-          child: RepaintBoundary(child: styledBox),
+      final filter = getCachedBlurFilter(computedBlur);
+      return RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(borderRadius),
+          child: BackdropFilter.grouped(
+            filter: filter,
+            child: styledBox,
+          ),
         ),
       );
     }
@@ -89,7 +93,7 @@ extension MoscaroV2Extension on Widget {
 
   static final Map<int, ui.ImageFilter> _blurFilterCache = {};
 
-  static ui.ImageFilter _getCachedBlurFilter(double blur) {
+  static ui.ImageFilter getCachedBlurFilter(double blur) {
     final key = (blur * 10).round();
     return _blurFilterCache.putIfAbsent(
       key,

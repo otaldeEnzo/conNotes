@@ -15,6 +15,8 @@ class AiServiceBridge {
   static final AiServiceBridge instance = AiServiceBridge._();
   AiServiceBridge._();
 
+  static final http.Client _sharedHttpClient = http.Client();
+
   /// Constrói o System Prompt calibrado para ciências exatas e conversação natural humana
   String buildStemSystemPrompt(AppSettingsState settings, {String? scopeContext}) {
     final buffer = StringBuffer();
@@ -422,9 +424,8 @@ class AiServiceBridge {
       ..headers['x-goog-api-key'] = apiKey
       ..body = requestBody;
 
-    final client = http.Client();
     try {
-      final response = await client.send(request).timeout(const Duration(seconds: 90));
+      final response = await _sharedHttpClient.send(request).timeout(const Duration(seconds: 90));
       if (response.statusCode != 200) {
         // Fallback automático transparente dentro do provedor (se não estiver já em fallback)
         if (!isFallback && (response.statusCode == 429 || response.statusCode == 503 || response.statusCode == 404)) {
@@ -558,8 +559,6 @@ class AiServiceBridge {
     } catch (e) {
       if (isFallback) rethrow;
       yield 'Falha na conexão com o Gemini: ${_redactSecrets(e)}';
-    } finally {
-      client.close();
     }
   }
 
@@ -631,22 +630,24 @@ class AiServiceBridge {
       ..headers['Authorization'] = 'Bearer $apiKey'
       ..body = requestBody;
 
-    final client = http.Client();
     try {
-      final response = await client.send(request);
+      final response = await _sharedHttpClient.send(request);
       if (response.statusCode != 200) {
         final errBody = await response.stream.bytesToString();
         yield 'Erro na API da OpenAI (${response.statusCode}): ${_redactSecrets(errBody)}';
         return;
       }
 
-      String sseBuffer = '';
+      final sseBuffer = StringBuffer();
       await for (final chunk in response.stream.transform(utf8.decoder)) {
-        sseBuffer += chunk;
-        while (sseBuffer.contains('\n\n')) {
-          final eventEnd = sseBuffer.indexOf('\n\n');
-          final event = sseBuffer.substring(0, eventEnd).trim();
-          sseBuffer = sseBuffer.substring(eventEnd + 2);
+        sseBuffer.write(chunk);
+        var buffered = sseBuffer.toString();
+        if (!buffered.contains('\n\n')) continue;
+
+        while (buffered.contains('\n\n')) {
+          final eventEnd = buffered.indexOf('\n\n');
+          final event = buffered.substring(0, eventEnd).trim();
+          buffered = buffered.substring(eventEnd + 2);
 
           for (final line in event.split('\n')) {
             final trimmedLine = line.trim();
@@ -668,11 +669,12 @@ class AiServiceBridge {
             }
           }
         }
+        sseBuffer
+          ..clear()
+          ..write(buffered);
       }
     } catch (e) {
       yield 'Falha na conexão com a OpenAI: ${_redactSecrets(e.toString())}';
-    } finally {
-      client.close();
     }
   }
 
@@ -762,9 +764,8 @@ class AiServiceBridge {
       ..headers['anthropic-version'] = '2023-06-01'
       ..body = requestBody;
 
-    final client = http.Client();
     try {
-      final response = await client.send(request);
+      final response = await _sharedHttpClient.send(request);
       if (response.statusCode != 200) {
         final errBody = await response.stream.bytesToString();
         yield 'Erro na API do Claude (${response.statusCode}): ${_redactSecrets(errBody)}';
@@ -788,8 +789,6 @@ class AiServiceBridge {
       }
     } catch (e) {
       yield 'Falha na conexão com o Claude: $e';
-    } finally {
-      client.close();
     }
   }
 
@@ -838,9 +837,8 @@ class AiServiceBridge {
       ..headers['Content-Type'] = 'application/json'
       ..body = requestBody;
 
-    final client = http.Client();
     try {
-      final response = await client.send(request);
+      final response = await _sharedHttpClient.send(request);
       if (response.statusCode != 200) {
         yield 'Erro no servidor Ollama local (${response.statusCode}). Certifique-se de que o Ollama está rodando.';
         return;
@@ -860,8 +858,6 @@ class AiServiceBridge {
       }
     } catch (e) {
       yield 'Ollama não encontrado em $endpointUrl. Inicie o Ollama no seu computador.';
-    } finally {
-      client.close();
     }
   }
 }

@@ -10,8 +10,22 @@ import '../models/canvas_card_model.dart';
 class CncanvasFileService {
   CncanvasFileService._();
 
+  static final Map<String, Future<void>> _activeWrites = {};
+
   /// Salva um NoteDocument no disco no formato híbrido .cncanvas com escrita atômica e visualizador Web Reader embutido
-  static Future<void> saveToCnCanvasFile(NoteDocument doc, String targetPath) async {
+  static Future<void> saveToCnCanvasFile(NoteDocument doc, String targetPath) {
+    final normalizedKey = targetPath.replaceAll('\\', '/').toLowerCase();
+    final previous = _activeWrites[normalizedKey] ?? Future<void>.value();
+    final current = previous.catchError((_) {}).then((_) => _performSaveToCnCanvasFile(doc, targetPath));
+    _activeWrites[normalizedKey] = current;
+    return current.whenComplete(() {
+      if (identical(_activeWrites[normalizedKey], current)) {
+        _activeWrites.remove(normalizedKey);
+      }
+    });
+  }
+
+  static Future<void> _performSaveToCnCanvasFile(NoteDocument doc, String targetPath) async {
     final file = File(targetPath);
     final parentDir = file.parent;
     if (!await parentDir.exists()) {
@@ -387,6 +401,10 @@ $embeddedJson
             ? '<div style="position: absolute; bottom: 0; left: 0; right: 0; padding: 6px 10px; background: rgba(14, 16, 24, 0.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid rgba(0, 225, 255, 0.25); font-size: 11px; color: #f1f5f9;">${const HtmlEscape().convert(card.caption!)}</div>'
             : '';
         final objectFit = card.mediaFit == BoxFit.cover ? 'cover' : 'contain';
+        // Evita duplicar blobs base64 > 64 KB no preview SVG (dados completos já estão em #connotes-data)
+        final mediaBodyHtml = card.mediaData!.length > 65536
+            ? '<div style="font-size: 12px; color: #94a3b8; text-align: center; padding: 12px;">Mídia incorporada</div>'
+            : '<img src="${card.mediaData}" style="width: 100%; height: 100%; object-fit: $objectFit; display: block;" alt="Media STEM" />';
 
         buffer.writeln('''
       <foreignObject x="${card.x}" y="${card.y}" width="${card.width}" height="${card.height}">
@@ -405,7 +423,7 @@ $embeddedJson
           align-items: center;
           justify-content: center;
         ">
-          <img src="${card.mediaData}" style="width: 100%; height: 100%; object-fit: $objectFit; display: block;" alt="Media STEM" />
+          $mediaBodyHtml
           $captionHtml
         </div>
       </foreignObject>

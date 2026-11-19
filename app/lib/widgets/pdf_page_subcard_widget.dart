@@ -612,7 +612,7 @@ class _PdfPageSubcardWidgetState extends State<PdfPageSubcardWidget> {
         key: ValueKey('pdfrx_page_${doc.sourceName}_${widget.pageNumber}'),
         document: doc,
         pageNumber: widget.pageNumber,
-        maximumDpi: 300,
+        maximumDpi: widget.zoomScale < 0.65 ? 120.0 : (widget.zoomScale < 1.15 ? 180.0 : 300.0),
         alignment: Alignment.center,
         backgroundColor: Colors.white,
         decoration: const BoxDecoration(
