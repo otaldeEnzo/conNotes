@@ -10,6 +10,7 @@ import '../../services/cas/math_vision_ai_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
+import '../latex_stem_symbols_palette.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
 
@@ -56,6 +57,7 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   CasSolveResult? _result;
   bool _stepsExpanded = false;
   bool _isEditingExpr = false;
+  bool _showLatexPalette = false;
   bool _copied = false;
   bool _onnxInstalled = true;
   bool _isDownloadingOnnx = false;
@@ -234,19 +236,15 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
 
     return Material(
       type: MaterialType.transparency,
-      child: MouseRegion(
-        onExit: (_) {
-          if (_exprFocusNode.hasFocus) {
-            _exprFocusNode.unfocus();
-          }
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 540),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 540),
         child: MoscaroSleekScrollbar(
           controller: _scrollController,
-          child: SingleChildScrollView(
-            controller: _scrollController,
-            padding: EdgeInsets.zero,
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: EdgeInsets.zero,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,6 +294,37 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                             _solveNow();
                           },
                         ),
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: () => setState(() => _showLatexPalette = !_showLatexPalette),
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: Tooltip(
+                              message: 'Simbolos e atalhos LaTeX',
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: _showLatexPalette
+                                      ? accent.withValues(alpha: 0.2)
+                                      : accent.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: _showLatexPalette
+                                        ? accent.withValues(alpha: 0.6)
+                                        : accent.withValues(alpha: 0.35),
+                                    width: 0.7,
+                                  ),
+                                ),
+                                child: SvgIcon(
+                                  name: 'plus',
+                                  size: 13.5,
+                                  color: accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         if (widget.onRefineWithAi != null &&
                             MathVisionAiService.instance.isVisionAiAvailable &&
                             (widget.recognition.source == MathRecognitionSource.handwriting ||
@@ -542,58 +571,15 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                   ),
                 ),
 
-                // Chips rapidos de insercao LaTeX (renderizados em LaTeX)
-                const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final entry in const <(String, String)>[
-                        (r'\frac{}{}', r'\frac{a}{b}'),
-                        (r'\sqrt{}', r'\sqrt{x}'),
-                        (r'\int_{}^{}', r'\int_a^b'),
-                        (r'\sum_{=}^{}', r'\sum_i^n'),
-                        (r'\lim_{\to}', r'\lim_{x\to a}'),
-                        (r'\log_{}()', r'\log_b(x)'),
-                        ('|x|', '|x|'),
-                        (r'\le', r'\le'),
-                        (r'\ge', r'\ge'),
-                        (r'^\circ', r'^\circ'),
-                        ('^2', r'x^2'),
-                        (r'\pi', r'\pi'),
-                        ('i', 'i'),
-                        ('=', '='),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 5),
-                          child: GestureDetector(
-                            onTap: () => _insertSnippet(entry.$1),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isLight
-                                    ? Colors.black.withValues(alpha: 0.05)
-                                    : Colors.white.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: MoscaroTokens.borderSubtle,
-                                  width: 0.7,
-                                ),
-                              ),
-                              child: _safeTex(
-                                entry.$2,
-                                color: MoscaroTokens.textSecondary,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                if (_showLatexPalette) ...[
+                  const SizedBox(height: 8),
+                  LatexStemSymbolsPalette(
+                    onSelectSymbol: (snippet) {
+                      _insertSnippet(snippet);
+                    },
+                    onClose: () => setState(() => _showLatexPalette = false),
                   ),
-                ),
+                ],
                 const SizedBox(height: 8),
 
                 // Seletor rapido de operacao
@@ -889,8 +875,8 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                 ),
               ],
             ),
+            ),
           ),
-        ),
         ),
       ).moscaroV2(
         borderRadius: 18,

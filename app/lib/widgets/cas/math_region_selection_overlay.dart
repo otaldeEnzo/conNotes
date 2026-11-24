@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/cas_models.dart';
@@ -31,6 +32,7 @@ class _MathRegionSelectionOverlayState extends State<MathRegionSelectionOverlay>
   Offset? _currentPoint;
   final List<Offset> _trail = [];
   bool _forceLasso = false;
+  bool _allowPrimaryDrag = true;
 
   bool get _isLassoActive =>
       _forceLasso || MathRegionRecognizerService.shouldTreatAsLasso(_trail);
@@ -111,11 +113,23 @@ class _MathRegionSelectionOverlayState extends State<MathRegionSelectionOverlay>
         }
         return KeyEventResult.ignored;
       },
-      child: GestureDetector(
+      child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPanStart: _onPanStart,
-        onPanUpdate: _onPanUpdate,
-        onPanEnd: _onPanEnd,
+        onPointerDown: (e) {
+          _allowPrimaryDrag = (e.buttons & kPrimaryButton) != 0 &&
+              (e.buttons & (kSecondaryButton | kMiddleMouseButton)) == 0;
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onPanStart: (d) {
+            if (_allowPrimaryDrag) _onPanStart(d);
+          },
+          onPanUpdate: (d) {
+            if (_allowPrimaryDrag) _onPanUpdate(d);
+          },
+          onPanEnd: (d) {
+            if (_allowPrimaryDrag) _onPanEnd(d);
+          },
         child: Stack(
           children: [
             const Positioned.fill(child: SizedBox.shrink()),
@@ -216,6 +230,7 @@ class _MathRegionSelectionOverlayState extends State<MathRegionSelectionOverlay>
             ),
           ],
         ),
+      ),
       ),
     );
   }

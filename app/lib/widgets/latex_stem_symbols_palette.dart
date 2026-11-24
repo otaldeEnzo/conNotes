@@ -3,6 +3,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_sleek_scrollbar.dart';
 import 'svg_icon.dart';
 
 class LatexSymbolItem {
@@ -34,6 +35,16 @@ class LatexStemSymbolsPalette extends StatefulWidget {
 
 class _LatexStemSymbolsPaletteState extends State<LatexStemSymbolsPalette> {
   int _activeCategoryIndex = 0;
+  final String _searchQuery = '';
+  final ScrollController _catScrollController = ScrollController();
+  final ScrollController _gridScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _catScrollController.dispose();
+    _gridScrollController.dispose();
+    super.dispose();
+  }
 
   static const List<String> _categoryNames = [
     'Álgebra',
@@ -267,23 +278,42 @@ class _LatexStemSymbolsPaletteState extends State<LatexStemSymbolsPalette> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: GridView.builder(
-                    padding: EdgeInsets.zero,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      childAspectRatio: 1.35,
-                      crossAxisSpacing: 6,
-                      mainAxisSpacing: 6,
-                    ),
-                    itemCount: currentItems.length,
-                    itemBuilder: (ctx, index) {
-                      final item = currentItems[index];
-                      return _LatexSymbolCard(
-                        item: item,
-                        themeAccent: themeAccent,
-                        textPrimary: textPrimary,
-                        isLight: isLight,
-                        onTap: () => widget.onSelectSymbol(item.latexSnippet),
+                  child: Builder(
+                    builder: (context) {
+                      final items = _searchQuery.isEmpty
+                          ? currentItems
+                          : _categories
+                              .expand((c) => c)
+                              .where((item) =>
+                                  item.label.toLowerCase().contains(_searchQuery) ||
+                                  item.latexSnippet.toLowerCase().contains(_searchQuery))
+                              .toList();
+                      return MoscaroSleekScrollbar(
+                        controller: _gridScrollController,
+                        child: ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                          child: GridView.builder(
+                            controller: _gridScrollController,
+                            padding: EdgeInsets.zero,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 5,
+                          childAspectRatio: 1.75,
+                          crossAxisSpacing: 6,
+                          mainAxisSpacing: 6,
+                        ),
+                        itemCount: items.length,
+                        itemBuilder: (ctx, index) {
+                          final item = items[index];
+                          return _LatexSymbolCard(
+                            item: item,
+                            themeAccent: themeAccent,
+                            textPrimary: textPrimary,
+                            isLight: isLight,
+                            onTap: () => widget.onSelectSymbol(item.latexSnippet),
+                          );
+                        },
+                        ),
+                        ),
                       );
                     },
                   ),

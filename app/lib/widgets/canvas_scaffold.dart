@@ -3017,6 +3017,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               // 4.5 Barreira transparente para fechar o Menu do Grid ao clicar fora
               if (_isGridMenuOpen)
                 Positioned.fill(
+                  key: const ValueKey('grid_menu_barrier'),
                   child: GestureDetector(
                     behavior: HitTestBehavior.translucent,
                     onTap: () {
@@ -3028,6 +3029,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
               // 5 e 7. Sub-Barras Flutuantes e ToolbarPill encapsuladas em MovableToolbarContainer (144Hz Zero-Rebuild)
               Positioned.fill(
+                key: const ValueKey('movable_toolbar_layer'),
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
                     _activeToolNotifier,
@@ -3046,6 +3048,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   ]),
                   builder: (context, _) {
                     final isAnySubBarVisible = !_isSettingsOpen &&
+                        !_isGridMenuOpen &&
                         ((_activeTool == 'pen' && _isPenSubBarVisible) ||
                             _activeTool == 'select' ||
                             _activeTool == 'eraser' ||
@@ -3368,14 +3371,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 onRedo: _redo,
                                 isGridMenuOpen: _isGridMenuOpen,
                                 onToggleGridMenu: () {
-                                  setState(() {
-                                    _isGridMenuOpen = !_isGridMenuOpen;
-                                    if (_isGridMenuOpen) {
-                                      _isPenSubBarVisible = false;
-                                      _isCardsSubBarVisible = false;
-                                      _isMeasurementSubBarVisible = false;
-                                    }
-                                  });
+                                  final next = !_isGridMenuOpen;
+                                  _isGridMenuOpen = next;
+                                  if (next) {
+                                    _isPenSubBarVisible = false;
+                                    _isCardsSubBarVisible = false;
+                                    _isMeasurementSubBarVisible = false;
+                                  }
                                 },
                                 onToggleRuler: () {
                                   setState(() {

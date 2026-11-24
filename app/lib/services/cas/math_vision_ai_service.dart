@@ -109,6 +109,10 @@ class MathVisionAiService {
         lower.startsWith('ollama não encontrado') ||
         lower.startsWith('erro ao conectar') ||
         lower.startsWith('chave api') ||
+        lower.contains('limite de requisições') ||
+        lower.contains('limite de requisicoes') ||
+        lower.contains('rate limit') ||
+        lower.contains('quota') ||
         lower.contains('resposta pausada pelo limite de tokens')) {
       return null;
     }

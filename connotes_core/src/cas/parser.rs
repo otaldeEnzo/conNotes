@@ -513,33 +513,48 @@ impl Parser {
 
     fn parse_equation(&mut self) -> Result<Expr, String> {
         let lhs = self.parse_add_sub()?;
-        match self.peek() {
+        let first_op = match self.peek() {
             Some(Token::Eq) => {
                 self.pos += 1;
                 let rhs = self.parse_add_sub()?;
-                Ok(Expr::Equation(Box::new(lhs), Box::new(rhs)))
+                return Ok(Expr::Equation(Box::new(lhs), Box::new(rhs)));
             }
-            Some(Token::Lt) => {
-                self.pos += 1;
-                let rhs = self.parse_add_sub()?;
-                Ok(Expr::Inequality(Box::new(lhs), InequalityOp::Lt, Box::new(rhs)))
-            }
-            Some(Token::Le) => {
-                self.pos += 1;
-                let rhs = self.parse_add_sub()?;
-                Ok(Expr::Inequality(Box::new(lhs), InequalityOp::Le, Box::new(rhs)))
-            }
-            Some(Token::Gt) => {
-                self.pos += 1;
-                let rhs = self.parse_add_sub()?;
-                Ok(Expr::Inequality(Box::new(lhs), InequalityOp::Gt, Box::new(rhs)))
-            }
-            Some(Token::Ge) => {
-                self.pos += 1;
-                let rhs = self.parse_add_sub()?;
-                Ok(Expr::Inequality(Box::new(lhs), InequalityOp::Ge, Box::new(rhs)))
-            }
-            _ => Ok(lhs),
+            Some(Token::Lt) => Some(InequalityOp::Lt),
+            Some(Token::Le) => Some(InequalityOp::Le),
+            Some(Token::Gt) => Some(InequalityOp::Gt),
+            Some(Token::Ge) => Some(InequalityOp::Ge),
+            _ => None,
+        };
+        let Some(op1) = first_op else {
+            return Ok(lhs);
+        };
+        self.pos += 1;
+        let mut prev_rhs = self.parse_add_sub()?;
+        let mut chain = vec![Expr::Inequality(
+            Box::new(lhs),
+            op1,
+            Box::new(prev_rhs.clone()),
+        )];
+        while let Some(next_op) = match self.peek() {
+            Some(Token::Lt) => Some(InequalityOp::Lt),
+            Some(Token::Le) => Some(InequalityOp::Le),
+            Some(Token::Gt) => Some(InequalityOp::Gt),
+            Some(Token::Ge) => Some(InequalityOp::Ge),
+            _ => None,
+        } {
+            self.pos += 1;
+            let next_rhs = self.parse_add_sub()?;
+            chain.push(Expr::Inequality(
+                Box::new(prev_rhs),
+                next_op,
+                Box::new(next_rhs.clone()),
+            ));
+            prev_rhs = next_rhs;
+        }
+        if chain.len() == 1 {
+            Ok(chain.into_iter().next().unwrap())
+        } else {
+            Ok(Expr::System(chain))
         }
     }
 

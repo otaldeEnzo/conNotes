@@ -577,12 +577,10 @@ class SvgIcon extends StatelessWidget {
   <line x1="8" y1="19" x2="16" y2="19"/>
 </svg>''',
     'cas_math': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M8 4c-1.5 0-2 1.2-2 3v10c0 1.8-.5 3-2 3"/>
-  <path d="M3.5 11.5h4.5"/>
-  <path d="M12 10l6 8"/>
-  <path d="M18 10l-6 8"/>
-  <path d="M18.5 4h2.5v2.5"/>
-  <path d="M14 5.5l4-1.5"/>
+  <path d="M11 4.5c-1.8 0-2.5 1-2.5 3v9c0 2-.7 3-2.5 3"/>
+  <path d="M5.5 11.5h5"/>
+  <path d="M13.5 10l5.5 7"/>
+  <path d="M19 10l-5.5 7"/>
 </svg>''',
     'steps_list': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <line x1="10" y1="6" x2="21" y2="6"/>
