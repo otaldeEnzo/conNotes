@@ -13,6 +13,7 @@ import '../../theme/moscaro_v2_tokens.dart';
 import '../latex_stem_symbols_palette.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
+import 'cas_card_formatter.dart';
 
 /// Popover flutuante Moscaro v2 do Motor CAS Local.
 /// Exibe o LaTeX reconhecido sempre editavel, seletor de operacao,
@@ -837,7 +838,7 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                         onTap: () {
                           widget.onInsertCard(
                             title: 'Resultado CAS',
-                            content: '\$\$${res.resultLatex}\$\$',
+                            content: CasCardFormatter.formatResultContent(res),
                             isFullResolution: false,
                           );
                         },
@@ -848,24 +849,10 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                         accent: accent,
                         primary: true,
                         onTap: () {
-                          final buf = StringBuffer()
-                            ..writeln('**Expressao**')
-                            ..writeln('\$\$${res.parsedLatex}\$\$')
-                            ..writeln('');
-                          for (int i = 0; i < res.steps.length; i++) {
-                            buf.writeln(
-                                '${i + 1}. **${res.steps[i].title}**: ${res.steps[i].explanation}');
-                            if (res.steps[i].latex.isNotEmpty) {
-                              buf.writeln('\$\$${res.steps[i].latex}\$\$');
-                            }
-                          }
-                          buf
-                            ..writeln('')
-                            ..writeln('**Resultado**')
-                            ..writeln('\$\$${res.resultLatex}\$\$');
                           widget.onInsertCard(
                             title: 'Resolucao CAS',
-                            content: buf.toString().trim(),
+                            content:
+                                CasCardFormatter.formatResolutionContent(res),
                             isFullResolution: true,
                           );
                         },

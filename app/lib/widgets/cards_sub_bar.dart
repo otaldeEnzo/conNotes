@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_sleek_scrollbar.dart';
 import 'svg_icon.dart';
 
 enum CardTypePreset {
@@ -33,7 +34,7 @@ class CardsSubBar extends StatelessWidget {
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final isLight = MoscaroTokens.isLight;
-        final themeAccent = MoscaroTokens.auroraBlue;
+        final themeAccent = MoscaroThemeController.instance.currentTheme.accentPrimary;
         final textPrimary = MoscaroTokens.textPrimary;
         final glassTint = MoscaroTokens.glassTint;
         final blur = (MoscaroTokens.enableSubBarsBlur && MoscaroTokens.blurSigma > 0)
@@ -86,8 +87,11 @@ class CardsSubBar extends StatelessWidget {
               ),
             ],
           ),
-          child: SingleChildScrollView(
+          child: MoscaroSleekScrollbar(
             scrollDirection: direction,
+            thumbVisibility: false,
+            child: SingleChildScrollView(
+              scrollDirection: direction,
             child: Flex(
               direction: direction,
               mainAxisSize: MainAxisSize.min,
@@ -151,6 +155,7 @@ class CardsSubBar extends StatelessWidget {
                 ],
               ],
             ),
+          ),
           ),
             );
 

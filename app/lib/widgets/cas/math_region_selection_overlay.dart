@@ -5,8 +5,7 @@ import 'package:flutter/services.dart';
 import '../../models/cas_models.dart';
 import '../../services/cas/math_region_recognizer_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
-import '../../theme/moscaro_v2_extension.dart';
-import '../../theme/moscaro_v2_tokens.dart';
+import '../selection_instruction_banner.dart';
 import '../svg_icon.dart';
 
 /// Overlay de selecao de regiao matematica para o Motor CAS Local.
@@ -114,13 +113,13 @@ class _MathRegionSelectionOverlayState extends State<MathRegionSelectionOverlay>
         return KeyEventResult.ignored;
       },
       child: Listener(
-        behavior: HitTestBehavior.opaque,
+        behavior: HitTestBehavior.translucent,
         onPointerDown: (e) {
           _allowPrimaryDrag = (e.buttons & kPrimaryButton) != 0 &&
               (e.buttons & (kSecondaryButton | kMiddleMouseButton)) == 0;
         },
         child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+          behavior: HitTestBehavior.translucent,
           onPanStart: (d) {
             if (_allowPrimaryDrag) _onPanStart(d);
           },
@@ -165,68 +164,19 @@ class _MathRegionSelectionOverlayState extends State<MathRegionSelectionOverlay>
                 ),
               ),
 
-            // Pilula superior Moscaro v2 de instrucao e modo
-            Positioned(
-              top: 44,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SvgIcon(name: 'cas_math', size: 16, color: accent),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Selecione a equacao no canvas (retangulo ou laco)',
-                      style: TextStyle(
-                        color: MoscaroTokens.textPrimary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        decoration: TextDecoration.none,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _ModeToggleChip(
-                      label: _forceLasso ? 'Laco' : 'Retangulo',
-                      iconName: _forceLasso ? 'select_lasso' : 'select_rect',
-                      accentColor: accent,
-                      onTap: () => setState(() => _forceLasso = !_forceLasso),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: widget.onCancel,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: MoscaroTokens.isLight
-                              ? Colors.black.withValues(alpha: 0.06)
-                              : Colors.white.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'Cancelar (Esc)',
-                          style: TextStyle(
-                            color: MoscaroTokens.textSecondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ).moscaroV2(
-                  borderRadius: MoscaroTokens.radiusPill,
-                  borderColor: accent.withValues(alpha: 0.45),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
+            // Pilula superior Moscaro v2 de instrucao e modo (abaixo da TabBar)
+            SelectionInstructionBanner(
+              iconName: 'cas_math',
+              message: 'Selecione a equacao no canvas (retangulo ou laco)',
+              onCancel: widget.onCancel,
+              trailing: [
+                _ModeToggleChip(
+                  label: _forceLasso ? 'Laco' : 'Retangulo',
+                  iconName: _forceLasso ? 'select_lasso' : 'select_rect',
+                  accentColor: accent,
+                  onTap: () => setState(() => _forceLasso = !_forceLasso),
                 ),
-              ),
+              ],
             ),
           ],
         ),

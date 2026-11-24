@@ -5,8 +5,10 @@ import '../controllers/floating_toolbar_dock_controller.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
+import '../theme/moscaro_theme_controller.dart';
 import '../theme/stem_ink_theme_adapter.dart';
 import 'ink_models.dart';
+import 'moscaro_sleek_scrollbar.dart';
 import 'precision_color_picker.dart';
 import 'svg_icon.dart';
 
@@ -153,19 +155,22 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                   maxWidth: effectiveWidth,
                   maxHeight: effectiveHeight,
                 ),
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: PrecisionColorPicker(
-                    initialPreset: preset,
-                    canDelete: widget.presets.length > 1,
-                    onChange: (updated) {
-                      // Salvamento automático contínuo em tempo real (Auto-save)
-                      widget.onUpdatePreset(updated);
-                    },
-                    onDelete: () {
-                      widget.onDeleteSlot(preset.id);
-                      _closeEditor();
-                    },
+                child: MoscaroSleekScrollbar(
+                  thumbVisibility: false,
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    child: PrecisionColorPicker(
+                      initialPreset: preset,
+                      canDelete: widget.presets.length > 1,
+                      onChange: (updated) {
+                        // Salvamento automático contínuo em tempo real (Auto-save)
+                        widget.onUpdatePreset(updated);
+                      },
+                      onDelete: () {
+                        widget.onDeleteSlot(preset.id);
+                        _closeEditor();
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -232,9 +237,13 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                           },
                           scrollbars: false,
                         ),
-                        child: SingleChildScrollView(
+                        child: MoscaroSleekScrollbar(
                           controller: _scrollController,
                           scrollDirection: widget.direction,
+                          thumbVisibility: false,
+                          child: SingleChildScrollView(
+                            controller: _scrollController,
+                            scrollDirection: widget.direction,
                           child: Flex(
                             direction: widget.direction,
                             textDirection: textDirection,
@@ -270,6 +279,7 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                             }),
                           ),
                         ),
+                        ),
                       ),
                     ),
                   ),
@@ -288,7 +298,11 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                   ),
                   // Botão Adicionar Novo Slot
                   IconButton(
-                    icon: SvgIcon(name: 'plus', size: 14, color: MoscaroTokens.auroraBlue),
+                    icon: SvgIcon(
+                      name: 'plus',
+                      size: 14,
+                      color: MoscaroThemeController.instance.currentTheme.accentPrimary,
+                    ),
                     onPressed: () {
                       HapticFeedback.selectionClick();
                       widget.onAddNewSlot?.call();

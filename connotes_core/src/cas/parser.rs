@@ -262,9 +262,9 @@ fn tokenize(s: &str) -> Result<Vec<Token>, String> {
                 "prod" => tokens.push(Token::ProdOp),
                 "to" | "rightarrow" => tokens.push(Token::To),
                 "lt" => tokens.push(Token::Lt),
-                "le" | "leq" => tokens.push(Token::Le),
+                "le" | "leq" | "leqslant" => tokens.push(Token::Le),
                 "gt" => tokens.push(Token::Gt),
-                "ge" | "geq" => tokens.push(Token::Ge),
+                "ge" | "geq" | "geqslant" => tokens.push(Token::Ge),
                 "mod" | "bmod" => tokens.push(Token::ModOp),
                 "lfloor" => tokens.push(Token::LFloor),
                 "rfloor" => tokens.push(Token::RFloor),
@@ -471,16 +471,26 @@ impl Parser {
 
     fn parse_system(&mut self) -> Result<Expr, String> {
         if let Some(Token::BeginEnv(env)) = self.peek().cloned() {
-            if env == "cases" {
+            if matches!(
+                env.as_str(),
+                "cases" | "aligned" | "align" | "align*" | "gather" | "gather*"
+            ) {
                 self.pos += 1;
                 let mut eqs = Vec::new();
                 while let Some(tok) = self.peek() {
-                    if matches!(tok, Token::EndEnv(e) if e == "cases") {
+                    if matches!(tok, Token::EndEnv(e) if e == &env) {
                         self.pos += 1;
                         break;
                     }
+                    if matches!(tok, Token::NewlineSep | Token::Semi | Token::Amp) {
+                        self.pos += 1;
+                        continue;
+                    }
                     eqs.push(self.parse_equation()?);
-                    if matches!(self.peek(), Some(Token::NewlineSep | Token::Semi)) {
+                    while matches!(
+                        self.peek(),
+                        Some(Token::NewlineSep | Token::Semi | Token::Amp)
+                    ) {
                         self.pos += 1;
                     }
                 }
@@ -493,11 +503,11 @@ impl Parser {
         }
 
         let first = self.parse_equation()?;
-        if !matches!(self.peek(), Some(Token::Semi)) {
+        if !matches!(self.peek(), Some(Token::Semi | Token::Comma)) {
             return Ok(first);
         }
         let mut eqs = vec![first];
-        while matches!(self.peek(), Some(Token::Semi)) {
+        while matches!(self.peek(), Some(Token::Semi | Token::Comma)) {
             self.pos += 1;
             if self.peek().is_none() {
                 break;

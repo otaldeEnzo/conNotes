@@ -25,7 +25,6 @@ import 'note_models.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
 import '../models/bar_orientation.dart';
-import 'zoom_hud_pill.dart';
 import 'ephemeral_zoom_toast.dart';
 import 'selection_models.dart';
 import 'selection_overlay_painter.dart';
@@ -141,7 +140,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   List<PenSlotPreset> get _penSlots => PenSlotsController.instance.slots;
   String get _activeSlotId => PenSlotsController.instance.activeSlotId;
-  set _activeSlotId(String id) => PenSlotsController.instance.selectSlot(id);
 
   // Histórico Universal de Desfazer/Refazer (Command Pattern)
   final AppUndoManager _undoManager = AppUndoManager();
@@ -170,9 +168,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   Offset? _pendingMediaCanvasPoint;
 
   // Desenhos / Escrita Manual do traço ativo
-  InkStroke? _activeStroke;
   final ValueNotifier<int> _activeStrokeUpdateNotifier = ValueNotifier(0);
-  bool _isDrawing = false;
 
   // Estado da Ferramenta de Seleção (Área Retangular, Laço e Tap-to-Select)
   SelectionType _selectionType = SelectionType.rectangle;
@@ -182,20 +178,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final ValueNotifier<int> _committedStrokesNotifier = ValueNotifier(0);
   ValueNotifier<int> get _strokeUpdateNotifier => _committedStrokesNotifier;
   final ValueNotifier<int> _canvasUpdateNotifier = ValueNotifier(0);
-  Offset? _selectionStartCanvasPoint;
   final SelectedStrokesPictureCache _dragPictureCache = SelectedStrokesPictureCache();
   final TransientStrokesPictureCache _transientPictureCache = TransientStrokesPictureCache();
   final ValueNotifier<int> _transientUpdateNotifier = ValueNotifier(0);
 
   // Estado de Formas Geométricas & Smart Shapes (Draw & Hold)
   ShapeType _activeShapeType = ShapeType.line;
-  Offset? _shapeDragStartPoint;
   Timer? _drawAndHoldTimer;
-  bool _isSmartShapeSnapped = false;
-  ShapeType? _snappedShapeType;
-  Offset? _smartShapeStartPoint;
-  Rect? _smartShapeInitialBounds;
-  Offset? _smartShapeCenter;
   // Estado das Ferramentas de Medição STEM (Régua e Transferidor - Fase 5.2)
   MeasurementToolType _activeMeasurementTool = MeasurementToolType.ruler;
   final ValueNotifier<bool> _isMeasurementSubBarVisibleNotifier = ValueNotifier(false);
@@ -204,14 +193,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   StemRulerState _rulerState = const StemRulerState(isVisible: false);
   StemProtractorState _protractorState = const StemProtractorState(isVisible: false);
   final ValueNotifier<int> _rulerUpdateNotifier = ValueNotifier(0);
-  bool _isDraggingRuler = false;
-  bool _isRotatingRuler = false;
-  Offset? _rulerDragStart;
-  StemRulerState? _rulerInitialState;
-  bool _isDraggingProtractor = false;
-  bool _isRotatingProtractor = false;
-  Offset? _protractorDragStart;
-  StemProtractorState? _protractorInitialState;
 
   final ValueNotifier<bool> _isGridMenuOpenNotifier = ValueNotifier(false);
   bool get _isGridMenuOpen => _isGridMenuOpenNotifier.value;
@@ -775,7 +756,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _selectedNoteId = targetNote.id;
     _selectedCardId = null;
     _selectionState = SelectionState.empty();
-    _activeStroke = null;
     _panNotifier.value = Offset(targetNote.panX, targetNote.panY);
     _zoomNotifier.value = targetNote.zoomScale;
     _currentBackground = targetNote.backgroundType;
@@ -851,24 +831,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     }
   }
 
-  void _handlePanDelta(Offset delta) {
-    _setInteracting();
-    _bounceController.stop();
-    final current = _panNotifier.value;
-    double newX = current.dx + delta.dx;
-    double newY = current.dy + delta.dy;
-
-    // Resistência elástica (rubberband) mais rígida caso ultrapasse o limite do 4º quadrante (0, 0)
-    if (newX > 0) {
-      newX = current.dx + delta.dx * 0.12;
-    }
-    if (newY > 0) {
-      newY = current.dy + delta.dy * 0.12;
-    }
-
-    _panNotifier.value = Offset(newX, newY);
-  }
-
   void _scheduleBounceCheck() {
     _scrollBounceTimer?.cancel();
     _scrollBounceTimer = Timer(const Duration(milliseconds: 90), () {
@@ -915,7 +877,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           if (dy > maxY) maxY = dy;
         }
 
-        final pad = 2.5 * 1.5;
+        const pad = 2.5 * 1.5;
         newStrokes.add(InkStroke(
           id: 'stress_${_globalCounter++}',
           points: pts,
@@ -1672,7 +1634,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final screenCenter = canvasCenter * _zoomScale + _panOffset;
     final currentPos = details.globalPosition;
 
-    final initialAngle = -math.pi / 2.0; // Posição 12h
+    const initialAngle = -math.pi / 2.0; // Posição 12h
     final currentAngle = math.atan2(currentPos.dy - screenCenter.dy, currentPos.dx - screenCenter.dx);
     final rawRotation = currentAngle - initialAngle;
     final snappedRotation = SelectionGeometry.snapAngle(rawRotation);
@@ -1898,18 +1860,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     }
   }
 
-  void _handleZoomDelta(double delta, Offset focalPoint) {
-    final double currentZoom = _zoomNotifier.value;
-    final Offset currentPan = _panNotifier.value;
-    final double newScale = (currentZoom + delta).clamp(0.25, 4.0);
-    if (newScale == currentZoom) return;
-
-    final Offset focalInCanvas = (focalPoint - currentPan) / currentZoom;
-    _zoomNotifier.value = newScale;
-    final rawPan = focalPoint - (focalInCanvas * newScale);
-    _panNotifier.value = Offset(math.min(0.0, rawPan.dx), math.min(0.0, rawPan.dy));
-  }
-
   Future<void> _insertPdfCardFromPath(String path, Offset canvasPoint) async {
     final note = _currentNote;
     if (note == null) return;
@@ -1944,7 +1894,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       final zoomScaledWidth = visualDesiredWidth / currentZoom;
       final targetWidth = zoomScaledWidth.clamp(320.0, 4200.0);
 
-      double currentY = canvasPoint.dy;
       final cardsToAdd = <CanvasCardModel>[];
 
       final page1 = doc.pages.isNotEmpty ? doc.pages[0] : null;
@@ -2036,7 +1985,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       );
       if (compressed != null) {
         final id = 'card_media_${DateTime.now().millisecondsSinceEpoch}';
-        final visualDesiredWidth = 420.0;
+        const visualDesiredWidth = 420.0;
         final zoomScaledWidth = visualDesiredWidth / (_zoomScale > 0 ? _zoomScale : 1.0);
         final targetWidth = zoomScaledWidth.clamp(160.0, 1400.0);
         final targetHeight = (compressed.aspectRatio > 0
@@ -2090,7 +2039,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           type: FileType.custom,
           allowedExtensions: ['pdf'],
         );
-        if (result != null && result.isNotEmpty) {
+        if (result.isNotEmpty) {
           final path = result.first.path;
           if (path != null) {
             await _insertPdfCardFromPath(path, canvasPoint);
@@ -2298,8 +2247,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               if (isEditingText) {
                 return KeyEventResult.ignored;
               }
-              
-              final note = _currentNote;
+
               if (event.logicalKey == LogicalKeyboardKey.delete || event.logicalKey == LogicalKeyboardKey.backspace) {
                 if (_selectedCardId != null || _selectionState.hasSelection) {
                   _deleteSelection();
@@ -3795,7 +3743,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         if (mentionedTitles.contains(nTitleLower) || mentionedTitles.contains(nTitleSanitized)) {
           scopeContext += '\n--- NOTA MENCIONADA: [${n.title}] ---\n';
           if (n.cards.isNotEmpty) {
-            scopeContext += 'Cards na nota:\n' + n.cards.map((c) => '[${c.title}]: ${c.content}').join('\n') + '\n';
+            scopeContext += 'Cards na nota:\n${n.cards.map((c) => '[${c.title}]: ${c.content}').join('\n')}\n';
           }
           if (n.strokes.isNotEmpty) {
             final strokeImg = await _renderNoteStrokesToBase64(n);
@@ -3872,7 +3820,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       for (final n in _notes) {
         scopeContext += '\nNota: [${n.title}]\n';
         if (n.cards.isNotEmpty) {
-          scopeContext += 'Cards:\n' + n.cards.map((c) => '- [${c.title}]: ${c.content}').join('\n') + '\n';
+          scopeContext += 'Cards:\n${n.cards.map((c) => '- [${c.title}]: ${c.content}').join('\n')}\n';
         }
         if (n.strokes.isNotEmpty) {
           final strokeImg = await _renderNoteStrokesToBase64(n);
@@ -5127,44 +5075,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     return titles;
   }
 
-  void _moveNoteToSubnote(List<NoteDocument> root, NoteDocument dragged, NoteDocument? target) {
-    if (_isDescendant(dragged, target)) {
-      return;
-    }
-
-    _removeNoteFromTree(root, dragged.id);
-
-    if (target == null) {
-      root.add(dragged);
-    } else {
-      final targetNote = _findNoteById(root, target.id);
-      if (targetNote != null) {
-        targetNote.children.add(dragged);
-      }
-    }
-  }
-
-  bool _isDescendant(NoteDocument parent, NoteDocument? child) {
-    if (child == null) return false;
-    if (parent.id == child.id) return true;
-    for (final c in parent.children) {
-      if (_isDescendant(c, child)) return true;
-    }
-    return false;
-  }
-
-  bool _removeNoteFromTree(List<NoteDocument> root, String id) {
-    for (int i = 0; i < root.length; i++) {
-      if (root[i].id == id) {
-        root.removeAt(i);
-        return true;
-      }
-      final removed = _removeNoteFromTree(root[i].children, id);
-      if (removed) return true;
-    }
-    return false;
-  }
-
   // --- Implementação de Suporte a Caneta e Mesas (CanvasInputContext) ---
   @override
   double get eraserRadius => 24.0;
@@ -5362,38 +5272,5 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         _isMeasurementSubBarVisible = false;
       }
     });
-  }
-}
-
-/// Painter do Cursor Halo da Borracha
-class _EraserHaloPainter extends CustomPainter {
-  final Offset mousePosition;
-  final double radius;
-
-  _EraserHaloPainter({required this.mousePosition, required this.radius});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final fillPaint = Paint()
-      ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.12)
-      ..style = PaintingStyle.fill;
-
-    final borderPaint = Paint()
-      ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.65)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    final centerDotPaint = Paint()
-      ..color = MoscaroTokens.auroraBlue
-      ..style = PaintingStyle.fill;
-
-    canvas.drawCircle(mousePosition, radius, fillPaint);
-    canvas.drawCircle(mousePosition, radius, borderPaint);
-    canvas.drawCircle(mousePosition, 2.0, centerDotPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _EraserHaloPainter oldDelegate) {
-    return oldDelegate.mousePosition != mousePosition || oldDelegate.radius != radius;
   }
 }

@@ -1,9 +1,8 @@
-import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/moscaro_theme_controller.dart';
-import '../theme/moscaro_v2_extension.dart';
-import 'svg_icon.dart';
+import 'selection_instruction_banner.dart';
 
 /// Overlay de seleção de área do canvas para análise multimodal pela IA.
 /// Apresenta um fundo translúcido escuro e permite arrastar um retângulo de seleção
@@ -25,6 +24,7 @@ class CanvasAreaSelectionOverlay extends StatefulWidget {
 class _CanvasAreaSelectionOverlayState extends State<CanvasAreaSelectionOverlay> {
   Offset? _startPoint;
   Offset? _currentPoint;
+  bool _allowPrimaryDrag = true;
 
   Rect? get _selectionRect {
     if (_startPoint == null || _currentPoint == null) return null;
@@ -55,7 +55,6 @@ class _CanvasAreaSelectionOverlayState extends State<CanvasAreaSelectionOverlay>
 
   @override
   Widget build(BuildContext context) {
-    final theme = MoscaroThemeController.instance.currentTheme;
     const seaWashGreen = Color(0xFF2EE59D);
     final rect = _selectionRect;
 
@@ -68,12 +67,24 @@ class _CanvasAreaSelectionOverlayState extends State<CanvasAreaSelectionOverlay>
         }
         return KeyEventResult.ignored;
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanStart: _onPanStart,
-        onPanUpdate: _onPanUpdate,
-        onPanEnd: _onPanEnd,
-        child: Stack(
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) {
+          _allowPrimaryDrag = (e.buttons & kPrimaryButton) != 0 &&
+              (e.buttons & (kSecondaryButton | kMiddleMouseButton)) == 0;
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanStart: (d) {
+            if (_allowPrimaryDrag) _onPanStart(d);
+          },
+          onPanUpdate: (d) {
+            if (_allowPrimaryDrag) _onPanUpdate(d);
+          },
+          onPanEnd: (d) {
+            if (_allowPrimaryDrag) _onPanEnd(d);
+          },
+          child: Stack(
           children: [
             // Sem overlay escurecido para não obscurecer o canvas subjacente
             const Positioned.fill(
@@ -135,58 +146,14 @@ class _CanvasAreaSelectionOverlayState extends State<CanvasAreaSelectionOverlay>
                 ),
               ),
 
-            // Pílula Superior de Instruções (Estilo Moscaro)
-            Positioned(
-              top: 36,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SvgIcon(assetName: 'crop', size: 16, color: seaWashGreen),
-                      const SizedBox(width: 10),
-                      const Text(
-                        'Arraste para selecionar a área do canvas para a IA',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      GestureDetector(
-                        onTap: widget.onCancel,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.white12,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Text(
-                            'Cancelar (Esc)',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              decoration: TextDecoration.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ).moscaroV2(
-                  backgroundColor: theme.backgroundSurface.withValues(alpha: 0.9),
-                  borderColor: seaWashGreen.withValues(alpha: 0.45),
-                  borderRadius: 20,
-                  enableBlur: true,
-                ),
-              ),
+            // Pílula Superior de Instruções (Moscaro v2 + Tema Ativo, abaixo da TabBar)
+            SelectionInstructionBanner(
+              iconName: 'crop',
+              message: 'Arraste para selecionar a área do canvas para a IA',
+              onCancel: widget.onCancel,
             ),
           ],
+        ),
         ),
       ),
     );

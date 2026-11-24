@@ -660,10 +660,10 @@
     "semantic_hash": "00c1dcd825147ce5e5ae58f40d5de6ab"
   },
   "app/lib/widgets/canvas_area_selection_overlay.dart": {
-    "mtime": 1788555055.303205,
-    "seen": 1794716577.612797,
-    "ast_hash": "f6c5d1088f32069046891ba51d1cf4ac",
-    "semantic_hash": "f6c5d1088f32069046891ba51d1cf4ac"
+    "mtime": 1795549745.7337227,
+    "seen": 1795549771.0358984,
+    "ast_hash": "2119fc7004d46f4b290df5ec94c2c0b0",
+    "semantic_hash": ""
   },
   "app/lib/widgets/canvas_card_media_view.dart": {
     "mtime": 1795031511.8578632,
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1795495875.585112,
-    "seen": 1795495930.2983663,
-    "ast_hash": "ac282dd827b1ed7e6e720a3d050c915d",
+    "mtime": 1795549010.6991403,
+    "seen": 1795549042.7679949,
+    "ast_hash": "01e70a37dffd16ecf9198ed225c4801b",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cards_sub_bar.dart": {
-    "mtime": 1794230927.0427847,
-    "seen": 1794716577.6128867,
-    "ast_hash": "77b6f8fe4d00b989a94ab4395c6ee518",
+    "mtime": 1795548855.66504,
+    "seen": 1795548902.042763,
+    "ast_hash": "6ccc9082e2fc57e685b3e16e801d6f1e",
     "semantic_hash": ""
   },
   "app/lib/widgets/create_theme_card.dart": {
@@ -966,9 +966,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/pen_slots_sub_bar.dart": {
-    "mtime": 1794530790.4558053,
-    "seen": 1794716577.613063,
-    "ast_hash": "19cbe18f14783606c145365edc6f2499",
+    "mtime": 1795548862.8976858,
+    "seen": 1795548902.0429146,
+    "ast_hash": "77023071a7814196a672882c3a2dfc0c",
     "semantic_hash": ""
   },
   "app/lib/widgets/precision_color_picker.dart": {
@@ -14112,15 +14112,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_region_selection_overlay.dart": {
-    "mtime": 1795494271.3165512,
-    "seen": 1795494308.4382124,
-    "ast_hash": "f9bcf2e9b37cd5ed27db1464ee41ae87",
+    "mtime": 1795549747.393442,
+    "seen": 1795549771.035947,
+    "ast_hash": "39d4c349e5b58dd1f8f566382b07d71d",
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_solver_popover.dart": {
-    "mtime": 1795494827.4911995,
-    "seen": 1795495447.8505473,
-    "ast_hash": "2712c468bfb7d3d599fda11138b1d23c",
+    "mtime": 1795548903.0422158,
+    "seen": 1795548958.5054567,
+    "ast_hash": "ac98701b4bbd6a331b2df62588918b6d",
     "semantic_hash": ""
   },
   "app/test/cas_solver_test.dart": {
@@ -14172,9 +14172,9 @@
     "semantic_hash": ""
   },
   "connotes_core/src/cas/parser.rs": {
-    "mtime": 1795492604.0967476,
-    "seen": 1795492816.174863,
-    "ast_hash": "63c4c2c9f32ec5910a388fae9f885095",
+    "mtime": 1795548887.194455,
+    "seen": 1795548902.043163,
+    "ast_hash": "95461fd5d26ea0c83f74e8fbbed6d63b",
     "semantic_hash": ""
   },
   "connotes_core/src/cas/steps.rs": {
@@ -14235,6 +14235,18 @@
     "mtime": 1795493515.0637178,
     "seen": 1795493626.6315544,
     "ast_hash": "657a38c7e1f3dde3d5aa5e239cd550dc",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/cas/cas_card_formatter.dart": {
+    "mtime": 1795548899.8365047,
+    "seen": 1795548958.5054505,
+    "ast_hash": "d5a12caf23c9170bcfd0e8b7f8a44062",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/selection_instruction_banner.dart": {
+    "mtime": 1795549624.2510533,
+    "seen": 1795549771.036041,
+    "ast_hash": "74c9cdd3e184f1965ca045c69fb4d801",
     "semantic_hash": ""
   }
 }
