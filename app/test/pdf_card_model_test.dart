@@ -133,7 +133,7 @@ void main() {
       expect(card.id, equals('legacy_card_01'));
       expect(card.cardType, equals(CardType.textLatex));
       expect(card.pdfPath, isNull);
-      expect(card.pdfDisplayMode, equals(PdfDisplayMode.continuous));
+      expect(card.pdfDisplayMode, equals(PdfDisplayMode.singlePage));
       expect(card.currentPdfPage, equals(1));
       expect(card.totalPdfPages, equals(1));
       expect(card.pdfPageGap, equals(56.0));
@@ -411,8 +411,8 @@ void main() {
         pdfDisplayMode: PdfDisplayMode.singlePage,
       );
 
-      // width (300) / aspectRatio (1.5) = 200.0
-      expect(cardWithRatio.calculateMinHeight(), equals(200.0));
+      // width (300) / aspectRatio (1.5) + 28.0 (headerH) = 228.0
+      expect(cardWithRatio.calculateMinHeight(), equals(228.0));
 
       final cardWithoutRatio = CanvasCardModel(
         id: 'pdf_single_no_ratio',
@@ -441,8 +441,8 @@ void main() {
         pdfPageGap: 36.0,
       );
 
-      // 2 paginas ativas * (400 / 1.0 = 400) + (1 gap * 36) = 836.0
-      expect(card.calculateMinHeight(), equals(836.0));
+      // 2 paginas ativas * (400 / 1.0 = 400) + (1 gap * 36) + 28.0 (headerH) = 864.0
+      expect(card.calculateMinHeight(), equals(864.0));
     });
   });
 

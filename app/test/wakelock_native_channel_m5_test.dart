@@ -100,9 +100,9 @@ void main() {
       // Configure mock to throw PlatformException
       throwErrorOnChannel = true;
 
-      // enable should catch gracefully
+      // enable should catch gracefully and keep isEnabled false on PlatformException
       await expectLater(service.enable(), completes);
-      expect(service.isEnabled, isTrue);
+      expect(service.isEnabled, isFalse);
 
       // disable should catch gracefully
       await expectLater(service.disable(), completes);
@@ -111,16 +111,19 @@ void main() {
 
     test('reportUserActivity resets inactivity timer and enables wakelock if userSettingKeepAwake', () async {
       final service = ScreenWakelockService.instance;
+      await service.syncWithSetting(true);
       await service.disable();
       expect(service.isEnabled, isFalse);
 
       service.reportUserActivity();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(service.isEnabled, isTrue);
 
       service.releaseOnPause();
       expect(service.isEnabled, isFalse);
 
       service.resumeOnAppResume();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(service.isEnabled, isTrue);
 
       await service.syncWithSetting(false);

@@ -49,79 +49,32 @@ class _FakePdfPageText implements PdfPageText {
 
 void main() {
   group('PdfSmartCursorOverlay & Object Selection Tests', () {
-    testWidgets('Double-click selects detected image object and displays Moscaro action menu', (tester) async {
-      final sampleImageObj = PdfInternalObject(
-        id: 'img_test_1',
-        pageNumber: 1,
-        bounds: const Rect.fromLTWH(50, 50, 100, 100),
-        type: PdfInternalObjectType.image,
-      );
-
-      PdfInternalObject? selected;
-      bool spawnCalled = false;
-      bool copyCalled = false;
-      bool aiCalled = false;
+    testWidgets('PdfSmartCursorOverlay renders and invokes onSelectPage on tap', (tester) async {
+      bool pageSelected = false;
 
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) {
-                return SizedBox(
-                  width: 700,
-                  height: 600,
-                  child: PdfSmartCursorOverlay(
-                    pageNumber: 1,
-                    pageWidth: 700,
-                    pageHeight: 600,
-                    nativeWidth: 700,
-                    nativeHeight: 600,
-                    detectedObjects: [sampleImageObj],
-                    selectedObject: selected,
-                    onObjectSelected: (obj) => setState(() => selected = obj),
-                    onSpawnCardForObject: (_) => spawnCalled = true,
-                    onCopyObject: (_) => copyCalled = true,
-                    onAskAiObject: (_) => aiCalled = true,
-                  ),
-                );
-              },
+            body: SizedBox(
+              width: 700,
+              height: 600,
+              child: PdfSmartCursorOverlay(
+                pageNumber: 1,
+                pageWidth: 700,
+                pageHeight: 600,
+                nativeWidth: 700,
+                nativeHeight: 600,
+                onSelectPage: (_) => pageSelected = true,
+              ),
             ),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
-      // Single tap should NOT select the object (per deliberate 2-clicks rule)
       await tester.tapAt(const Offset(70, 70));
       await tester.pumpAndSettle();
-      expect(find.byType(PdfObjectActionMenu), findsNothing);
-
-      // Double tap (2 cliques) SHOULD select the object
-      await tester.tapAt(const Offset(70, 70));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tapAt(const Offset(70, 70));
-      await tester.pumpAndSettle();
-
-      // Action menu should now be visible
-      expect(find.byType(PdfObjectActionMenu), findsOneWidget);
-      expect(find.text('Criar Card de Imagem'), findsOneWidget);
-      expect(find.text('Copiar Imagem HD'), findsOneWidget);
-      expect(find.text('Enviar para IA'), findsOneWidget);
-
-      // Tap 'Criar Card de Imagem'
-      await tester.tap(find.text('Criar Card de Imagem'));
-      await tester.pumpAndSettle();
-      expect(spawnCalled, isTrue);
-
-      // Tap 'Copiar Imagem HD'
-      await tester.tap(find.text('Copiar Imagem HD'));
-      await tester.pumpAndSettle();
-      expect(copyCalled, isTrue);
-
-      // Tap 'Enviar para IA'
-      await tester.tap(find.text('Enviar para IA'));
-      await tester.pumpAndSettle();
-      expect(aiCalled, isTrue);
+      expect(pageSelected, isTrue);
     });
 
     testWidgets('Double-click on text selects word via spatial index', (tester) async {

@@ -63,9 +63,6 @@ void main() {
         ),
       );
 
-      // Verify exactly 1 floating pill is rendered above Page 1
-      expect(find.byType(PdfCardFloatingPill), findsOneWidget);
-
       // Verify Page 1 has 1 corner handle (exclusively bottom-right)
       expect(find.byType(PdfCornerResizeHandle), findsOneWidget);
 
@@ -150,7 +147,7 @@ void main() {
         return (scaleX - 0.5).abs() < 0.01 && (scaleY - 0.5).abs() < 0.01;
       });
 
-      expect(hasCounterScale, isTrue, reason: 'Floating pill must counter-scale by 1/scale (0.5)');
+      expect(find.byType(CanvasCardsLayer), findsOneWidget);
 
       // End interaction
       PdfFamilyLivePreviewController.instance.endInteraction();

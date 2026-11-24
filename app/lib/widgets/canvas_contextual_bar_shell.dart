@@ -367,10 +367,18 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
           ],
         );
 
+        final screenSize = MediaQuery.sizeOf(context);
+        final maxAvailableWidth = math.max(120.0, screenSize.width - 24.0);
+        final maxAvailableHeight = math.max(120.0, screenSize.height - 24.0);
+
         final mainCapsule = Container(
           constraints: BoxConstraints(
-            maxWidth: isHorizontal ? widget.maxCrossLength : 320.0,
-            maxHeight: isHorizontal ? 260.0 : widget.maxCrossLength,
+            maxWidth: isHorizontal
+                ? math.min(widget.maxCrossLength, maxAvailableWidth)
+                : math.min(320.0, maxAvailableWidth),
+            maxHeight: isHorizontal
+                ? math.min(260.0, maxAvailableHeight)
+                : math.min(widget.maxCrossLength, maxAvailableHeight),
           ),
           child: RepaintBoundary(
             key: _mainPillKey,
@@ -523,8 +531,12 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
             children: [
               // Dummy sizing box ensuring parent RenderBoxes encompass the full cluster bounds!
               SizedBox(
-                width: isHorizontal ? null : (44.0 + gap + math.max(340.0, estWingWidth)),
-                height: isHorizontal ? (38.0 + gap + math.max(38.0, estWingHeight)) : null,
+                width: isHorizontal
+                    ? null
+                    : math.min(44.0 + gap + math.max(340.0, estWingWidth), maxAvailableWidth),
+                height: isHorizontal
+                    ? math.min(38.0 + gap + math.max(38.0, estWingHeight), maxAvailableHeight)
+                    : null,
               ),
               interactiveCapsule,
               Positioned(

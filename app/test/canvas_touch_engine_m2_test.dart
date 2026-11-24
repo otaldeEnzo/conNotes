@@ -500,7 +500,7 @@ void main() {
         x: 100.0,
         y: 100.0,
         width: 200.0,
-        height: 150.0,
+        height: 250.0,
       );
 
       // Rotation handle center is at (200, 76), size 48x48 -> (176..224, 52..100)
@@ -511,19 +511,21 @@ void main() {
       );
       expect(rotHit.zone, equals(CardHoverZone.rotationHandle));
 
-      // Bottom right corner is at x=300, y=250. With 48x48 cornerSize: (252..300+12, 202..250+12)
+      final effectiveH = card.height > card.cachedMinHeight ? card.height : card.cachedMinHeight;
+
+      // Bottom right corner is at x=300, y=100+effectiveH. With 48x48 cornerSize:
       final cornerHit = CardsTelemetryController.detectCardZone(
         cards: [card],
         selectedCardId: 'test_card_1',
-        canvasPoint: const Offset(280.0, 230.0),
+        canvasPoint: Offset(card.x + card.width - 10.0, card.y + effectiveH - 10.0),
       );
       expect(cornerHit.zone, equals(CardHoverZone.corner));
 
-      // Bottom edge: x from 100 to 252, y around 250 - 24 to 250 + 24
+      // Bottom edge: x from 100 to 252, y around 100+effectiveH - 5
       final bottomHit = CardsTelemetryController.detectCardZone(
         cards: [card],
         selectedCardId: 'test_card_1',
-        canvasPoint: const Offset(150.0, 245.0),
+        canvasPoint: Offset(150.0, card.y + effectiveH - 5.0),
       );
       expect(bottomHit.zone, equals(CardHoverZone.bottomEdge));
     });

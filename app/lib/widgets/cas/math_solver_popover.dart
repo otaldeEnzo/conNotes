@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -235,10 +236,14 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     final bool hasDetectedDeg =
         widget.recognition.detectedDegrees || (res?.detectedDegrees ?? false);
 
+    final screenSize = MediaQuery.sizeOf(context);
+    final maxW = math.min(440.0, math.max(240.0, screenSize.width - 24.0));
+    final maxH = math.min(540.0, math.max(240.0, screenSize.height - 48.0));
+
     return Material(
       type: MaterialType.transparency,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 540),
+        constraints: BoxConstraints(maxWidth: maxW, maxHeight: maxH),
         child: MoscaroSleekScrollbar(
           controller: _scrollController,
           child: ScrollConfiguration(

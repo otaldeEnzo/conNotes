@@ -20,8 +20,8 @@ void main() {
       expect(height.isNaN, isFalse);
       expect(height.isInfinite, isFalse);
       // Effective ratio should be 1.0 / 1.4142 = 0.7071
-      // Expected singlePageHeight = 300 / 0.707106 = 424.26
-      expect(height, closeTo(300.0 * 1.4142, 0.1));
+      // Expected singlePageHeight = 300 / 0.707106 + 28.0 (headerH)
+      expect(height, closeTo(300.0 * 1.4142 + 28.0, 0.1));
       expect(height, greaterThanOrEqualTo(100.0));
     });
 
@@ -39,7 +39,7 @@ void main() {
       final height = card.calculateMinHeight();
       expect(height.isNaN, isFalse);
       expect(height.isInfinite, isFalse);
-      expect(height, closeTo(300.0 * 1.4142, 0.1));
+      expect(height, closeTo(300.0 * 1.4142 + 28.0, 0.1));
       expect(height, greaterThanOrEqualTo(100.0));
     });
 
@@ -56,7 +56,7 @@ void main() {
 
       final height = card.calculateMinHeight();
       expect(height.isNaN, isFalse);
-      expect(height, closeTo(300.0 * 1.4142, 0.1));
+      expect(height, closeTo(300.0 * 1.4142 + 28.0, 0.1));
     });
 
     test('Infinite aspect ratio clamped to minimum height 100.0', () {
@@ -88,9 +88,9 @@ void main() {
 
       final height = card.calculateMinHeight();
       // activePages = math.max(1, 0 - 0) = 1
-      // singlePageHeight = 300 / 1.0 = 300.0
+      // singlePageHeight = 300 / 1.0 = 300.0 + 28.0 (headerH)
       // totalGaps = 0
-      expect(height, equals(300.0));
+      expect(height, equals(328.0));
     });
 
     test('Negative totalPdfPages is clamped to minimum 1 active page', () {
@@ -107,7 +107,7 @@ void main() {
 
       final height = card.calculateMinHeight();
       // activePages = math.max(1, -10 - 0) = 1
-      expect(height, equals(300.0));
+      expect(height, equals(328.0));
     });
 
     test('excludedPageIndices greater than or equal to totalPdfPages clamps activePages to 1', () {
@@ -127,8 +127,8 @@ void main() {
       // excludedCount = 5
       // activePages = math.max(1, 2 - 5) = 1
       // totalGaps = 0
-      // height = 200.0
-      expect(height, equals(200.0));
+      // height = 200.0 + 28.0 (headerH)
+      expect(height, equals(228.0));
     });
 
     test('excludedPageIndices with duplicate indices handles deduplication correctly', () {
@@ -150,8 +150,8 @@ void main() {
       // activePages = 4 - 1 = 3
       // singlePageHeight = 200
       // totalGaps = (3 - 1) * 20 = 40
-      // totalHeight = 3 * 200 + 40 = 640.0
-      expect(height, equals(640.0));
+      // totalHeight = 3 * 200 + 40 + 28.0 (headerH) = 668.0
+      expect(height, equals(668.0));
     });
 
     test('Zero width and negative width clamped to minimum 100.0', () {
@@ -221,8 +221,8 @@ void main() {
       );
 
       final height = card.calculateMinHeight();
-      // 1000 * 100 + 999 * 10 = 100000 + 9990 = 109990.0
-      expect(height, equals(109990.0));
+      // 1000 * 100 + 999 * 10 + 28.0 (headerH) = 100000 + 9990 + 28 = 110018.0
+      expect(height, equals(110018.0));
     });
   });
 

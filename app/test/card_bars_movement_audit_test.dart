@@ -631,15 +631,15 @@ void main() {
       expect(coordinator.activeSnapPreviewInfo, isNotNull);
       expect(coordinator.activeSnapPreviewInfo!.zone, equals(ContextualDockZone.leftRail));
       expect(coordinator.activeSnapPreviewInfo!.previewRect.left, equals(12.0));
-      expect(coordinator.activeSnapPreviewInfo!.previewRect.width, equals(vBarSize.width));
-      expect(coordinator.activeSnapPreviewInfo!.previewRect.height, equals(vBarSize.height));
+      expect(coordinator.activeSnapPreviewInfo!.previewRect.width, closeTo(vBarSize.width, 1e-6));
+      expect(coordinator.activeSnapPreviewInfo!.previewRect.height, closeTo(vBarSize.height, 1e-6));
 
       final ghostFinder = find.byType(ContextualBarGhostPreview);
       expect(ghostFinder, findsOneWidget);
       final ghostRectLeft = tester.getRect(ghostFinder);
       expect(ghostRectLeft.left, equals(12.0));
-      expect(ghostRectLeft.width, equals(vBarSize.width));
-      expect(ghostRectLeft.height, equals(vBarSize.height));
+      expect(ghostRectLeft.width, closeTo(vBarSize.width, 1e-6));
+      expect(ghostRectLeft.height, closeTo(vBarSize.height, 1e-6));
 
       // 2. Arraste para o trilho magnético inferior (base)
       coordinator.updateCategoryDragWithCursor(category, const Offset(400, 780), hBarSize);
@@ -653,9 +653,9 @@ void main() {
       expect(coordinator.activeSnapPreviewInfo!.previewRect.height, equals(hBarSize.height));
 
       final ghostRectBottom = tester.getRect(ghostFinder);
-      expect(ghostRectBottom.bottom, equals(800.0 - 16.0));
-      expect(ghostRectBottom.width, equals(hBarSize.width));
-      expect(ghostRectBottom.height, equals(hBarSize.height));
+      expect(ghostRectBottom.bottom, closeTo(800.0 - 16.0, 1e-6));
+      expect(ghostRectBottom.width, closeTo(hBarSize.width, 1e-6));
+      expect(ghostRectBottom.height, closeTo(hBarSize.height, 1e-6));
 
       coordinator.endCategoryDrag(category);
     });

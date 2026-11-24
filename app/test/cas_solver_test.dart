@@ -9,6 +9,7 @@ import 'package:connotes_app/services/cas/math_region_recognizer_service.dart';
 import 'package:connotes_app/services/cas/math_stroke_rasterizer.dart';
 import 'package:connotes_app/services/cas/math_vision_ai_service.dart';
 import 'package:connotes_app/widgets/canvas_dot_grid_painter.dart';
+import 'package:connotes_app/widgets/cas/cas_card_formatter.dart';
 import 'package:connotes_app/widgets/cas/math_solver_popover.dart';
 import 'package:connotes_app/widgets/ink_models.dart';
 import 'package:connotes_app/widgets/selection_models.dart';
@@ -341,6 +342,76 @@ void main() {
       expect(png, isNotNull);
       expect(png!.length, greaterThan(8));
       expect(png.sublist(0, 4), equals(const [0x89, 0x50, 0x4E, 0x47]));
+    });
+  });
+
+  group('CasCardFormatter', () {
+    test('wrapDisplayLatex strips redundant delimiters and wraps in \$\$', () {
+      expect(CasCardFormatter.wrapDisplayLatex('  x = 2  '), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex(r'$$x = 2$$'), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex(r'$x = 2$'), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex(r'\[x = 2\]'), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex(r'\(x = 2\)'), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex(r'$$\[x = 2\]$$'), r'$$x = 2$$');
+      expect(CasCardFormatter.wrapDisplayLatex('   '), isEmpty);
+      expect(CasCardFormatter.wrapDisplayLatex(r'$$$$'), isEmpty);
+    });
+
+    test('formatResultContent formats resultLatex as display LaTeX', () {
+      const res = CasSolveResult(
+        success: true,
+        parsedLatex: 'x = 3',
+        resultPlain: 'x = 3',
+        resultLatex: r'$x = 3$',
+        resolvedOperation: 'solve',
+      );
+      expect(CasCardFormatter.formatResultContent(res), r'$$x = 3$$');
+
+      const emptyRes = CasSolveResult(
+        success: true,
+        parsedLatex: '',
+        resultPlain: '',
+        resultLatex: '',
+        resolvedOperation: 'solve',
+      );
+      expect(CasCardFormatter.formatResultContent(emptyRes), isEmpty);
+    });
+
+    test('formatResolutionContent formats expression, steps, and result', () {
+      const res = CasSolveResult(
+        success: true,
+        parsedLatex: r'x^2 - 4 = 0',
+        resultPlain: 'x = -2, 2',
+        resultLatex: r'$$x \in \{-2, 2\}$$',
+        resolvedOperation: 'solve',
+        steps: [
+          CasStep(
+            title: 'Fatoracao',
+            explanation: 'Diferenca de quadrados',
+            latex: r'(x - 2)(x + 2) = 0',
+          ),
+          CasStep(
+            title: 'Raizes',
+            explanation: '',
+            latex: r'x = 2 \lor x = -2',
+          ),
+          CasStep(
+            title: '',
+            explanation: 'Verificacao concluida',
+            latex: '',
+          ),
+        ],
+      );
+
+      final formatted = CasCardFormatter.formatResolutionContent(res);
+      expect(formatted, contains('**Expressao**\n\$\$x^2 - 4 = 0\$\$'));
+      expect(formatted, contains('**Passo a passo**'));
+      expect(formatted, contains('1. **Fatoracao**: Diferenca de quadrados'));
+      expect(formatted, contains(r'$$(x - 2)(x + 2) = 0$$'));
+      expect(formatted, contains('2. **Raizes**'));
+      expect(formatted, contains(r'$$x = 2 \lor x = -2$$'));
+      expect(formatted, contains('3. Verificacao concluida'));
+      expect(formatted, contains('**Resultado**\n\$\$x \\in \\{-2, 2\\}\$\$'));
     });
   });
 }

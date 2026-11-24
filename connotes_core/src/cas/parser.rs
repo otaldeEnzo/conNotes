@@ -786,8 +786,10 @@ impl Parser {
         self.pos += 1; // consume Frac
         // Check for `\frac{d}{dx}` or `\frac{d^2}{dx^2}`
         let saved = self.pos;
-        if let Ok((var, order)) = self.try_parse_diff_operator() {
-            let target = if matches!(self.peek(), Some(Token::LParen)) {
+        if let Ok((var, order, inline_target)) = self.try_parse_diff_operator() {
+            let target = if let Some(t) = inline_target {
+                t
+            } else if matches!(self.peek(), Some(Token::LParen)) {
                 self.pos += 1;
                 let inner = self.parse_add_sub()?;
                 self.expect(&Token::RParen)?;
@@ -812,11 +814,30 @@ impl Parser {
         Ok(Expr::div(num, den))
     }
 
-    fn try_parse_diff_operator(&mut self) -> Result<(String, u32), String> {
+    fn try_parse_diff_operator(&mut self) -> Result<(String, u32, Option<Expr>), String> {
         self.expect(&Token::LBrace)?;
-        let order = match self.next() {
-            Some(Token::Ident(ref s)) if s == "d" => self.consume_diff_order()?,
-            Some(Token::Partial) => self.consume_diff_order()?,
+        let (order, inline_target) = match self.next() {
+            Some(Token::Ident(ref s)) if s == "d" => {
+                let ord = self.consume_diff_order()?;
+                let target = if !matches!(self.peek(), Some(Token::RBrace)) {
+                    Some(self.parse_add_sub()?)
+                } else {
+                    None
+                };
+                (ord, target)
+            }
+            Some(Token::Ident(ref s)) if s.starts_with('d') && s.len() >= 2 => {
+                (1, Some(Expr::Var(s[1..].to_string())))
+            }
+            Some(Token::Partial) => {
+                let ord = self.consume_diff_order()?;
+                let target = if !matches!(self.peek(), Some(Token::RBrace)) {
+                    Some(self.parse_add_sub()?)
+                } else {
+                    None
+                };
+                (ord, target)
+            }
             _ => return Err("Nao e operador d".to_string()),
         };
         self.expect(&Token::RBrace)?;
@@ -840,7 +861,7 @@ impl Parser {
             let _ = self.parse_braced_arg()?;
         }
         self.expect(&Token::RBrace)?;
-        Ok((var, order))
+        Ok((var, order, inline_target))
     }
 
     fn consume_diff_order(&mut self) -> Result<u32, String> {
@@ -1469,4 +1490,111 @@ fn is_differential_dx(name: &str, next: Option<&Token>) -> bool {
 #[allow(non_snake_case)]
 fn Ok_opt<T>(val: T) -> Option<T> {
     Some(val)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_leqslant_and_geqslant_inequalities() {
+        let le = parse_expression(r"x \leqslant 5").expect("should parse \\leqslant");
+        assert!(matches!(le, Expr::Inequality(_, InequalityOp::Le, _)));
+
+        let ge = parse_expression(r"2x - 1 \geqslant 3").expect("should parse \\geqslant");
+        assert!(matches!(ge, Expr::Inequality(_, InequalityOp::Ge, _)));
+    }
+
+    #[test]
+    fn parses_aligned_align_and_gather_systems() {
+        let aligned = parse_expression(r"\begin{aligned} x + y = 3 \\ x - y = 1 \end{aligned}")
+            .expect("should parse aligned");
+        match aligned {
+            Expr::System(eqs) => assert_eq!(eqs.len(), 2),
+            other => panic!("expected System, got {other:?}"),
+        }
+
+        let align = parse_expression(r"\begin{align} x = 1 \\ y = 2 \end{align}")
+            .expect("should parse align");
+        match align {
+            Expr::System(eqs) => assert_eq!(eqs.len(), 2),
+            other => panic!("expected System, got {other:?}"),
+        }
+
+        let gather = parse_expression(r"\begin{gather} x > 0 \\ y < 5 \end{gather}")
+            .expect("should parse gather");
+        match gather {
+            Expr::System(eqs) => assert_eq!(eqs.len(), 2),
+            other => panic!("expected System, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_comma_separated_system() {
+        let sys = parse_expression("x + y = 3, x - y = 1").expect("should parse comma system");
+        match sys {
+            Expr::System(eqs) => assert_eq!(eqs.len(), 2),
+            other => panic!("expected System, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_integral_with_leibniz_nth_order_derivatives_and_dx() {
+        let expr = parse_expression(
+            r"\int_2^3 (\frac{dy}{dx} \cdot \frac{y}{x} + \frac{d^2y}{dx^2} \frac{y^2}{x^2}) dx",
+        )
+        .expect("should parse integral with Leibniz derivatives and dx");
+
+        match expr {
+            Expr::Integral {
+                expr: integrand,
+                var,
+                lower,
+                upper,
+            } => {
+                assert_eq!(var, "x");
+                assert_eq!(lower.as_deref(), Some(&Expr::Num(2.0)));
+                assert_eq!(upper.as_deref(), Some(&Expr::Num(3.0)));
+                let debug_str = format!("{integrand:?}");
+                assert!(
+                    !debug_str.contains("Var(\"dx\")"),
+                    "dx should be stripped as differential, got: {debug_str}"
+                );
+                assert!(
+                    debug_str.contains("Derivative { expr: Var(\"y\"), var: \"x\", order: 1 }"),
+                    "expected first-order derivative dy/dx, got: {debug_str}"
+                );
+                assert!(
+                    debug_str.contains("Derivative { expr: Var(\"y\"), var: \"x\", order: 2 }"),
+                    "expected second-order derivative d^2y/dx^2, got: {debug_str}"
+                );
+            }
+            other => panic!("expected Integral, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_nth_order_leibniz_derivatives() {
+        let d3 = parse_expression(r"\frac{d^3(x^4)}{dx^3}")
+            .expect("should parse \\frac{d^3(x^4)}{dx^3}");
+        assert!(matches!(
+            d3,
+            Expr::Derivative {
+                ref var,
+                order: 3,
+                ..
+            } if var == "x"
+        ));
+
+        let d2_op = parse_expression(r"\frac{d^2}{dx^2}(x^3)")
+            .expect("should parse \\frac{d^2}{dx^2}(x^3)");
+        assert!(matches!(
+            d2_op,
+            Expr::Derivative {
+                ref var,
+                order: 2,
+                ..
+            } if var == "x"
+        ));
+    }
 }

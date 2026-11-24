@@ -196,8 +196,14 @@ void main() {
       expect(find.byType(PdfCornerResizeHandle), findsOneWidget);
 
       final handleWidget = tester.widget<PdfCornerResizeHandle>(find.byType(PdfCornerResizeHandle));
-      expect(handleWidget.right, equals(0.0));
-      expect(handleWidget.bottom, equals(0.0));
+      final positionedWidget = tester.widget<Positioned>(
+        find.ancestor(
+          of: find.byType(PdfCornerResizeHandle),
+          matching: find.byType(Positioned),
+        ).first,
+      );
+      expect(positionedWidget.right, equals(0.0));
+      expect(positionedWidget.bottom, equals(0.0));
       expect(handleWidget.vertex, equals(PdfCornerVertex.bottomRight));
     });
   });

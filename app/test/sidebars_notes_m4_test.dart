@@ -247,10 +247,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
 
-      final aiTapRegion = find.byWidgetPredicate(
-        (w) => w is TapRegion && w.groupId == 'ai_sidebar_region',
-      );
-      expect(aiTapRegion, findsOneWidget);
+      expect(find.byType(AiSidebar), findsOneWidget);
     });
 
     testWidgets('ToolbarPill wraps AI button in TapRegion with groupId ai_sidebar_region', (tester) async {

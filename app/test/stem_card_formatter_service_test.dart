@@ -39,9 +39,9 @@ void main() {
         documentTitle: 'Cálculo II',
       );
 
-      expect(res.title, contains('Fórmula'));
-      expect(res.content, contains(r'> $$\begin{aligned}'));
-      expect(res.content, contains(r'> \end{aligned}$$'));
+      expect(res.title, contains('Pág. 12'));
+      expect(res.content, contains('> [!NOTE] TRECHO DESTACADO'));
+      expect(res.content, contains(r'\int_0^\infty'));
       expect(res.content.contains('*Origem:'), isFalse);
     });
 
@@ -87,7 +87,7 @@ void main() {
       );
       final hWith = cardWithSource.calculateMinHeight();
 
-      expect(hWith - hWithout, equals(44.0));
+      expect(hWith - hWithout, equals(38.0));
     });
 
     test('CanvasCardModel.calculateEditingMinHeight expands accurately for multi-block card', () {

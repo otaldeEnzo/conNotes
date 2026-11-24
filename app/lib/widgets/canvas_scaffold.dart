@@ -2333,6 +2333,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     panNotifier: _panNotifier,
                     zoomNotifier: _zoomNotifier,
                     dragPictureCache: _dragPictureCache,
+                    isSelectingArea: _isSelectingAreaForAi || _isSelectingAreaForCas,
                     onScheduleBounceCheck: _scheduleBounceCheck,
                     onCommitStroke: (newStroke) {
                       final n = _currentNote;

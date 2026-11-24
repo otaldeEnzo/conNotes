@@ -89,7 +89,7 @@ class _CanvasMediaLoadingPulseState extends State<CanvasMediaLoadingPulse>
                   child: Container(
                     padding: widget.isCompact
                         ? EdgeInsets.zero
-                        : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        : const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
                       color: MoscaroTokens.glassTint,
                       borderRadius: BorderRadius.circular(widget.isCompact ? 8 : 18),
@@ -104,6 +104,7 @@ class _CanvasMediaLoadingPulseState extends State<CanvasMediaLoadingPulse>
                             ),
                           )
                         : Column(
+                            mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               // Ícone SVG animado em anel de vidro

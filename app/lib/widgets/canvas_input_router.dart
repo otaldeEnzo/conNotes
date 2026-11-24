@@ -89,6 +89,7 @@ class CanvasInputRouter extends StatefulWidget {
   final Function(InkStroke) onCommitStroke;
   final VoidCallback onScheduleBounceCheck;
   final SelectedStrokesPictureCache? dragPictureCache;
+  final bool isSelectingArea;
 
   const CanvasInputRouter({
     super.key,
@@ -103,6 +104,7 @@ class CanvasInputRouter extends StatefulWidget {
     required this.onCommitStroke,
     required this.onScheduleBounceCheck,
     this.dragPictureCache,
+    this.isSelectingArea = false,
   }) : assert(child != null || builder != null, 'Either child or builder must be provided');
 
   @override
@@ -956,6 +958,10 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                     ctx.updateSelectionState(SelectionState.empty());
                   }
                 }
+              }
+
+              if (widget.isSelectingArea) {
+                return;
               }
 
               if (ctx.activeTool == 'card_insert') {

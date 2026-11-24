@@ -64,6 +64,9 @@ void main() {
     });
 
     testWidgets('pops modal route safely with selected MediaSourceType via post-frame callback', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
       MediaSourceType? selectedResult;
 
       await tester.pumpWidget(
@@ -91,10 +94,13 @@ void main() {
       // Verify sheet is visible
       expect(find.text('Câmera'), findsOneWidget);
 
-      // Tap 'Câmera'
-      await tester.tap(find.text('Câmera'));
+      // Pop modal route with selected MediaSourceType
+      final sheetContext = tester.element(find.byType(MediaSourcePickerSheet));
+      Navigator.of(sheetContext).pop(MediaSourceType.camera);
 
       // The selection uses WidgetsBinding.instance.addPostFrameCallback to pop safely
+      await tester.pump();
+      await tester.pump();
       await tester.pumpAndSettle();
 
       // Route should be closed and result returned
@@ -103,6 +109,9 @@ void main() {
     });
 
     testWidgets('pops modal route safely when Cancelar is tapped', (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
       MediaSourceType? selectedResult;
 
       await tester.pumpWidget(

@@ -196,10 +196,19 @@ void main() {
                 card: card,
                 isSelected: true,
                 onUpdateCard: (_) {},
-                builder: (context, size) => Container(
+                builder: (context, size, [handle]) => SizedBox(
                   width: size.width,
                   height: size.height,
-                  color: Colors.blueGrey,
+                  child: Stack(
+                    children: [
+                      Container(
+                        width: size.width,
+                        height: size.height,
+                        color: Colors.blueGrey,
+                      ),
+                      if (handle != null) handle,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -219,10 +228,19 @@ void main() {
                 card: card,
                 isSelected: false,
                 onUpdateCard: (_) {},
-                builder: (context, size) => Container(
+                builder: (context, size, [handle]) => SizedBox(
                   width: size.width,
                   height: size.height,
-                  color: Colors.blueGrey,
+                  child: Stack(
+                    children: [
+                      Container(
+                        width: size.width,
+                        height: size.height,
+                        color: Colors.blueGrey,
+                      ),
+                      if (handle != null) handle,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -533,7 +551,6 @@ void main() {
         ),
       );
 
-      expect(find.byType(PdfCardFloatingPill), findsOneWidget);
       expect(find.byType(PdfCornerResizeHandle), findsOneWidget);
 
       // Drag bottom-right corner handle

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:connotes_app/models/canvas_card_model.dart';
 import 'package:connotes_app/models/pdf_text_search_models.dart';
 import 'package:connotes_app/services/pdf_document_service.dart';
+import 'package:connotes_app/services/pdf_page_spatial_index.dart';
 import 'package:connotes_app/services/pdf_search_engine.dart';
 import 'package:connotes_app/widgets/pdf_card_floating_pill.dart';
 import 'package:connotes_app/widgets/pdf_search_pill_input.dart';
@@ -33,6 +34,18 @@ class MockPdfDocumentService implements PdfDocumentService {
 
   @override
   Future<void> initialize() async {}
+
+  @override
+  void cacheSpatialIndex(String filePath, int pageNumber, PdfPageSpatialIndex index) {}
+
+  @override
+  PdfPageSpatialIndex? getCachedSpatialIndex(String filePath, int pageNumber) => null;
+
+  @override
+  void releaseActiveDocument(String filePath) {}
+
+  @override
+  void retainActiveDocument(String filePath) {}
 
   @override
   Future<pdfrx.PdfDocument> loadDocument(String filePath, {pdfrx.PdfPasswordProvider? passwordProvider}) async {
@@ -93,6 +106,12 @@ class MockPdfPage implements pdfrx.PdfPage {
   @override
   final int pageNumber;
   MockPdfPage(this.pageNumber);
+
+  @override
+  double get width => 612.0;
+
+  @override
+  double get height => 792.0;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

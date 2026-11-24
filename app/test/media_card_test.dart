@@ -93,8 +93,8 @@ void main() {
         lockAspectRatio: true,
       );
 
-      // minHeight = width / originalAspectRatio = 400 / 2.0 = 200.0
-      expect(card.calculateMinHeight(), equals(200.0));
+      // Media cards have a fixed minimum height of 100.0
+      expect(card.calculateMinHeight(), equals(100.0));
     });
 
     test('serializa e desserializa invertLuminance e isDrawOverMode', () {

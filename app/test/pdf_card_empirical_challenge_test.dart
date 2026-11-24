@@ -95,10 +95,10 @@ void main() {
       expect(card.id, isNotEmpty);
       expect(card.cardType, equals(CardType.textLatex));
       expect(card.pdfPath, isNull);
-      expect(card.pdfDisplayMode, equals(PdfDisplayMode.continuous));
+      expect(card.pdfDisplayMode, equals(PdfDisplayMode.singlePage));
       expect(card.currentPdfPage, equals(1));
       expect(card.totalPdfPages, equals(1));
-      expect(card.pdfPageGap, equals(36.0));
+      expect(card.pdfPageGap, equals(56.0));
       expect(card.isPdfLocked, isFalse);
       expect(card.pageAttachedStrokeIds, isEmpty);
       expect(card.excludedPageIndices, isEmpty);
@@ -128,10 +128,10 @@ void main() {
       expect(card.id, isNotEmpty);
       expect(card.cardType, equals(CardType.textLatex));
       expect(card.title, equals('Card STEM'));
-      expect(card.pdfDisplayMode, equals(PdfDisplayMode.continuous));
+      expect(card.pdfDisplayMode, equals(PdfDisplayMode.singlePage));
       expect(card.currentPdfPage, equals(1));
       expect(card.totalPdfPages, equals(1));
-      expect(card.pdfPageGap, equals(36.0));
+      expect(card.pdfPageGap, equals(56.0));
       expect(card.isPdfLocked, isFalse);
       expect(card.pageAttachedStrokeIds, isEmpty);
       expect(card.excludedPageIndices, isEmpty);
@@ -264,8 +264,8 @@ void main() {
       );
 
       // totalPdfPages (5) - excluded (5) = 0 active pages -> max(1, 0) = 1 active page
-      // 1 * 400 + 0 gaps = 400.0
-      expect(card.calculateMinHeight(), equals(400.0));
+      // 1 * 400 + 0 gaps + 28.0 (headerH) = 428.0
+      expect(card.calculateMinHeight(), equals(428.0));
     });
 
     test('deduplicates redundant exclusions in excludedPageIndices', () {
@@ -279,11 +279,12 @@ void main() {
         totalPdfPages: 5,
         excludedPageIndices: [2, 2, 2, 2], // 1 unique exclusion
         pdfPageGap: 36.0,
+        pdfDisplayMode: PdfDisplayMode.continuous,
       );
 
       // 5 total - 1 unique excluded = 4 active pages
-      // 4 * 400 + 3 * 36 = 1600 + 108 = 1708.0
-      expect(card.calculateMinHeight(), equals(1708.0));
+      // 4 * 400 + 3 * 36 + 28.0 (headerH) = 1600 + 108 + 28 = 1736.0
+      expect(card.calculateMinHeight(), equals(1736.0));
     });
 
     test('handles zero and negative aspect ratio gracefully via fallback', () {
@@ -306,9 +307,9 @@ void main() {
       );
 
       // Fallback ratio is 1.0 / 1.4142 = 0.7071
-      // 500 / 0.7071 = 707.1
-      expect(cardZero.calculateMinHeight(), closeTo(707.1, 1.0));
-      expect(cardNeg.calculateMinHeight(), closeTo(707.1, 1.0));
+      // 500 / 0.7071 + 28.0 (headerH) = 735.1
+      expect(cardZero.calculateMinHeight(), closeTo(735.1, 1.0));
+      expect(cardNeg.calculateMinHeight(), closeTo(735.1, 1.0));
     });
   });
 
