@@ -1,6 +1,8 @@
 import 'dart:ui' as ui;
+import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
 import '../services/diagnostics_override_controller.dart';
+import 'moscaro_theme_controller.dart';
 import 'moscaro_v2_tokens.dart';
 
 /// Gerenciador Singleton de Shaders GLSL de Alta Performance (Dual Kawase Blur).
@@ -44,7 +46,14 @@ extension MoscaroV2Extension on Widget {
     final double computedBlur = (!bypass && enableBlur && effectiveBlurSigma > 0) ? effectiveBlurSigma : 0.0;
     final isLight = MoscaroTokens.isLight;
 
-    final effectiveBgColor = backgroundColor ?? MoscaroTokens.glassTint;
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final bool useLiquidGlass = computedBlur > 0 && activeTheme.enableLiquidGlass;
+    final effectiveBgColor = backgroundColor ??
+        (useLiquidGlass
+            ? MoscaroTokens.glassTint.withValues(
+                alpha: (MoscaroTokens.glassTint.a * (activeTheme.liquidGlassOpacity / 0.24)).clamp(0.02, 0.85),
+              )
+            : MoscaroTokens.glassTint);
     final effectiveBorderColor = borderColor ?? (isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow);
 
     final defaultShadows = [
@@ -73,6 +82,35 @@ extension MoscaroV2Extension on Widget {
     );
 
     if (computedBlur > 0) {
+      if (useLiquidGlass) {
+        final double lgBlur = activeTheme.liquidGlassBlur.clamp(0.0, 25.0);
+        final double lgLens = activeTheme.liquidGlassLens.clamp(0.0, 30.0);
+        final double lgLight = activeTheme.liquidGlassLightStrength.clamp(0.0, 1.0);
+        return RepaintBoundary(
+          child: DrawBackdrop(
+            backdrop: nativeBackdrop,
+            shape: () => RoundedRectangle(borderRadius),
+            quality: activeTheme.liquidGlassEconomy
+                ? GlassQuality.plain
+                : GlassQuality.liquid,
+            highlight: lgLight > 0.01
+                ? () => Highlight(alpha: lgLight, width: 0.7)
+                : null,
+            effects: (scope) {
+              if (activeTheme.liquidGlassVibrancy) {
+                scope.vibrancy();
+              }
+              if (lgBlur > 0) {
+                scope.blur(lgBlur);
+              }
+              if (lgLens > 0) {
+                scope.lens(lgLens, lgLens * 2.5);
+              }
+            },
+            child: styledBox,
+          ),
+        );
+      }
       final filter = getCachedBlurFilter(computedBlur);
       return RepaintBoundary(
         child: ClipRRect(

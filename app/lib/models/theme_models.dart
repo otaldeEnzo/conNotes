@@ -239,6 +239,13 @@ class ThemeDefinition {
 
   // 4. Presença Individual de Blur e Intensidade (BackdropFilter) por Tema
   final double blurSigma;
+  final bool enableLiquidGlass;
+  final double liquidGlassOpacity;
+  final double liquidGlassBlur;
+  final double liquidGlassLens;
+  final bool liquidGlassVibrancy;
+  final double liquidGlassLightStrength;
+  final bool liquidGlassEconomy;
   final bool enableSidebarBlur;
   final bool enableToolbarBlur;
   final bool enableSubBarsBlur;
@@ -275,6 +282,13 @@ class ThemeDefinition {
     required this.borderGlowColor,
     required this.stemPalette,
     this.blurSigma = 20.0,
+    this.enableLiquidGlass = false,
+    this.liquidGlassOpacity = 0.18,
+    this.liquidGlassBlur = 6.0,
+    this.liquidGlassLens = 14.0,
+    this.liquidGlassVibrancy = false,
+    this.liquidGlassLightStrength = 0.35,
+    this.liquidGlassEconomy = false,
     this.enableSidebarBlur = true,
     this.enableToolbarBlur = true,
     this.enableSubBarsBlur = true,
@@ -572,6 +586,13 @@ class ThemeDefinition {
     Color? borderGlowColor,
     List<Color>? stemPalette,
     double? blurSigma,
+    bool? enableLiquidGlass,
+    double? liquidGlassOpacity,
+    double? liquidGlassBlur,
+    double? liquidGlassLens,
+    bool? liquidGlassVibrancy,
+    double? liquidGlassLightStrength,
+    bool? liquidGlassEconomy,
     bool? enableSidebarBlur,
     bool? enableToolbarBlur,
     bool? enableSubBarsBlur,
@@ -606,6 +627,13 @@ class ThemeDefinition {
       borderGlowColor: borderGlowColor ?? this.borderGlowColor,
       stemPalette: stemPalette ?? this.stemPalette,
       blurSigma: blurSigma ?? this.blurSigma,
+      enableLiquidGlass: enableLiquidGlass ?? this.enableLiquidGlass,
+      liquidGlassOpacity: liquidGlassOpacity ?? this.liquidGlassOpacity,
+      liquidGlassBlur: liquidGlassBlur ?? this.liquidGlassBlur,
+      liquidGlassLens: liquidGlassLens ?? this.liquidGlassLens,
+      liquidGlassVibrancy: liquidGlassVibrancy ?? this.liquidGlassVibrancy,
+      liquidGlassLightStrength: liquidGlassLightStrength ?? this.liquidGlassLightStrength,
+      liquidGlassEconomy: liquidGlassEconomy ?? this.liquidGlassEconomy,
       enableSidebarBlur: enableSidebarBlur ?? this.enableSidebarBlur,
       enableToolbarBlur: enableToolbarBlur ?? this.enableToolbarBlur,
       enableSubBarsBlur: enableSubBarsBlur ?? this.enableSubBarsBlur,
@@ -642,6 +670,13 @@ class ThemeDefinition {
       'borderGlowColor': '#${borderGlowColor.toARGB32().toRadixString(16).padLeft(8, '0')}',
       'stemPalette': stemPalette.map((c) => '#${c.toARGB32().toRadixString(16).padLeft(8, '0')}').toList(),
       'blurSigma': blurSigma,
+      'enableLiquidGlass': enableLiquidGlass,
+      'liquidGlassOpacity': liquidGlassOpacity,
+      'liquidGlassBlur': liquidGlassBlur,
+      'liquidGlassLens': liquidGlassLens,
+      'liquidGlassVibrancy': liquidGlassVibrancy,
+      'liquidGlassLightStrength': liquidGlassLightStrength,
+      'liquidGlassEconomy': liquidGlassEconomy,
       'enableSidebarBlur': enableSidebarBlur,
       'enableToolbarBlur': enableToolbarBlur,
       'enableSubBarsBlur': enableSubBarsBlur,

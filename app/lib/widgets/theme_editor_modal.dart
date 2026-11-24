@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:ui';
+import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
 import '../models/theme_models.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -54,6 +55,14 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
 
   // 3. Blur Individual por Componente e Intensidade
   late double _blurSigma;
+  late bool _enableLiquidGlass;
+  late double _liquidGlassOpacity;
+  late double _liquidGlassBlur;
+  late double _liquidGlassLens;
+  late bool _liquidGlassVibrancy;
+  late double _liquidGlassLightStrength;
+  late bool _liquidGlassEconomy;
+  final LayerBackdrop _previewBackdrop = LayerBackdrop();
   late bool _enableSidebarBlur;
   late bool _enableToolbarBlur;
   late bool _enableSubBarsBlur;
@@ -95,6 +104,13 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
     _stemPalette = List<Color>.from(init.stemPalette);
 
     _blurSigma = init.blurSigma;
+    _enableLiquidGlass = init.enableLiquidGlass;
+    _liquidGlassOpacity = init.liquidGlassOpacity;
+    _liquidGlassBlur = init.liquidGlassBlur;
+    _liquidGlassLens = init.liquidGlassLens;
+    _liquidGlassVibrancy = init.liquidGlassVibrancy;
+    _liquidGlassLightStrength = init.liquidGlassLightStrength;
+    _liquidGlassEconomy = init.liquidGlassEconomy;
     _enableSidebarBlur = init.enableSidebarBlur;
     _enableToolbarBlur = init.enableToolbarBlur;
     _enableSubBarsBlur = init.enableSubBarsBlur;
@@ -150,6 +166,13 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
       borderGlowColor: _borderGlowColor,
       stemPalette: _stemPalette,
       blurSigma: _blurSigma,
+      enableLiquidGlass: _enableLiquidGlass,
+      liquidGlassOpacity: _liquidGlassOpacity,
+      liquidGlassBlur: _liquidGlassBlur,
+      liquidGlassLens: _liquidGlassLens,
+      liquidGlassVibrancy: _liquidGlassVibrancy,
+      liquidGlassLightStrength: _liquidGlassLightStrength,
+      liquidGlassEconomy: _liquidGlassEconomy,
       enableSidebarBlur: _enableSidebarBlur,
       enableToolbarBlur: _enableToolbarBlur,
       enableSubBarsBlur: _enableSubBarsBlur,
@@ -673,8 +696,243 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
                           },
                         ),
                       ] else if (_activeTabIndex == 2) ...[
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 12),
+                        // Seletor exclusivo: Frosted Glass vs Liquid Glass
+                        Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () {
+                                  if (_enableLiquidGlass) {
+                                    setState(() => _enableLiquidGlass = false);
+                                    _triggerLivePreview();
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                                  decoration: BoxDecoration(
+                                    color: !_enableLiquidGlass
+                                        ? _accentPrimary.withValues(alpha: 0.2)
+                                        : Colors.white.withValues(alpha: 0.04),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: !_enableLiquidGlass
+                                          ? _accentPrimary
+                                          : Colors.white12,
+                                      width: !_enableLiquidGlass ? 1.4 : 1.0,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'Frosted Glass',
+                                        style: TextStyle(
+                                          color: !_enableLiquidGlass ? Colors.white : Colors.white70,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      const Text(
+                                        'Blur clássico',
+                                        style: TextStyle(color: Colors.white54, fontSize: 10.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: () {
+                                  if (!_enableLiquidGlass) {
+                                    setState(() => _enableLiquidGlass = true);
+                                    _triggerLivePreview();
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+                                  decoration: BoxDecoration(
+                                    color: _enableLiquidGlass
+                                        ? _accentPrimary.withValues(alpha: 0.2)
+                                        : Colors.white.withValues(alpha: 0.04),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: _enableLiquidGlass
+                                          ? _accentPrimary
+                                          : Colors.white12,
+                                      width: _enableLiquidGlass ? 1.4 : 1.0,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        'Liquid Glass',
+                                        style: TextStyle(
+                                          color: _enableLiquidGlass ? Colors.white : Colors.white70,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      const Text(
+                                        'Refração GPU',
+                                        style: TextStyle(color: Colors.white54, fontSize: 10.5),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        // Mini-preview ao vivo com LayerBackdrop real para enxergar refração de lente, blur, opacidade e brilho
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(
+                            height: 84,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Positioned.fill(
+                                  child: BackdropLayer(
+                                    backdrop: _previewBackdrop,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            _accentPrimary.withValues(alpha: 0.35),
+                                            Colors.deepPurple.withValues(alpha: 0.35),
+                                            Colors.teal.withValues(alpha: 0.35),
+                                          ],
+                                        ),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                      child: Center(
+                                        child: Text(
+                                          'f(x) = ∫ sin(x) dx   •   A = πr²   •   det(M) = 1',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(alpha: 0.85),
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.4,
+                                          ),
+                                          maxLines: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (_enableLiquidGlass)
+                                  DrawBackdrop(
+                                    backdrop: _previewBackdrop,
+                                    shape: () => const RoundedRectangle(16),
+                                    quality: _liquidGlassEconomy
+                                        ? GlassQuality.plain
+                                        : GlassQuality.liquid,
+                                    highlight: _liquidGlassLightStrength > 0.01
+                                        ? () => Highlight(alpha: _liquidGlassLightStrength, width: 0.7)
+                                        : null,
+                                    effects: (scope) {
+                                      if (_liquidGlassVibrancy) scope.vibrancy();
+                                      if (_liquidGlassBlur > 0) scope.blur(_liquidGlassBlur);
+                                      if (_liquidGlassLens > 0) {
+                                        scope.lens(_liquidGlassLens, _liquidGlassLens * 2.5);
+                                      }
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: _glassColor.withValues(
+                                          alpha: (_glassColor.a * (_liquidGlassOpacity / 0.24)).clamp(0.02, 0.85),
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                      child: const Text(
+                                        'Preview ao Vivo',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  const Text(
+                                    'Preview ao Vivo',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ).moscaroV2(
+                                    borderRadius: 16,
+                                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (!_enableLiquidGlass)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: Colors.white10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Intensidade do Blur (Frosted Glass)',
+                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: _accentPrimary.withValues(alpha: 0.2),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: _accentPrimary.withValues(alpha: 0.5)),
+                                      ),
+                                      child: Text(
+                                        '${_blurSigma.round()} px',
+                                        style: TextStyle(color: _accentPrimary, fontWeight: FontWeight.bold, fontSize: 11.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Define o desfoque de fundo dos menus, painéis e ferramentas para este tema.',
+                                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                                ),
+                                const SizedBox(height: 8),
+                                Slider(
+                                  value: _blurSigma,
+                                  min: 0.0,
+                                  max: 50.0,
+                                  divisions: 50,
+                                  activeColor: _accentPrimary,
+                                  inactiveColor: Colors.white12,
+                                  onChanged: (val) {
+                                    setState(() => _blurSigma = val);
+                                    _triggerLivePreview();
+                                  },
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.04),
@@ -687,42 +945,130 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Intensidade do Blur (Vidro Líquido)',
-                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: _accentPrimary.withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: _accentPrimary.withValues(alpha: 0.5)),
-                                    ),
+                                  const Expanded(
                                     child: Text(
-                                      '${_blurSigma.round()} px',
-                                      style: TextStyle(color: _accentPrimary, fontWeight: FontWeight.bold, fontSize: 11.5),
+                                      'Liquid Glass (Refração GPU)',
+                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                                     ),
+                                  ),
+                                  Switch(
+                                    value: _enableLiquidGlass,
+                                    activeThumbColor: _accentPrimary,
+                                    onChanged: (val) {
+                                      setState(() => _enableLiquidGlass = val);
+                                      _triggerLivePreview();
+                                    },
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Define o desfoque de fundo dos menus, painéis e ferramentas para este tema.',
-                                style: TextStyle(color: Colors.white54, fontSize: 11),
-                              ),
-                              const SizedBox(height: 8),
-                              Slider(
-                                value: _blurSigma,
-                                min: 0.0,
-                                max: 50.0,
-                                divisions: 50,
-                                activeColor: _accentPrimary,
-                                inactiveColor: Colors.white12,
-                                onChanged: (val) {
-                                  setState(() => _blurSigma = val);
-                                  _triggerLivePreview();
-                                },
-                              ),
+                              if (_enableLiquidGlass) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Opacidade do Vidro', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Text('${(_liquidGlassOpacity * 100).round()}%', style: TextStyle(color: _accentPrimary, fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _liquidGlassOpacity.clamp(0.05, 0.65),
+                                  min: 0.05,
+                                  max: 0.65,
+                                  divisions: 24,
+                                  activeColor: _accentPrimary,
+                                  inactiveColor: Colors.white12,
+                                  onChanged: (val) {
+                                    setState(() => _liquidGlassOpacity = val);
+                                    _triggerLivePreview();
+                                  },
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Blur do Liquid Glass', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Text('${_liquidGlassBlur.toStringAsFixed(1)} px', style: TextStyle(color: _accentPrimary, fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _liquidGlassBlur.clamp(0.0, 25.0),
+                                  min: 0.0,
+                                  max: 25.0,
+                                  divisions: 25,
+                                  activeColor: _accentPrimary,
+                                  inactiveColor: Colors.white12,
+                                  onChanged: (val) {
+                                    setState(() => _liquidGlassBlur = val);
+                                    _triggerLivePreview();
+                                  },
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Força da Lente (Refração)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Text(_liquidGlassLens.toStringAsFixed(0), style: TextStyle(color: _accentPrimary, fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _liquidGlassLens.clamp(0.0, 30.0),
+                                  min: 0.0,
+                                  max: 30.0,
+                                  divisions: 30,
+                                  activeColor: _accentPrimary,
+                                  inactiveColor: Colors.white12,
+                                  onChanged: (val) {
+                                    setState(() => _liquidGlassLens = val);
+                                    _triggerLivePreview();
+                                  },
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Vibrancy (Brilho de Fundo)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Switch(
+                                      value: _liquidGlassVibrancy,
+                                      activeThumbColor: _accentPrimary,
+                                      onChanged: (val) {
+                                        setState(() => _liquidGlassVibrancy = val);
+                                        _triggerLivePreview();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Brilho da Borda (GlassLight)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Text('${(_liquidGlassLightStrength * 100).round()}%', style: TextStyle(color: _accentPrimary, fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  ],
+                                ),
+                                Slider(
+                                  value: _liquidGlassLightStrength.clamp(0.0, 1.0),
+                                  min: 0.0,
+                                  max: 1.0,
+                                  divisions: 20,
+                                  activeColor: _accentPrimary,
+                                  inactiveColor: Colors.white12,
+                                  onChanged: (val) {
+                                    setState(() => _liquidGlassLightStrength = val);
+                                    _triggerLivePreview();
+                                  },
+                                ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text('Modo Economia (Sem Refração)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                                    Switch(
+                                      value: _liquidGlassEconomy,
+                                      activeThumbColor: _accentPrimary,
+                                      onChanged: (val) {
+                                        setState(() => _liquidGlassEconomy = val);
+                                        _triggerLivePreview();
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
                         ),

@@ -238,6 +238,7 @@ class AppSettingsState {
   // 1. Geral & Visual Moscaro v2
   final String? workspaceDirectoryPath;
   final double blurSigma;
+  final bool enableLiquidGlass;
   final bool enableAuroraBorders;
   final bool showTelemetryHud;
   final bool enableNativeRendering;
@@ -333,6 +334,7 @@ class AppSettingsState {
     this.customThemes = const [],
     this.workspaceDirectoryPath,
     this.blurSigma = 35.0,
+    this.enableLiquidGlass = false,
     this.enableAuroraBorders = true,
     this.showTelemetryHud = true,
     this.enableNativeRendering = true,
@@ -402,6 +404,7 @@ class AppSettingsState {
     List<ThemeDefinition>? customThemes,
     String? workspaceDirectoryPath,
     double? blurSigma,
+    bool? enableLiquidGlass,
     bool? enableAuroraBorders,
     bool? showTelemetryHud,
     bool? enableNativeRendering,
@@ -468,6 +471,7 @@ class AppSettingsState {
       customThemes: customThemes ?? this.customThemes,
       workspaceDirectoryPath: workspaceDirectoryPath ?? this.workspaceDirectoryPath,
       blurSigma: (blurSigma ?? this.blurSigma).clamp(10.0, 50.0),
+      enableLiquidGlass: enableLiquidGlass ?? this.enableLiquidGlass,
       enableAuroraBorders: enableAuroraBorders ?? this.enableAuroraBorders,
       showTelemetryHud: showTelemetryHud ?? this.showTelemetryHud,
       enableNativeRendering: enableNativeRendering ?? this.enableNativeRendering,
@@ -536,6 +540,7 @@ class AppSettingsState {
       'customThemes': customThemes.map((t) => t.toJson()).toList(),
       'workspaceDirectoryPath': workspaceDirectoryPath,
       'blurSigma': blurSigma,
+      'enableLiquidGlass': enableLiquidGlass,
       'enableAuroraBorders': enableAuroraBorders,
       'showTelemetryHud': showTelemetryHud,
       'enableNativeRendering': enableNativeRendering,
@@ -671,6 +676,7 @@ class AppSettingsState {
       customThemes: parsedThemes,
       workspaceDirectoryPath: json['workspaceDirectoryPath'] as String?,
       blurSigma: (json['blurSigma'] as num?)?.toDouble() ?? 35.0,
+      enableLiquidGlass: json['enableLiquidGlass'] as bool? ?? false,
       enableAuroraBorders: json['enableAuroraBorders'] as bool? ?? true,
       showTelemetryHud: json['showTelemetryHud'] as bool? ?? true,
       enableNativeRendering: json['enableNativeRendering'] as bool? ?? true,

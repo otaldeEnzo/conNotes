@@ -504,9 +504,9 @@
     "semantic_hash": ""
   },
   "app/lib/models/theme_models.dart": {
-    "mtime": 1789250601.8450286,
-    "seen": 1794716577.6125765,
-    "ast_hash": "46b0537198f5a398b07d2815cca5cf9e",
+    "mtime": 1795490825.7087083,
+    "seen": 1795490878.9815912,
+    "ast_hash": "524fe2654d48b119e6c438fc3dedc8e2",
     "semantic_hash": ""
   },
   "app/lib/services/ai_service_bridge.dart": {
@@ -600,9 +600,9 @@
     "semantic_hash": "3f4b3fbb3ae060e9236cb1476e3ab7ba"
   },
   "app/lib/theme/moscaro_v2_extension.dart": {
-    "mtime": 1795042034.2802966,
-    "seen": 1795042078.8508582,
-    "ast_hash": "e9a92a24b7e0f20915d83ecaefd9fc0e",
+    "mtime": 1795490827.8286726,
+    "seen": 1795490878.9816797,
+    "ast_hash": "7ea236245b51d62808657139ffa2c212",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_tokens.dart": {
@@ -1014,15 +1014,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_models.dart": {
-    "mtime": 1794957253.866752,
-    "seen": 1794960974.2304962,
-    "ast_hash": "a2b0c6eb1a0187f3c3276b0b1188d31e",
+    "mtime": 1795488251.0486884,
+    "seen": 1795488366.6257007,
+    "ast_hash": "4005482148c03ec607472b6d2411e1c4",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_page_view.dart": {
-    "mtime": 1794957253.8687506,
-    "seen": 1794960974.2307281,
-    "ast_hash": "2adcc2bd03f31072fc4165e64a32dcc9",
+    "mtime": 1795488253.2711236,
+    "seen": 1795488366.6257088,
+    "ast_hash": "25765851176697ba82006cbda7e4f2ab",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_sandbox_card.dart": {
@@ -1146,9 +1146,9 @@
     "semantic_hash": "3a9f65c5b48f4c923bdaf2ccaded3de4"
   },
   "app/lib/widgets/theme_editor_modal.dart": {
-    "mtime": 1789225055.0948143,
-    "seen": 1794716577.6131787,
-    "ast_hash": "32827bac2b01c5aa8b7c623f1d3ec496",
+    "mtime": 1795490841.3396182,
+    "seen": 1795490878.98189,
+    "ast_hash": "7aaaaab578cf272feb199d26545ad7cd",
     "semantic_hash": ""
   },
   "app/lib/widgets/theme_gradient_stops_editor.dart": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "app/pubspec.yaml": {
-    "mtime": 1794195790.9843383,
-    "seen": 1794716577.6140645,
-    "ast_hash": "df59d37c5cca68cb10a0a7bd8bd92c2c",
+    "mtime": 1795488109.950447,
+    "seen": 1795488366.6258883,
+    "ast_hash": "516f0a05fd4f6a53958286e9077d2036",
     "semantic_hash": ""
   },
   "app/web/index.html": {

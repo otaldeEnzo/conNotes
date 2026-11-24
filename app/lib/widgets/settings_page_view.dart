@@ -273,6 +273,12 @@ class _SettingsPageViewState extends State<SettingsPageView> {
           onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(blurSigma: val)),
         ),
         SettingsToggleTile(
+          title: 'Estilo Liquid Glass (Refração GPU)',
+          description: 'Alterna entre Frosted Glass (blur clássico) e Liquid Glass com refração de lente via shader (fluid_glass).',
+          value: widget.settings.enableLiquidGlass,
+          onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableLiquidGlass: val)),
+        ),
+        SettingsToggleTile(
           title: 'Bordas Aurora Dinâmicas',
           description: 'Habilita o efeito de brilho gradiente animado nas bordas de foco.',
           value: widget.settings.enableAuroraBorders,
