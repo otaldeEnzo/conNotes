@@ -38,6 +38,8 @@ class ToolbarPill extends StatefulWidget {
   final VoidCallback onToggleRuler;
   final bool isCardsActive;
   final VoidCallback onToggleCards;
+  final bool isCasMathActive;
+  final VoidCallback? onToggleCasMath;
   final bool isGridMenuOpen;
   final VoidCallback onToggleGridMenu;
   final Axis direction;
@@ -71,6 +73,8 @@ class ToolbarPill extends StatefulWidget {
     required this.onToggleRuler,
     this.isCardsActive = false,
     required this.onToggleCards,
+    this.isCasMathActive = false,
+    this.onToggleCasMath,
     required this.selectionType,
     required this.onToggleAI,
     required this.isAIOpen,
@@ -251,7 +255,9 @@ class _ToolbarPillState extends State<ToolbarPill> {
                       ? 'eraser'
                       : (widget.isShapesActive
                           ? 'shapes'
-                          : (widget.isSelectActive ? 'select' : 'pen'))),
+                          : (widget.isCasMathActive
+                              ? 'cas_math'
+                              : (widget.isSelectActive ? 'select' : 'pen')))),
               tooltip: 'Ferramenta Ativa',
               onPressed: widget.onSelectPen,
               iconSize: iconSize,
@@ -437,6 +443,16 @@ class _ToolbarPillState extends State<ToolbarPill> {
                 onPressed: widget.onToggleCards,
                 iconSize: iconSize,
                 customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
+              ),
+              buildGap(4),
+
+              // 5.2 Motor CAS Local (Selecao Matematica no Canvas)
+              _ToolbarActionButton(
+                assetName: 'cas_math',
+                tooltip: 'Motor CAS Local (Ctrl + M)',
+                onPressed: widget.onToggleCasMath,
+                iconSize: iconSize,
+                customActiveColor: widget.isCasMathActive ? theme.accentPrimary : null,
               ),
               buildGap(4),
               buildDivider(),

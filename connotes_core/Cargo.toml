@@ -34,9 +34,13 @@ sha2 = "0.10"
 rand = "0.8"
 k256 = { version = "0.13", default-features = false, features = ["schnorr", "sha256", "std"] }
 
+# HWR ONNX Inference (dynamic load de onnxruntime.dll / libonnxruntime.so)
+ort = { version = "2.0.0-rc.6", default-features = false, features = ["load-dynamic"], optional = true }
+
 [features]
-default = []
+default = ["hwr-onnx"]
 wgpu-renderer = ["dep:wgpu", "dep:lyon_tessellation", "dep:bytemuck", "dep:raw-window-handle"]
+hwr-onnx = ["dep:ort"]
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

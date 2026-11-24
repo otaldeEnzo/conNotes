@@ -100,6 +100,12 @@ typedef ConnotesSyncNostrSignEventDart = ffi.Pointer<Utf8> Function(ffi.Pointer<
 typedef ConnotesSyncSliceBlobNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, ffi.Size len);
 typedef ConnotesSyncSliceBlobDart = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, int len);
 
+typedef ConnotesCasSolveNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> requestJson);
+typedef ConnotesCasSolveDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> requestJson);
+
+typedef ConnotesHwrRecognizeStrokesNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> requestJson);
+typedef ConnotesHwrRecognizeStrokesDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> requestJson);
+
 final class StylusNativeStateFfi extends ffi.Struct {
   @ffi.Bool()
   external bool is_contact;
@@ -142,6 +148,7 @@ class ConnotesNativeBridge {
   bool _isAvailable = false;
   bool get isAvailable => _isAvailable;
   bool get isSyncSymbolsAvailable => _syncInitDevice != null || !_isAvailable;
+  bool get isCasSymbolsAvailable => _casSolve != null;
 
   late final ConnotesCreateDocumentDart _createDocument;
   late final ConnotesDestroyDocumentDart _destroyDocument;
@@ -163,6 +170,8 @@ class ConnotesNativeBridge {
   ConnotesSyncDeriveBeaconDart? _syncDeriveBeacon;
   ConnotesSyncSliceBlobDart? _syncSliceBlob;
   ConnotesSyncNostrSignEventDart? _syncNostrSignEvent;
+  ConnotesCasSolveDart? _casSolve;
+  ConnotesHwrRecognizeStrokesDart? _hwrRecognizeStrokes;
 
   ConnotesNativeBridge._() {
     _init();
@@ -208,11 +217,22 @@ class ConnotesNativeBridge {
           if (file.existsSync()) {
             try {
               final lib = ffi.DynamicLibrary.open(file.absolute.path);
-              // Verifica se a DLL possui os símbolos de sincronização
+              // Prioriza DLL que ja contem simbolos do CAS + Sync
+              bool hasLatestSymbols = false;
               try {
-                lib.lookup<ffi.NativeFunction<ConnotesSyncInitDeviceNative>>('connotes_sync_init_device');
+                lib.lookup<ffi.NativeFunction<ConnotesCasSolveNative>>('connotes_cas_solve');
+                hasLatestSymbols = true;
+              } catch (_) {
+                try {
+                  lib.lookup<ffi.NativeFunction<ConnotesSyncInitDeviceNative>>('connotes_sync_init_device');
+                  loadedLib ??= lib;
+                } catch (_) {
+                  loadedLib ??= lib;
+                }
+              }
+              if (hasLatestSymbols) {
                 loadedLib = lib;
-                debugPrint('[ConnotesNativeBridge] DLL com sync carregada com sucesso de: ${file.absolute.path}');
+                debugPrint('[ConnotesNativeBridge] DLL completa (CAS + Sync) carregada de: ${file.absolute.path}');
                 // Se a dll de exeDir estiver desatualizada, copia por cima para persistir
                 final exeDll = File('$exeDir\\connotes_core.dll');
                 if (exeDll.existsSync() && file.absolute.path.toLowerCase() != exeDll.absolute.path.toLowerCase()) {
@@ -222,9 +242,6 @@ class ConnotesNativeBridge {
                   } catch (_) {}
                 }
                 break;
-              } catch (_) {
-                // Guarda como fallback caso nenhuma DLL com sync seja encontrada
-                loadedLib ??= lib;
               }
             } catch (_) {}
           }
@@ -319,6 +336,17 @@ class ConnotesNativeBridge {
             .asFunction();
       } catch (e) {
         debugPrint('[ConnotesNativeBridge] Sync C-ABI symbols lookup: $e');
+      }
+
+      try {
+        _casSolve = _dylib
+            .lookup<ffi.NativeFunction<ConnotesCasSolveNative>>('connotes_cas_solve')
+            .asFunction();
+        _hwrRecognizeStrokes = _dylib
+            .lookup<ffi.NativeFunction<ConnotesHwrRecognizeStrokesNative>>('connotes_hwr_recognize_strokes')
+            .asFunction();
+      } catch (e) {
+        debugPrint('[ConnotesNativeBridge] CAS/HWR C-ABI symbols lookup: $e');
       }
 
       _isAvailable = true;
@@ -754,6 +782,44 @@ class ConnotesNativeBridge {
     } finally {
       calloc.free(seedPtr);
       calloc.free(evIdPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  // ==========================================================================
+  // connotes_cas & connotes_hwr: Motor CAS Local e HWR Portatil
+  // ==========================================================================
+
+  Map<String, dynamic>? casSolve(Map<String, dynamic> request) {
+    if (_casSolve == null) return null;
+    final reqPtr = jsonEncode(request).toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _casSolve!(reqPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[casSolve] Erro FFI: $e');
+      return null;
+    } finally {
+      calloc.free(reqPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  Map<String, dynamic>? hwrRecognizeStrokes(Map<String, dynamic> request) {
+    if (_hwrRecognizeStrokes == null) return null;
+    final reqPtr = jsonEncode(request).toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _hwrRecognizeStrokes!(reqPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[hwrRecognizeStrokes] Erro FFI: $e');
+      return null;
+    } finally {
+      calloc.free(reqPtr);
       if (resultPtr != ffi.nullptr) _freeString(resultPtr);
     }
   }

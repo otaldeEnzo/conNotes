@@ -576,6 +576,37 @@ class SvgIcon extends StatelessWidget {
   <line x1="16.5" y1="17" x2="13.5" y2="7.5"/>
   <line x1="8" y1="19" x2="16" y2="19"/>
 </svg>''',
+    'cas_math': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 4c-1.5 0-2 1.2-2 3v10c0 1.8-.5 3-2 3"/>
+  <path d="M3.5 11.5h4.5"/>
+  <path d="M12 10l6 8"/>
+  <path d="M18 10l-6 8"/>
+  <path d="M18.5 4h2.5v2.5"/>
+  <path d="M14 5.5l4-1.5"/>
+</svg>''',
+    'steps_list': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="10" y1="6" x2="21" y2="6"/>
+  <line x1="10" y1="12" x2="21" y2="12"/>
+  <line x1="10" y1="18" x2="21" y2="18"/>
+  <path d="M4 6h1v4"/>
+  <path d="M4 10h2"/>
+  <path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>
+</svg>''',
+    'insert_card': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3" y="4" width="18" height="16" rx="3"/>
+  <line x1="12" y1="9" x2="12" y2="15"/>
+  <line x1="9" y1="12" x2="15" y2="12"/>
+</svg>''',
+    'copy_code': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+</svg>''',
+    'refresh': '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+  <path d="M3 3v5h5"/>
+  <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+  <path d="M16 16h5v5"/>
+</svg>''',
   };
 
   const SvgIcon({

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/canvas_card_model.dart';
 
 class CanvasKeyboardShortcuts extends StatelessWidget {
   final Widget child;
@@ -7,6 +8,7 @@ class CanvasKeyboardShortcuts extends StatelessWidget {
   final VoidCallback? onRedo;
   final VoidCallback? onDelete;
   final VoidCallback? onSelectAll;
+  final VoidCallback? onToggleCasMath;
 
   const CanvasKeyboardShortcuts({
     super.key,
@@ -15,6 +17,7 @@ class CanvasKeyboardShortcuts extends StatelessWidget {
     this.onRedo,
     this.onDelete,
     this.onSelectAll,
+    this.onToggleCasMath,
   });
 
   @override
@@ -24,6 +27,8 @@ class CanvasKeyboardShortcuts extends StatelessWidget {
       canRequestFocus: true,
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent || event is KeyRepeatEvent) {
+          if (globalIsEditingText) return KeyEventResult.ignored;
+
           final isCtrl = HardwareKeyboard.instance.isControlPressed;
           final isShift = HardwareKeyboard.instance.isShiftPressed;
 
@@ -44,6 +49,11 @@ class CanvasKeyboardShortcuts extends StatelessWidget {
 
           if (isCtrl && event.logicalKey == LogicalKeyboardKey.keyA) {
             onSelectAll?.call();
+            return KeyEventResult.handled;
+          }
+
+          if (isCtrl && event.logicalKey == LogicalKeyboardKey.keyM) {
+            onToggleCasMath?.call();
             return KeyEventResult.handled;
           }
         }

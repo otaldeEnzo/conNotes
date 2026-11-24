@@ -7,7 +7,7 @@ use crate::document::{Document, InkStroke, StrokePoint};
 use crate::undo::UndoManager;
 use crate::sync::{
     compress_bytes, decompress_bytes, derive_daily_channel, derive_hourly_beacon, derive_pin_key,
-    open_payload, seal_payload, slice_into_chunks, DeviceIdentity, FamilyPassport,
+    open_payload, seal_payload, DeviceIdentity, FamilyPassport,
 };
 
 /// Sessão completa de documento contendo estado e histórico de undo
@@ -569,6 +569,78 @@ pub extern "C" fn connotes_sync_nostr_sign_event(
     .unwrap_or(std::ptr::null_mut())
 }
 
+const MAX_CAS_JSON_BYTES: usize = 16 * 1024;
+const MAX_HWR_JSON_BYTES: usize = 6 * 1024 * 1024;
+
+/// Avalia expressao matematica simbolica/numerica usando o motor CAS local em Rust.
+#[no_mangle]
+pub extern "C" fn connotes_cas_solve(request_json_ptr: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| -> Option<*mut c_char> {
+        if request_json_ptr.is_null() {
+            return None;
+        }
+        let cstr = unsafe { CStr::from_ptr(request_json_ptr) };
+        if cstr.to_bytes().len() > MAX_CAS_JSON_BYTES {
+            let err_json = serde_json::json!({
+                "success": false,
+                "parsed_latex": "",
+                "result_latex": "",
+                "result_plain": "",
+                "numeric_value": null,
+                "resolved_operation": "error",
+                "detected_degrees": false,
+                "used_numeric_fallback": false,
+                "steps": [],
+                "error": "Expressao excede o limite de tamanho (16 KB).",
+            });
+            return Some(into_raw_cstring(err_json.to_string()));
+        }
+        let req_str = cstr.to_str().ok()?;
+        let req: crate::cas::CasRequest = match serde_json::from_str(req_str) {
+            Ok(r) => r,
+            Err(e) => {
+                let err_json = serde_json::json!({
+                    "success": false,
+                    "parsed_latex": "",
+                    "result_latex": "",
+                    "result_plain": "",
+                    "numeric_value": null,
+                    "resolved_operation": "error",
+                    "detected_degrees": false,
+                    "used_numeric_fallback": false,
+                    "steps": [],
+                    "error": format!("JSON invalido para CAS: {e}"),
+                });
+                return Some(into_raw_cstring(err_json.to_string()));
+            }
+        };
+        let resp = crate::cas::solve_cas_request(&req);
+        serde_json::to_string(&resp).ok().map(into_raw_cstring)
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Reconhece tracos manuscritos matematicos em uma regiao do canvas para LaTeX estruturado.
+#[no_mangle]
+pub extern "C" fn connotes_hwr_recognize_strokes(request_json_ptr: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| -> Option<*mut c_char> {
+        if request_json_ptr.is_null() {
+            return None;
+        }
+        let cstr = unsafe { CStr::from_ptr(request_json_ptr) };
+        if cstr.to_bytes().len() > MAX_HWR_JSON_BYTES {
+            return None;
+        }
+        let req_str = cstr.to_str().ok()?;
+        let req: crate::hwr::HwrRequest = serde_json::from_str(req_str).ok()?;
+        let resp = crate::hwr::recognize_region(&req);
+        serde_json::to_string(&resp).ok().map(into_raw_cstring)
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,6 +713,29 @@ mod tests {
         assert_eq!(res_json["pubkey"].as_str().unwrap().len(), 64);
         assert_eq!(res_json["sig"].as_str().unwrap().len(), 128);
 
+        connotes_free_string(res_ptr);
+    }
+
+    #[test]
+    fn test_ffi_cas_solve_and_steps() {
+        let req = CString::new(r#"{"expression":"x^2 - 9 = 0","operation":"auto","variable":"x","angle_mode":"rad"}"#).unwrap();
+        let res_ptr = connotes_cas_solve(req.as_ptr());
+        assert!(!res_ptr.is_null());
+        let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_str().unwrap();
+        let json: serde_json::Value = serde_json::from_str(res_str).unwrap();
+        assert_eq!(json["success"], true);
+        assert!(json["steps"].as_array().unwrap().len() >= 2);
+        connotes_free_string(res_ptr);
+    }
+
+    #[test]
+    fn test_ffi_hwr_recognize_strokes() {
+        let req = CString::new(r#"{"strokes":[[[10,20],[10,60]],[[30,40],[50,40]],[[40,28],[40,52]],[[70,20],[70,60]]]}"#).unwrap();
+        let res_ptr = connotes_hwr_recognize_strokes(req.as_ptr());
+        assert!(!res_ptr.is_null());
+        let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_str().unwrap();
+        let json: serde_json::Value = serde_json::from_str(res_str).unwrap();
+        assert!(json["latex"].as_str().unwrap().contains("1 + 1"));
         connotes_free_string(res_ptr);
     }
 }

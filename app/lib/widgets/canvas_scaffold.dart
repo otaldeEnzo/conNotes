@@ -62,7 +62,11 @@ import '../controllers/floating_toolbar_dock_controller.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
+import '../models/cas_models.dart';
 import '../services/ai/ai_model_discovery_service.dart';
+import '../services/cas/math_region_recognizer_service.dart';
+import 'cas/math_region_selection_overlay.dart';
+import 'cas/math_solver_popover.dart';
 import '../services/ai_service_bridge.dart';
 import 'cards_debug_overlay.dart';
 import '../services/cards_telemetry_controller.dart';
@@ -158,6 +162,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final GlobalKey<AiSidebarState> _aiSidebarKey = GlobalKey<AiSidebarState>();
   final GlobalKey _canvasRepaintBoundaryKey = GlobalKey();
   bool _isSelectingAreaForAi = false;
+  bool _isSelectingAreaForCas = false;
+  bool _isRecognizingCas = false;
+  MathRegionSelection? _activeCasSelection;
+  MathRecognitionResult? _activeCasRecognition;
+  Offset? _casPopoverOffset;
   Offset? _pendingMediaCanvasPoint;
 
   // Desenhos / Escrita Manual do traço ativo
@@ -222,6 +231,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   // Interação (Renderização Híbrida)
   final ValueNotifier<bool> _isInteractingNotifier = ValueNotifier(false);
+  final ValueNotifier<Offset?> _casPopoverOffsetNotifier = ValueNotifier(null);
   Timer? _interactionTimer;
 
   // --- CanvasInputContext Implementation ---
@@ -1182,6 +1192,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           return true;
         } else if (event.logicalKey == LogicalKeyboardKey.keyD) {
           _duplicateSelectedStrokes();
+          return true;
+        } else if (event.logicalKey == LogicalKeyboardKey.keyM) {
+          _toggleCasMathSelection();
           return true;
         }
       } else if (!isAlt) {
@@ -3338,6 +3351,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 isLaserActive: _activeTool == 'laser',
                                 isRulerActive: _isMeasurementSubBarVisible || _rulerState.isVisible || _protractorState.isVisible,
                                 isCardsActive: _isCardsSubBarVisible || _activeCardPreset != null,
+                                isCasMathActive: _isSelectingAreaForCas || _activeCasRecognition != null,
+                                onToggleCasMath: _toggleCasMathSelection,
                                 onToggleCards: () {
                                   _isCardsSubBarVisible = !_isCardsSubBarVisible;
                                   if (!_isCardsSubBarVisible) _activeCardPreset = null;
@@ -3556,6 +3571,23 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     },
                   ),
                 ),
+
+              // Overlay de Seleção Matemática para Motor CAS Local
+              if (_isSelectingAreaForCas)
+                Positioned.fill(
+                  child: MathRegionSelectionOverlay(
+                    onRegionSelected: _handleCasRegionSelected,
+                    onCancel: () {
+                      setState(() {
+                        _isSelectingAreaForCas = false;
+                      });
+                    },
+                  ),
+                ),
+
+              // Popover Moscaro v2 do Motor CAS Local
+              if (_activeCasSelection != null && _activeCasRecognition != null)
+                _buildPositionedCasPopover(context),
 
               // 9. Barra de Título Customizada Moscaro (Frameless Window Header com Suíte Dev sob kDebugMode)
               Positioned(
@@ -4241,6 +4273,213 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
     setState(() {
       _selectedCardId = newCard.id;
+    });
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+  }
+
+  void _toggleCasMathSelection() {
+    setState(() {
+      _isSelectingAreaForCas = !_isSelectingAreaForCas;
+      if (_isSelectingAreaForCas) {
+        _isSelectingAreaForAi = false;
+        _activeCasSelection = null;
+        _activeCasRecognition = null;
+        _isPenSubBarVisible = false;
+        _isCardsSubBarVisible = false;
+        _isGridMenuOpen = false;
+        _isMeasurementSubBarVisible = false;
+      }
+    });
+  }
+
+  Future<({Uint8List rgba, int width, int height})?> _captureCanvasRegionRgba(Rect screenRect) async {
+    try {
+      final boundary = _canvasRepaintBoundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return null;
+
+      final pixelRatio = MediaQuery.of(context).devicePixelRatio.clamp(1.0, 2.0);
+      final fullImage = await boundary.toImage(pixelRatio: pixelRatio);
+
+      final double cropW = (screenRect.width * pixelRatio).clamp(1.0, fullImage.width.toDouble()).toDouble();
+      final double cropH = (screenRect.height * pixelRatio).clamp(1.0, fullImage.height.toDouble()).toDouble();
+      final double cropLeft = (screenRect.left * pixelRatio).clamp(0.0, math.max(0.0, fullImage.width - cropW)).toDouble();
+      final double cropTop = (screenRect.top * pixelRatio).clamp(0.0, math.max(0.0, fullImage.height - cropH)).toDouble();
+
+      // Scale down to max 420px edge to bound FFI payload & maximize ONNX throughput
+      const double maxEdge = 420.0;
+      final double scale = math.min(1.0, maxEdge / math.max(cropW, cropH));
+      final int outW = (cropW * scale).round().clamp(1, 420);
+      final int outH = (cropH * scale).round().clamp(1, 420);
+
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawImageRect(
+        fullImage,
+        Rect.fromLTWH(cropLeft, cropTop, cropW, cropH),
+        Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      final picture = recorder.endRecording();
+      final cropped = await picture.toImage(outW, outH);
+      fullImage.dispose();
+
+      final byteData = await cropped.toByteData(format: ui.ImageByteFormat.rawRgba);
+      cropped.dispose();
+      if (byteData == null) return null;
+      return (rgba: byteData.buffer.asUint8List(), width: outW, height: outH);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _handleCasRegionSelected(
+    MathRegionSelection selection, {
+    bool forceVisionAi = false,
+  }) async {
+    final note = _currentNote;
+    final screen = MediaQuery.sizeOf(context);
+    final selRect = selection.screenRect;
+    const double popW = 440.0;
+    const double popH = 420.0;
+    double left = selRect.right + 14.0;
+    if (left + popW > screen.width - 16.0) {
+      left = (selRect.left - popW - 14.0).clamp(16.0, math.max(16.0, screen.width - popW - 16.0));
+    }
+    final double top = selRect.top.clamp(56.0, math.max(56.0, screen.height - popH - 16.0));
+    final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+    final placeholderBounds = Rect.fromLTRB(
+      (selRect.left - _panOffset.dx) / safeZoom,
+      (selRect.top - _panOffset.dy) / safeZoom,
+      (selRect.right - _panOffset.dx) / safeZoom,
+      (selRect.bottom - _panOffset.dy) / safeZoom,
+    );
+
+    setState(() {
+      _isSelectingAreaForCas = false;
+      _isRecognizingCas = true;
+      _activeCasSelection = selection;
+      _activeCasRecognition = MathRecognitionResult(
+        latex: '',
+        confidence: 0.0,
+        source: MathRecognitionSource.handwriting,
+        canvasBounds: placeholderBounds,
+        engine: 'loading',
+      );
+      _casPopoverOffset ??= Offset(left, top);
+      _casPopoverOffsetNotifier.value ??= _casPopoverOffset;
+    });
+
+    final recognition = await MathRegionRecognizerService.recognizeRegion(
+      selection: selection,
+      cards: note?.cards ?? const [],
+      strokes: note?.strokes ?? const [],
+      panOffset: _panOffset,
+      zoomScale: _zoomScale,
+      captureRegionRgba: () => _captureCanvasRegionRgba(selection.screenRect),
+      forceVisionAi: forceVisionAi,
+    );
+    if (!mounted) return;
+    setState(() {
+      _isRecognizingCas = false;
+      _activeCasRecognition = recognition;
+    });
+  }
+
+  Widget _buildPositionedCasPopover(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    const double popW = 440.0;
+    const double popH = 420.0;
+    final initialPos = _casPopoverOffsetNotifier.value ?? _casPopoverOffset ?? const Offset(80, 80);
+
+    return ValueListenableBuilder<Offset?>(
+      valueListenable: _casPopoverOffsetNotifier,
+      child: RepaintBoundary(
+        child: MathSolverPopover(
+          recognition: _activeCasRecognition!,
+          isRecognizing: _isRecognizingCas,
+          onRescan: _activeCasSelection == null
+              ? null
+              : () => _handleCasRegionSelected(_activeCasSelection!),
+          onRefineWithAi: _activeCasSelection == null
+              ? null
+              : () => _handleCasRegionSelected(
+                    _activeCasSelection!,
+                    forceVisionAi: true,
+                  ),
+          onDragDelta: (delta) {
+            final cur = _casPopoverOffsetNotifier.value ?? initialPos;
+            final next = Offset(
+              (cur.dx + delta.dx).clamp(8.0, math.max(8.0, screen.width - popW - 8.0)),
+              (cur.dy + delta.dy).clamp(40.0, math.max(40.0, screen.height - popH - 8.0)),
+            );
+            _casPopoverOffset = next;
+            _casPopoverOffsetNotifier.value = next;
+          },
+          onClose: () {
+            setState(() {
+              _isRecognizingCas = false;
+              _activeCasSelection = null;
+              _activeCasRecognition = null;
+              _casPopoverOffset = null;
+              _casPopoverOffsetNotifier.value = null;
+            });
+          },
+          onInsertCard: _handleInsertCasCard,
+        ),
+      ),
+      builder: (context, posValue, child) {
+        final pos = posValue ?? initialPos;
+        return Positioned(
+          left: pos.dx,
+          top: pos.dy,
+          child: child!,
+        );
+      },
+    );
+  }
+
+  void _handleInsertCasCard({
+    required String title,
+    required String content,
+    required bool isFullResolution,
+  }) {
+    final note = _currentNote;
+    final rec = _activeCasRecognition;
+    if (note == null) return;
+
+    final double worldX = rec != null
+        ? rec.canvasBounds.right + 28.0
+        : (-_panOffset.dx + 200.0) / (_zoomScale <= 0 ? 1.0 : _zoomScale);
+    final double worldY = rec != null
+        ? rec.canvasBounds.top
+        : (-_panOffset.dy + 200.0) / (_zoomScale <= 0 ? 1.0 : _zoomScale);
+
+    final double cardWidth = isFullResolution ? 420.0 : 320.0;
+    final tempCard = CanvasCardModel(
+      id: 'card_cas_${DateTime.now().millisecondsSinceEpoch}',
+      title: title,
+      x: worldX,
+      y: worldY,
+      width: cardWidth,
+      height: 140.0,
+      content: content,
+      isAutoFitHeight: true,
+    );
+    final newCard = tempCard.copyWith(
+      height: tempCard.calculateMinHeight(),
+      isAutoFitHeight: true,
+    );
+
+    _undoManager.pushCommand(
+      AddCardCommand(newCard),
+      execute: true,
+      note: note,
+    );
+
+    setState(() {
+      _selectedCardId = newCard.id;
+      _activeCasSelection = null;
+      _activeCasRecognition = null;
     });
     WorkspaceStorageService.instance.scheduleAutoSave(note);
   }

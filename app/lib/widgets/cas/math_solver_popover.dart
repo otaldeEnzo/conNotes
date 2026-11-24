@@ -1,0 +1,1129 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import '../../models/canvas_card_model.dart';
+import '../../models/cas_models.dart';
+import '../../services/cas/cas_ffi_service.dart';
+import '../../services/cas/math_hwr_model_manager.dart';
+import '../../services/cas/math_vision_ai_service.dart';
+import '../../theme/moscaro_theme_controller.dart';
+import '../../theme/moscaro_v2_extension.dart';
+import '../../theme/moscaro_v2_tokens.dart';
+import '../moscaro_sleek_scrollbar.dart';
+import '../svg_icon.dart';
+
+/// Popover flutuante Moscaro v2 do Motor CAS Local.
+/// Exibe o LaTeX reconhecido sempre editavel, seletor de operacao,
+/// toggle angular RAD/DEG, resultado em LaTeX, passo a passo expansivel
+/// e acoes para inserir no canvas ou copiar.
+class MathSolverPopover extends StatefulWidget {
+  final MathRecognitionResult recognition;
+  final bool isRecognizing;
+  final VoidCallback onClose;
+  final VoidCallback? onRescan;
+  final VoidCallback? onRefineWithAi;
+  final ValueChanged<Offset>? onDragDelta;
+  final void Function({
+    required String title,
+    required String content,
+    required bool isFullResolution,
+  }) onInsertCard;
+
+  const MathSolverPopover({
+    super.key,
+    required this.recognition,
+    this.isRecognizing = false,
+    required this.onClose,
+    this.onRescan,
+    this.onRefineWithAi,
+    this.onDragDelta,
+    required this.onInsertCard,
+  });
+
+  @override
+  State<MathSolverPopover> createState() => _MathSolverPopoverState();
+}
+
+class _MathSolverPopoverState extends State<MathSolverPopover> {
+  late final TextEditingController _exprController;
+  late final FocusNode _exprFocusNode;
+  final ScrollController _scrollController = ScrollController();
+
+  CasOperation _operation = CasOperation.auto;
+  late CasAngleMode _angleMode;
+  String _selectedVar = 'x';
+  CasSolveResult? _result;
+  bool _stepsExpanded = false;
+  bool _isEditingExpr = false;
+  bool _copied = false;
+  bool _onnxInstalled = true;
+  bool _isDownloadingOnnx = false;
+  double _downloadProgress = 0.0;
+  String? _downloadStatus;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _exprController = TextEditingController(text: widget.recognition.latex);
+    _exprFocusNode = FocusNode()
+      ..addListener(() {
+        globalIsEditingText = _exprFocusNode.hasFocus;
+        if (mounted) {
+          setState(() {
+            if (!_exprFocusNode.hasFocus) {
+              _isEditingExpr = false;
+            }
+          });
+        }
+      });
+    _angleMode = CasAngleMode.rad;
+    _checkOnnxStatus();
+    _solveNow();
+  }
+
+  Future<void> _checkOnnxStatus() async {
+    final installed = await MathHwrModelManager.instance.isOnnxModelInstalled();
+    if (mounted) {
+      setState(() => _onnxInstalled = installed);
+    }
+  }
+
+  Future<void> _startOnnxDownload() async {
+    if (_isDownloadingOnnx) return;
+    setState(() {
+      _isDownloadingOnnx = true;
+      _downloadProgress = 0.0;
+      _downloadStatus = 'Iniciando download...';
+    });
+    final ok = await MathHwrModelManager.instance.downloadModel(
+      onProgress: (progress, status) {
+        if (mounted) {
+          setState(() {
+            _downloadProgress = progress;
+            _downloadStatus = status;
+          });
+        }
+      },
+    );
+    if (mounted) {
+      setState(() {
+        _isDownloadingOnnx = false;
+        _onnxInstalled = ok;
+        _downloadStatus = ok ? null : 'Falha ao baixar modelo ONNX.';
+      });
+      if (ok) {
+        widget.onRescan?.call();
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MathSolverPopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.recognition.latex != widget.recognition.latex) {
+      _exprController.text = widget.recognition.latex;
+      _solveNow();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    if (_exprFocusNode.hasFocus) {
+      globalIsEditingText = false;
+    }
+    _exprFocusNode.dispose();
+    _exprController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scheduleSolve() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 120), _solveNow);
+  }
+
+  void _solveNow() {
+    final text = _exprController.text.trim();
+    var res = CasFfiService.instance.solve(
+      expression: text,
+      operation: _operation,
+      variable: _selectedVar,
+      angleMode: _angleMode,
+    );
+    var nextVar = _selectedVar;
+    if (res.detectedVariables.isNotEmpty &&
+        !res.detectedVariables.contains(_selectedVar)) {
+      nextVar = res.detectedVariables.first;
+    }
+    if (mounted) {
+      setState(() {
+        _selectedVar = nextVar;
+        _result = res;
+      });
+    }
+  }
+
+  void _startEditingExpr() {
+    if (!_isEditingExpr) {
+      setState(() => _isEditingExpr = true);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_exprFocusNode.hasFocus) {
+        _exprFocusNode.requestFocus();
+      }
+    });
+  }
+
+  void _insertSnippet(String snippet) {
+    final text = _exprController.text;
+    final sel = _exprController.selection;
+    final start = sel.isValid ? sel.start : text.length;
+    final end = sel.isValid ? sel.end : text.length;
+    final nextText = text.replaceRange(start, end, snippet);
+    _exprController.value = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: start + snippet.length),
+    );
+    _startEditingExpr();
+    _solveNow();
+  }
+
+  void _copyLatex() {
+    final res = _result;
+    final toCopy = (res != null && res.success && res.resultLatex.isNotEmpty)
+        ? res.resultLatex
+        : _exprController.text;
+    Clipboard.setData(ClipboardData(text: toCopy));
+    setState(() => _copied = true);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  String _sourceLabel(MathRecognitionResult rec) {
+    if (rec.engine == 'hybrid_vision_ai') return 'IA Visual';
+    if (rec.engine == 'rust_ort_pix2text') return 'Pix2Text MFR';
+    if (rec.engine == 'rust_ort_unimernet') return 'UniMERNet';
+    if (rec.engine == 'rust_ort_mathwriting') return 'MathWriting';
+    if (rec.engine == 'rust_ort_onnx') return 'ONNX Local';
+    switch (rec.source) {
+      case MathRecognitionSource.card:
+        return 'Card';
+      case MathRecognitionSource.handwriting:
+        return 'Manuscrito';
+      case MathRecognitionSource.image:
+        return 'Imagem/PDF';
+      case MathRecognitionSource.mixed:
+        return 'Hibrido';
+      case MathRecognitionSource.manual:
+        return 'Manual';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final accent = theme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final res = _result;
+    final bool hasDetectedDeg =
+        widget.recognition.detectedDegrees || (res?.detectedDegrees ?? false);
+
+    return Material(
+      type: MaterialType.transparency,
+      child: MouseRegion(
+        onExit: (_) {
+          if (_exprFocusNode.hasFocus) {
+            _exprFocusNode.unfocus();
+          }
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 540),
+        child: MoscaroSleekScrollbar(
+          controller: _scrollController,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: EdgeInsets.zero,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Header (arrastavel para mover o popover)
+                MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (details) => widget.onDragDelta?.call(details.delta),
+                    child: Row(
+                      children: [
+                        SvgIcon(name: 'cas_math', size: 17, color: accent),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Motor CAS Local',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: MoscaroTokens.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        _BadgePill(
+                          text: _sourceLabel(widget.recognition),
+                          color: MoscaroTokens.textSecondary,
+                          filled: false,
+                        ),
+                        if (hasDetectedDeg) ...[
+                          const SizedBox(width: 5),
+                          _BadgePill(
+                            text: 'Graus (°)',
+                            color: accent,
+                            filled: true,
+                          ),
+                        ],
+                        const SizedBox(width: 6),
+                        _AngleModeToggle(
+                          mode: _angleMode,
+                          accent: accent,
+                          onChanged: (next) {
+                            setState(() => _angleMode = next);
+                            _solveNow();
+                          },
+                        ),
+                        if (widget.onRefineWithAi != null &&
+                            MathVisionAiService.instance.isVisionAiAvailable &&
+                            (widget.recognition.source == MathRecognitionSource.handwriting ||
+                                widget.recognition.source == MathRecognitionSource.image)) ...[
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: widget.onRefineWithAi,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Tooltip(
+                                message: 'Refinar reconhecimento com IA Visual',
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.35),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: SvgIcon(
+                                    name: 'sparkles',
+                                    size: 13.5,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (widget.onRescan != null) ...[
+                          const SizedBox(width: 6),
+                          GestureDetector(
+                            onTap: widget.onRescan,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Tooltip(
+                                message: 'Re-escanear regiao',
+                                child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: SvgIcon(
+                                    name: 'refresh',
+                                    size: 14,
+                                    color: MoscaroTokens.iconInactive,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: 6),
+                        GestureDetector(
+                          onTap: widget.onClose,
+                          child: MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: SvgIcon(
+                                name: 'close',
+                                size: 15,
+                                color: MoscaroTokens.iconInactive,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                if ((widget.recognition.source == MathRecognitionSource.handwriting ||
+                        widget.recognition.source == MathRecognitionSource.image) &&
+                    !_onnxInstalled) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: accent.withValues(alpha: 0.35)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _isDownloadingOnnx
+                                    ? (_downloadStatus ?? 'Baixando Pix2Text MFR...')
+                                    : (_downloadStatus ??
+                                        'Modelo Pix2Text MFR 1.5 (~120 MB, manuscrito + PDF)'),
+                                style: TextStyle(
+                                  color: MoscaroTokens.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            GestureDetector(
+                              onTap: _isDownloadingOnnx ? null : _startOnnxDownload,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.2),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  _isDownloadingOnnx
+                                      ? '${(_downloadProgress * 100).round()}%'
+                                      : 'Baixar ONNX',
+                                  style: TextStyle(
+                                    color: accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_isDownloadingOnnx) ...[
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: _downloadProgress.clamp(0.0, 1.0),
+                              minHeight: 3,
+                              backgroundColor: Colors.white12,
+                              valueColor: AlwaysStoppedAnimation<Color>(accent),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (widget.isRecognizing) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Reconhecendo expressao com modelo local...',
+                          style: TextStyle(color: accent, fontSize: 11.5),
+                        ),
+                        const SizedBox(height: 5),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            minHeight: 3,
+                            backgroundColor: Colors.white12,
+                            valueColor: AlwaysStoppedAnimation<Color>(accent),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (widget.recognition.error != null &&
+                    widget.recognition.error!.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: MoscaroTokens.auroraAmber.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: MoscaroTokens.auroraAmber.withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Text(
+                      widget.recognition.error!,
+                      style: TextStyle(
+                        color: MoscaroTokens.auroraAmber,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // LaTeX renderizado por padrao; ao clicar/focar alterna para edicao em codigo
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _startEditingExpr,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isLight
+                          ? Colors.black.withValues(alpha: 0.04)
+                          : Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _exprFocusNode.hasFocus
+                            ? accent.withValues(alpha: 0.7)
+                            : (isLight
+                                ? MoscaroTokens.borderSubtle
+                                : MoscaroTokens.borderGlow),
+                      ),
+                    ),
+                    child: _isEditingExpr || _exprFocusNode.hasFocus || _exprController.text.trim().isEmpty
+                        ? TextField(
+                            controller: _exprController,
+                            focusNode: _exprFocusNode,
+                            onChanged: (_) => _scheduleSolve(),
+                            onTapOutside: (_) => _exprFocusNode.unfocus(),
+                            onSubmitted: (_) {
+                              _exprFocusNode.unfocus();
+                              _solveNow();
+                            },
+                            maxLines: 3,
+                            minLines: 1,
+                            style: TextStyle(
+                              color: MoscaroTokens.textPrimary,
+                              fontSize: 13,
+                              fontFamily: 'monospace',
+                            ),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              hintText: r'Ex: x^2 - 5x + 6 = 0, \int_0^1 x^2 dx, dist(0,0,3,4)',
+                              hintStyle: TextStyle(
+                                color: MoscaroTokens.textMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          )
+                        : MouseRegion(
+                            cursor: SystemMouseCursors.text,
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: _safeTex(
+                                _exprController.text.trim(),
+                                color: MoscaroTokens.textPrimary,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+
+                // Chips rapidos de insercao LaTeX (renderizados em LaTeX)
+                const SizedBox(height: 6),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in const <(String, String)>[
+                        (r'\frac{}{}', r'\frac{a}{b}'),
+                        (r'\sqrt{}', r'\sqrt{x}'),
+                        (r'\int_{}^{}', r'\int_a^b'),
+                        (r'\sum_{=}^{}', r'\sum_i^n'),
+                        (r'\lim_{\to}', r'\lim_{x\to a}'),
+                        (r'\log_{}()', r'\log_b(x)'),
+                        ('|x|', '|x|'),
+                        (r'\le', r'\le'),
+                        (r'\ge', r'\ge'),
+                        (r'^\circ', r'^\circ'),
+                        ('^2', r'x^2'),
+                        (r'\pi', r'\pi'),
+                        ('i', 'i'),
+                        ('=', '='),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 5),
+                          child: GestureDetector(
+                            onTap: () => _insertSnippet(entry.$1),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isLight
+                                    ? Colors.black.withValues(alpha: 0.05)
+                                    : Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: MoscaroTokens.borderSubtle,
+                                  width: 0.7,
+                                ),
+                              ),
+                              child: _safeTex(
+                                entry.$2,
+                                color: MoscaroTokens.textSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // Seletor rapido de operacao
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in const <(CasOperation, String)>[
+                      (CasOperation.auto, 'Auto'),
+                      (CasOperation.solve, 'Resolver'),
+                      (CasOperation.simplify, 'Simplificar'),
+                      (CasOperation.expand, 'Expandir'),
+                      (CasOperation.factor, 'Fatorar'),
+                      (CasOperation.differentiate, 'Derivar'),
+                      (CasOperation.integrate, 'Integrar'),
+                      (CasOperation.limit, 'Limite'),
+                    ])
+                      GestureDetector(
+                        onTap: () {
+                          setState(() => _operation = entry.$1);
+                          _solveNow();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _operation == entry.$1
+                                ? accent.withValues(alpha: 0.2)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: _operation == entry.$1
+                                  ? accent.withValues(alpha: 0.7)
+                                  : MoscaroTokens.borderSubtle,
+                            ),
+                          ),
+                          child: Text(
+                            entry.$2,
+                            style: TextStyle(
+                              color: _operation == entry.$1
+                                  ? accent
+                                  : MoscaroTokens.textSecondary,
+                              fontSize: 11.5,
+                              fontWeight: _operation == entry.$1
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (res != null && res.detectedVariables.length > 1) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Variavel:',
+                        style: TextStyle(
+                          color: MoscaroTokens.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final v in res.detectedVariables)
+                        GestureDetector(
+                          onTap: () {
+                            setState(() => _selectedVar = v);
+                            _solveNow();
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _selectedVar == v
+                                  ? accent.withValues(alpha: 0.2)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _selectedVar == v
+                                    ? accent.withValues(alpha: 0.7)
+                                    : MoscaroTokens.borderSubtle,
+                              ),
+                            ),
+                            child: Text(
+                              v,
+                              style: TextStyle(
+                                color: _selectedVar == v
+                                    ? accent
+                                    : MoscaroTokens.textSecondary,
+                                fontSize: 11,
+                                fontWeight: _selectedVar == v
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+
+                // Painel de Resultado
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isLight
+                        ? Colors.black.withValues(alpha: 0.035)
+                        : Colors.white.withValues(alpha: 0.045),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: (res != null && res.success)
+                          ? accent.withValues(alpha: 0.35)
+                          : MoscaroTokens.borderSubtle,
+                    ),
+                  ),
+                  child: _buildResultBody(res, accent),
+                ),
+
+                // Secao expansivel "Passo a passo"
+                if (res != null && res.steps.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () =>
+                        setState(() => _stepsExpanded = !_stepsExpanded),
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isLight
+                              ? Colors.black.withValues(alpha: 0.03)
+                              : Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Row(
+                          children: [
+                            SvgIcon(
+                              name: 'steps_list',
+                              size: 14,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              'Passo a passo (${res.steps.length})',
+                              style: TextStyle(
+                                color: MoscaroTokens.textPrimary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            SvgIcon(
+                              name: _stepsExpanded ? 'chevron_up' : 'chevron_down',
+                              size: 14,
+                              color: MoscaroTokens.iconInactive,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_stepsExpanded)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (int i = 0; i < res.steps.length; i++)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.all(9),
+                              decoration: BoxDecoration(
+                                color: isLight
+                                    ? Colors.black.withValues(alpha: 0.025)
+                                    : Colors.white.withValues(alpha: 0.03),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: MoscaroTokens.borderSubtle,
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${i + 1}. ${res.steps[i].title}',
+                                    style: TextStyle(
+                                      color: accent,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  if (res.steps[i].explanation.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      res.steps[i].explanation,
+                                      style: TextStyle(
+                                        color: MoscaroTokens.textSecondary,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                  if (res.steps[i].latex.isNotEmpty) ...[
+                                    const SizedBox(height: 5),
+                                    SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: _safeTex(
+                                        res.steps[i].latex,
+                                        fontSize: 13.5,
+                                        color: MoscaroTokens.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+
+                const SizedBox(height: 10),
+                // Rodape de acoes
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: [
+                    _ActionChipButton(
+                      iconName: 'copy_code',
+                      label: _copied ? 'Copiado' : 'Copiar LaTeX',
+                      accent: accent,
+                      primary: false,
+                      onTap: _copyLatex,
+                    ),
+                    if (res != null && res.success) ...[
+                      _ActionChipButton(
+                        iconName: 'insert_card',
+                        label: 'Inserir Resultado',
+                        accent: accent,
+                        primary: false,
+                        onTap: () {
+                          widget.onInsertCard(
+                            title: 'Resultado CAS',
+                            content: '\$\$${res.resultLatex}\$\$',
+                            isFullResolution: false,
+                          );
+                        },
+                      ),
+                      _ActionChipButton(
+                        iconName: 'insert_card',
+                        label: 'Inserir Resolucao',
+                        accent: accent,
+                        primary: true,
+                        onTap: () {
+                          final buf = StringBuffer()
+                            ..writeln('**Expressao**')
+                            ..writeln('\$\$${res.parsedLatex}\$\$')
+                            ..writeln('');
+                          for (int i = 0; i < res.steps.length; i++) {
+                            buf.writeln(
+                                '${i + 1}. **${res.steps[i].title}**: ${res.steps[i].explanation}');
+                            if (res.steps[i].latex.isNotEmpty) {
+                              buf.writeln('\$\$${res.steps[i].latex}\$\$');
+                            }
+                          }
+                          buf
+                            ..writeln('')
+                            ..writeln('**Resultado**')
+                            ..writeln('\$\$${res.resultLatex}\$\$');
+                          widget.onInsertCard(
+                            title: 'Resolucao CAS',
+                            content: buf.toString().trim(),
+                            isFullResolution: true,
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        ),
+      ).moscaroV2(
+        borderRadius: 18,
+        borderColor: accent.withValues(alpha: 0.35),
+        padding: const EdgeInsets.all(14),
+      ),
+    );
+  }
+
+  Widget _buildResultBody(CasSolveResult? res, Color accent) {
+    if (res == null) {
+      return Text(
+        'Aguardando expressao...',
+        style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 12),
+      );
+    }
+    if (!res.success) {
+      return Text(
+        res.error ?? 'Nao foi possivel resolver a expressao.',
+        style: TextStyle(
+          color: MoscaroTokens.auroraAmber,
+          fontSize: 12,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Resultado',
+              style: TextStyle(
+                color: MoscaroTokens.textSecondary,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const Spacer(),
+            if (res.usedNumericFallback)
+              _BadgePill(
+                text: 'Numerico (Camada 2)',
+                color: accent,
+                filled: true,
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: _safeTex(
+            res.resultLatex,
+            fontSize: 17,
+            color: MoscaroTokens.textPrimary,
+          ),
+        ),
+        if (res.numericValue != null &&
+            res.numericValue != res.resultLatex &&
+            res.numericValue != res.resultPlain) ...[
+          const SizedBox(height: 4),
+          Text(
+            '≈ ${res.numericValue}',
+            style: TextStyle(
+              color: MoscaroTokens.textSecondary,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _safeTex(String tex, {required double fontSize, required Color color}) {
+    if (tex.trim().isEmpty) {
+      return Text(' ', style: TextStyle(color: color, fontSize: fontSize));
+    }
+    return Math.tex(
+      tex,
+      mathStyle: MathStyle.display,
+      textStyle: TextStyle(color: color, fontSize: fontSize),
+      onErrorFallback: (_) => SelectableText(
+        tex,
+        style: TextStyle(
+          color: color,
+          fontSize: fontSize * 0.85,
+          fontFamily: 'monospace',
+        ),
+      ),
+    );
+  }
+}
+
+class _AngleModeToggle extends StatelessWidget {
+  final CasAngleMode mode;
+  final Color accent;
+  final ValueChanged<CasAngleMode> onChanged;
+
+  const _AngleModeToggle({
+    required this.mode,
+    required this.accent,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: MoscaroTokens.isLight
+            ? Colors.black.withValues(alpha: 0.06)
+            : Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: MoscaroTokens.borderSubtle, width: 0.7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSegment('RAD', CasAngleMode.rad),
+          _buildSegment('DEG', CasAngleMode.deg),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegment(String label, CasAngleMode target) {
+    final active = mode == target;
+    return GestureDetector(
+      onTap: () => onChanged(target),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: active ? accent.withValues(alpha: 0.22) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: active ? accent : MoscaroTokens.textSecondary,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BadgePill extends StatelessWidget {
+  final String text;
+  final Color color;
+  final bool filled;
+
+  const _BadgePill({
+    required this.text,
+    required this.color,
+    required this.filled,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: filled ? color.withValues(alpha: 0.16) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionChipButton extends StatelessWidget {
+  final String iconName;
+  final String label;
+  final Color accent;
+  final bool primary;
+  final VoidCallback onTap;
+
+  const _ActionChipButton({
+    required this.iconName,
+    required this.label,
+    required this.accent,
+    required this.primary,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = primary ? accent : MoscaroTokens.textPrimary;
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: primary
+                ? accent.withValues(alpha: 0.18)
+                : (MoscaroTokens.isLight
+                    ? Colors.black.withValues(alpha: 0.05)
+                    : Colors.white.withValues(alpha: 0.06)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: primary
+                  ? accent.withValues(alpha: 0.65)
+                  : MoscaroTokens.borderSubtle,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgIcon(name: iconName, size: 13, color: fg),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

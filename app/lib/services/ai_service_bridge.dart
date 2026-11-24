@@ -233,6 +233,7 @@ class AiServiceBridge {
           systemPrompt,
           settings.ollamaEndpointUrl,
           conversationHistory: conversationHistory,
+          imagesBase64: allImages,
         );
     }
   }
@@ -792,13 +793,14 @@ class AiServiceBridge {
     }
   }
 
-  /// Streaming do Ollama Local (Offline)
+  /// Streaming do Ollama Local (Offline) com suporte multimodal para VLMs (images)
   Stream<String> _streamOllama(
     String userPrompt,
     String modelId,
     String systemPrompt,
     String endpointUrl, {
     List<AiMessage>? conversationHistory,
+    List<String>? imagesBase64,
   }) async* {
     final cleanUrl = endpointUrl.endsWith('/') ? endpointUrl.substring(0, endpointUrl.length - 1) : endpointUrl;
     final url = Uri.parse('$cleanUrl/api/chat');
@@ -820,10 +822,22 @@ class AiServiceBridge {
       });
     }
 
-    messages.add({
+    final cleanImages = (imagesBase64 ?? const <String>[])
+        .map((img) {
+          final comma = img.indexOf(',');
+          return (comma != -1 ? img.substring(comma + 1) : img).trim();
+        })
+        .where((img) => img.isNotEmpty)
+        .toList();
+
+    final userMessage = <String, dynamic>{
       'role': 'user',
       'content': userPrompt,
-    });
+    };
+    if (cleanImages.isNotEmpty) {
+      userMessage['images'] = cleanImages;
+    }
+    messages.add(userMessage);
 
     final targetModel = modelId.isNotEmpty && modelId != 'ollama' ? modelId : 'llama3';
 
