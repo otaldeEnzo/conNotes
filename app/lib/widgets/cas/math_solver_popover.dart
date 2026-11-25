@@ -27,6 +27,7 @@ class MathSolverPopover extends StatefulWidget {
   final VoidCallback? onRescan;
   final VoidCallback? onRefineWithAi;
   final ValueChanged<Offset>? onDragDelta;
+  final ValueChanged<String>? onPlotExpression;
   final void Function({
     required String title,
     required String content,
@@ -41,6 +42,7 @@ class MathSolverPopover extends StatefulWidget {
     this.onRescan,
     this.onRefineWithAi,
     this.onDragDelta,
+    this.onPlotExpression,
     required this.onInsertCard,
   });
 
@@ -834,6 +836,17 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                       primary: false,
                       onTap: _copyLatex,
                     ),
+                    if (widget.onPlotExpression != null)
+                      _ActionChipButton(
+                        iconName: 'activity',
+                        label: 'Plotar',
+                        accent: accent,
+                        primary: false,
+                        onTap: () {
+                          final expr = _exprController.text.trim();
+                          widget.onPlotExpression?.call(expr);
+                        },
+                      ),
                     if (res != null && res.success) ...[
                       _ActionChipButton(
                         iconName: 'insert_card',

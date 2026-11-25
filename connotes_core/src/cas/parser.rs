@@ -105,6 +105,8 @@ fn preprocess_input(raw: &str) -> String {
         r"\Big",
         r"\bigg",
         r"\Bigg",
+        r"\left.",
+        r"\right.",
         r"\left",
         r"\right",
         r"\!",
@@ -158,6 +160,28 @@ fn preprocess_input(raw: &str) -> String {
         .replace('√', r"\sqrt")
         .replace('∫', r"\int ")
         .replace('∑', r"\sum ");
+
+    // Collapse spaces between digits left by OCR (e.g. "1 6" -> "16", "1\,000" -> "1000")
+    let chars: Vec<char> = s.chars().collect();
+    let mut collapsed = String::with_capacity(s.len());
+    let mut idx = 0;
+    while idx < chars.len() {
+        if chars[idx].is_whitespace()
+            && collapsed.chars().last().is_some_and(|c| c.is_ascii_digit())
+        {
+            let mut j = idx;
+            while j < chars.len() && chars[j].is_whitespace() {
+                j += 1;
+            }
+            if j < chars.len() && chars[j].is_ascii_digit() {
+                idx = j;
+                continue;
+            }
+        }
+        collapsed.push(chars[idx]);
+        idx += 1;
+    }
+    s = collapsed;
 
     // Strip leading exercise labels like "(a)", "(b)", "a)", "b)", "1) x^2..."
     let t = s.trim();
@@ -503,11 +527,14 @@ impl Parser {
         }
 
         let first = self.parse_equation()?;
-        if !matches!(self.peek(), Some(Token::Semi | Token::Comma)) {
+        let can_split_comma = matches!(first, Expr::Equation(_, _) | Expr::Inequality { .. });
+        if !matches!(self.peek(), Some(Token::Semi)) &&
+            !(can_split_comma && matches!(self.peek(), Some(Token::Comma))) {
             return Ok(first);
         }
         let mut eqs = vec![first];
-        while matches!(self.peek(), Some(Token::Semi | Token::Comma)) {
+        while matches!(self.peek(), Some(Token::Semi)) ||
+            (can_split_comma && matches!(self.peek(), Some(Token::Comma))) {
             self.pos += 1;
             if self.peek().is_none() {
                 break;
@@ -1403,7 +1430,8 @@ fn build_special_or_func(name: &str, mut args: Vec<Expr>) -> Expr {
 }
 
 fn normalize_pt_func(name: &str) -> String {
-    match name {
+    let lower = name.to_ascii_lowercase();
+    match lower.as_str() {
         "sen" => "sin".to_string(),
         "tg" => "tan".to_string(),
         "cotg" => "cot".to_string(),
@@ -1418,6 +1446,9 @@ fn normalize_pt_func(name: &str) -> String {
         "media" => "mean".to_string(),
         "mediana" => "median".to_string(),
         "raiz" => "sqrt".to_string(),
+        "sin" | "cos" | "tan" | "cot" | "sec" | "csc" | "asin" | "acos"
+        | "atan" | "sinh" | "cosh" | "tanh" | "ln" | "log" | "exp" | "sqrt"
+        | "abs" => lower,
         _ => name.to_string(),
     }
 }

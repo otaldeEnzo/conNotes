@@ -1,4 +1,4 @@
 git pull origin main
 
-
-flutter run -d windows
+call flutter run -d windows
+cmd /k

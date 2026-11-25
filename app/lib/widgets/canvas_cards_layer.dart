@@ -36,6 +36,7 @@ class CanvasCardsLayer extends StatefulWidget {
   final String activeTool;
   final void Function(List<InkStroke> finalStrokes, String cardId)? onSyncCardStrokes;
   final void Function(String masterCardId, int pageNumber, String? text, [CanvasCardModel? sourceCard])? onJumpToPdfSource;
+  final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
 
   const CanvasCardsLayer({
     super.key,
@@ -44,6 +45,7 @@ class CanvasCardsLayer extends StatefulWidget {
     this.activeTool = 'pen',
     this.onSyncCardStrokes,
     this.onJumpToPdfSource,
+    this.onHoverGraphPlotAreaChanged,
     required this.selectedCardId,
     this.selectionState = const SelectionState(),
     this.getSelectionState,
@@ -383,6 +385,7 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
           activeTool: widget.activeTool,
           onSyncCardStrokes: widget.onSyncCardStrokes,
           onJumpToPdfSource: widget.onJumpToPdfSource,
+          onHoverGraphPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
         );
 
         if (widget.selectionUpdateNotifier != null) {

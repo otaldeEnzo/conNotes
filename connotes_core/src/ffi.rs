@@ -570,6 +570,7 @@ pub extern "C" fn connotes_sync_nostr_sign_event(
 }
 
 const MAX_CAS_JSON_BYTES: usize = 16 * 1024;
+const MAX_PLOT_JSON_BYTES: usize = 1024 * 1024;
 const MAX_HWR_JSON_BYTES: usize = 6 * 1024 * 1024;
 
 /// Avalia expressao matematica simbolica/numerica usando o motor CAS local em Rust.
@@ -616,6 +617,30 @@ pub extern "C" fn connotes_cas_solve(request_json_ptr: *const c_char) -> *mut c_
         };
         let resp = crate::cas::solve_cas_request(&req);
         serde_json::to_string(&resp).ok().map(into_raw_cstring)
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Avalia expressoes matematicas em lote para o plotador 2D/3D (explicit, parametric, polar,
+/// implicit, vector fields, surface 3D e regressao) retornando JSON liberavel por `connotes_free_string`.
+#[no_mangle]
+pub extern "C" fn connotes_cas_plot_json(req_json: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| -> Option<*mut c_char> {
+        if req_json.is_null() {
+            return None;
+        }
+        let cstr = unsafe { CStr::from_ptr(req_json) };
+        if cstr.to_bytes().len() > MAX_PLOT_JSON_BYTES {
+            let err_json = serde_json::json!({
+                "ok": false,
+                "error": "Requisicao de plotagem excede o limite de tamanho (1 MB).",
+            });
+            return Some(into_raw_cstring(err_json.to_string()));
+        }
+        let req_str = cstr.to_str().ok()?;
+        let resp_json = crate::cas::plot::plot_json(req_str);
+        Some(into_raw_cstring(resp_json))
     })
     .unwrap_or(None)
     .unwrap_or(std::ptr::null_mut())

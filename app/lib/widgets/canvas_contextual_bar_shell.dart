@@ -526,32 +526,51 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
           fullLayout = InfiniteHitTestStack(
             clipBehavior: Clip.none,
             alignment: isHorizontal
-                ? (effectiveLeftward ? Alignment.bottomRight : Alignment.bottomLeft)
+                ? Alignment.topCenter
                 : (effectiveLeftward ? Alignment.topRight : Alignment.topLeft),
             children: [
-              // Dummy sizing box ensuring parent RenderBoxes encompass the full cluster bounds!
-              SizedBox(
-                width: isHorizontal
-                    ? null
-                    : math.min(44.0 + gap + math.max(340.0, estWingWidth), maxAvailableWidth),
-                height: isHorizontal
-                    ? math.min(38.0 + gap + math.max(38.0, estWingHeight), maxAvailableHeight)
-                    : null,
-              ),
-              interactiveCapsule,
-              Positioned(
-                bottom: isHorizontal && widget.openPopoversUpward ? 38.0 + gap : null,
-                top: isHorizontal && !widget.openPopoversUpward ? 38.0 + gap : localTop,
-                right: !isHorizontal && effectiveLeftward ? 44.0 + gap : null,
-                left: !isHorizontal && !effectiveLeftward ? 44.0 + gap : null,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(120.0, MediaQuery.sizeOf(context).width - 24.0),
-                    maxHeight: math.max(120.0, MediaQuery.sizeOf(context).height - 24.0),
-                  ),
-                  child: interactiveWing,
+              if (!isHorizontal)
+                SizedBox(
+                  width: math.min(44.0 + gap + math.max(340.0, estWingWidth), maxAvailableWidth),
                 ),
+              Material(
+                type: MaterialType.transparency,
+                child: interactiveCapsule,
               ),
+              if (isHorizontal)
+                Positioned(
+                  bottom: 38.0 + gap,
+                  left: -240.0,
+                  right: -240.0,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(120.0, MediaQuery.sizeOf(context).width - 24.0),
+                        maxHeight: math.max(120.0, MediaQuery.sizeOf(context).height - 24.0),
+                      ),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: interactiveWing,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Positioned(
+                  top: localTop,
+                  right: effectiveLeftward ? 44.0 + gap : null,
+                  left: !effectiveLeftward ? 44.0 + gap : null,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(120.0, MediaQuery.sizeOf(context).width - 24.0),
+                      maxHeight: math.max(120.0, MediaQuery.sizeOf(context).height - 24.0),
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: interactiveWing,
+                    ),
+                  ),
+                ),
             ],
           );
         } else {

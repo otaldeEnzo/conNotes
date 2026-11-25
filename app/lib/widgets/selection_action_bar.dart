@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_extension.dart';
 import 'svg_icon.dart';
 import 'canvas_contextual_bar_shell.dart';
@@ -18,6 +19,8 @@ class SelectionActionBar extends StatefulWidget {
   final VoidCallback onDelete;
   final VoidCallback onDeselect;
   final VoidCallback? onAskAi;
+  final VoidCallback? onPlotMath;
+  final bool isPlottingMath;
   final Axis direction;
   final bool isDetached;
   final bool isEvadingStroke;
@@ -44,6 +47,8 @@ class SelectionActionBar extends StatefulWidget {
     required this.onDelete,
     required this.onDeselect,
     this.onAskAi,
+    this.onPlotMath,
+    this.isPlottingMath = false,
     this.direction = Axis.horizontal,
     this.isDetached = false,
     this.isEvadingStroke = false,
@@ -146,6 +151,34 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
               tooltip: 'Perguntar à IA sobre a seleção',
               onPressed: widget.onAskAi!,
             ),
+            const SizedBox(width: 4, height: 4),
+          ],
+
+          if (widget.onPlotMath != null) ...[
+            // 3.6 Plotar Gráfico da Seleção
+            widget.isPlottingMath
+                ? Tooltip(
+                    message: 'Reconhecendo expressão...',
+                    child: SizedBox(
+                      width: 30,
+                      height: 30,
+                      child: Center(
+                        child: SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 1.8,
+                            color: MoscaroThemeController.instance.currentTheme.accentPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : _buildActionButton(
+                    assetName: 'activity',
+                    tooltip: 'Plotar Gráfico da Seleção',
+                    onPressed: widget.onPlotMath!,
+                  ),
             const SizedBox(width: 4, height: 4),
           ],
 

@@ -7,6 +7,7 @@ pub mod inequality;
 pub mod linalg;
 pub mod numeric;
 pub mod parser;
+pub mod plot;
 pub mod stats_discrete;
 pub mod steps;
 

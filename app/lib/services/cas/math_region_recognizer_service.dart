@@ -205,7 +205,9 @@ class MathRegionRecognizerService {
         expr.contains(r'\partial') ||
         expr.contains(r'\begin{') ||
         expr.contains(r'\frac{d') ||
-        expr.contains(r'\frac { d');
+        expr.contains(r'\frac { d') ||
+        // Artefatos tipicos de HWR local confundindo integrais/derivadas com subscritos (ex: d_1, d_x)
+        RegExp(r'[a-zA-Z]_\{?[a-zA-Z0-9]+\}?').hasMatch(expr);
   }
 
   static Future<MathRecognitionResult?> _tryVisionAiFromPng(

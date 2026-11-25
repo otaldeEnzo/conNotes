@@ -62,10 +62,13 @@ import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
 import '../models/cas_models.dart';
+import '../models/graph_models.dart';
 import '../services/ai/ai_model_discovery_service.dart';
 import '../services/cas/math_region_recognizer_service.dart';
 import 'cas/math_region_selection_overlay.dart';
 import 'cas/math_solver_popover.dart';
+import 'graph/graph_card_contextual_bar.dart';
+import 'graph/graph_plotter_popover.dart';
 import '../services/ai_service_bridge.dart';
 import 'cards_debug_overlay.dart';
 import '../services/cards_telemetry_controller.dart';
@@ -162,10 +165,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   bool _isSelectingAreaForAi = false;
   bool _isSelectingAreaForCas = false;
   bool _isRecognizingCas = false;
+  bool _isPlottingLasso = false;
   MathRegionSelection? _activeCasSelection;
   MathRecognitionResult? _activeCasRecognition;
   Offset? _casPopoverOffset;
   Offset? _pendingMediaCanvasPoint;
+  bool _isGraphPopoverOpen = false;
+  String? _graphPopoverInitialExpression;
+  GraphCardData? _graphPopoverInitialData;
+  bool _isHoveringGraphPlotArea = false;
 
   // Desenhos / Escrita Manual do traço ativo
   final ValueNotifier<int> _activeStrokeUpdateNotifier = ValueNotifier(0);
@@ -2033,6 +2041,33 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final note = _currentNote;
     if (note == null) return;
 
+    if (preset == CardTypePreset.graph) {
+      final newCard = CanvasCardModel(
+        id: 'card_graph_${DateTime.now().millisecondsSinceEpoch}',
+        cardType: CardType.graph,
+        title: 'Gráfico STEM',
+        x: canvasPoint.dx,
+        y: canvasPoint.dy,
+        width: 520.0,
+        height: 380.0,
+        graphData: GraphCardData.initial(),
+      );
+      _undoManager.pushCommand(
+        AddCardCommand(newCard),
+        execute: true,
+        note: note,
+      );
+      setState(() {
+        _selectedCardId = newCard.id;
+        _activeTool = 'select';
+        _activeCardPreset = null;
+        _isCardsSubBarVisible = false;
+      });
+      _canvasUpdateNotifier.value++;
+      WorkspaceStorageService.instance.scheduleAutoSave(note);
+      return;
+    }
+
     if (preset == CardTypePreset.pdf) {
       try {
         final result = await FilePickerPlatform.instance.pickFiles(
@@ -2220,7 +2255,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
             _isSettingsOpenNotifier.value = _isSettingsOpen;
           },
           const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (_isSettingsOpen) {
+            if (_isGraphPopoverOpen) {
+              setState(() {
+                _isGraphPopoverOpen = false;
+                _graphPopoverInitialExpression = null;
+                _graphPopoverInitialData = null;
+              });
+            } else if (_isSettingsOpen) {
               _isSettingsOpen = false;
               _isSettingsOpenNotifier.value = false;
             } else {
@@ -2334,6 +2375,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     zoomNotifier: _zoomNotifier,
                     dragPictureCache: _dragPictureCache,
                     isSelectingArea: _isSelectingAreaForAi || _isSelectingAreaForCas,
+                    isHoveringGraphPlotArea: _isHoveringGraphPlotArea,
                     onScheduleBounceCheck: _scheduleBounceCheck,
                     onCommitStroke: (newStroke) {
                       final n = _currentNote;
@@ -2717,6 +2759,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       onExtractLatex: _handleExtractLatexFromCard,
                       onAddCard: _handleAddCard,
                       onJumpToPdfSource: _handleJumpToPdfSource,
+                      onHoverGraphPlotAreaChanged: (hovering) {
+                        if (_isHoveringGraphPlotArea != hovering) {
+                          setState(() => _isHoveringGraphPlotArea = hovering);
+                        }
+                      },
                     ),
                   ),
                 ),
@@ -2822,11 +2869,137 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                       _handleSubmitAiPrompt('O que significa ou como resolver o conteúdo selecionado?');
                                     }
                                   : null,
+                              onPlotMath: () => _handlePlotLassoSelection(targetScreenRect),
+                              isPlottingMath: _isPlottingLasso,
                             ),
                           ),
                         ),
                       ),
                     ),
+                  );
+                },
+              ),
+
+              // 2.5 Barra Contextual Flutuante do Card de Gráfico 2D/3D
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  _selectedCardIdNotifier,
+                  _panNotifier,
+                  _zoomNotifier,
+                  _canvasUpdateNotifier,
+                  FloatingBarsSpatialCoordinator.instance,
+                  FloatingToolbarDockController.instance,
+                ]),
+                builder: (context, _) {
+                  final n = _currentNote;
+                  final selId = _selectedCardId;
+                  if (n == null || selId == null) {
+                    FloatingBarsSpatialCoordinator.instance.clearActiveBar('graph_card');
+                    return const SizedBox.shrink();
+                  }
+                  final card = n.cards.cast<CanvasCardModel?>().firstWhere(
+                        (c) => c?.id == selId,
+                        orElse: () => null,
+                      );
+                  if (card == null || card.type != CardType.graph || card.isCollapsed) {
+                    FloatingBarsSpatialCoordinator.instance.clearActiveBar('graph_card');
+                    return const SizedBox.shrink();
+                  }
+
+                  final coordinator = FloatingBarsSpatialCoordinator.instance;
+                  const categoryKey = 'graph_card';
+                  final isDetached = coordinator.isCategoryDetached(categoryKey);
+                  final direction = coordinator.getCategoryAxis(categoryKey);
+                  final isEvadingStroke = FloatingToolbarDockController.instance.state.isEvadingStroke;
+                  const barEstimatedSize = Size(340, 44);
+                  final barSize = direction == Axis.horizontal
+                      ? barEstimatedSize
+                      : Size(barEstimatedSize.height, barEstimatedSize.width);
+
+                  final cardScreenAABB = Rect.fromLTWH(
+                    card.x * _zoomScale + _panOffset.dx,
+                    card.y * _zoomScale + _panOffset.dy,
+                    card.width * _zoomScale,
+                    card.height * _zoomScale,
+                  );
+
+                  final placement = coordinator.resolveContextualBar(
+                    categoryKey: categoryKey,
+                    targetElementScreenAABB: cardScreenAABB,
+                    contextualBarSize: barSize,
+                    ownerCardId: card.id,
+                  );
+
+                  if (placement.isHiddenOffscreen) {
+                    return const SizedBox.shrink();
+                  }
+
+                  final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
+                  final graphData = card.graphData ?? GraphCardData.initial();
+
+                  return AnimatedPositioned(
+                    duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
+                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                    left: placement.screenOffset.dx,
+                    top: placement.screenOffset.dy,
+                    child: GraphCardContextualBar(
+                        key: ValueKey('graph_ctx_bar_${card.id}'),
+                        data: graphData,
+                        categoryKey: categoryKey,
+                        direction: placement.effectiveAxis,
+                        isDetached: isDetached,
+                        isEvadingStroke: isEvadingStroke,
+                        openPopoversUpward: placement.openPopoversUpward,
+                        openPopoversLeftward: placement.openPopoversLeftward,
+                        screenOffset: placement.screenOffset,
+                        onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis(categoryKey, gripCenter: gripCenter),
+                        onRotate: (clockwise, [gripCenter]) => coordinator.rotateCategory(
+                          categoryKey: categoryKey,
+                          clockwise: clockwise,
+                          gripCenter: gripCenter,
+                        ),
+                        onReattach: () => coordinator.reattachCategory(categoryKey),
+                        onReset: () => coordinator.resetCategory(categoryKey),
+                        onDragStart: (details) => coordinator.startCategoryDrag(
+                          categoryKey,
+                          placement.screenOffset,
+                          cursorGlobalPosition: details.globalPosition,
+                          targetElementScreenAABB: cardScreenAABB,
+                        ),
+                        onDragEnd: (details) => coordinator.endCategoryDrag(categoryKey),
+                        onDragUpdate: (details) => coordinator.updateCategoryDragWithCursor(
+                          categoryKey,
+                          details.globalPosition,
+                          barSize,
+                        ),
+                        onChanged: (nextData) => _updateGraphCardData(card, nextData),
+                        onOpenPresets: () {
+                          setState(() {
+                            _graphPopoverInitialData = graphData;
+                            _graphPopoverInitialExpression = null;
+                            _isGraphPopoverOpen = true;
+                          });
+                        },
+                        onOpenTable: () {
+                          setState(() {
+                            _graphPopoverInitialData = graphData;
+                            _graphPopoverInitialExpression = null;
+                            _isGraphPopoverOpen = true;
+                          });
+                        },
+                        onDelete: () {
+                          _undoManager.pushCommand(
+                            RemoveCardCommand(card),
+                            execute: true,
+                            note: n,
+                          );
+                          setState(() {
+                            if (_selectedCardId == card.id) _selectedCardId = null;
+                          });
+                          _canvasUpdateNotifier.value++;
+                          WorkspaceStorageService.instance.scheduleAutoSave(n);
+                        },
+                      ),
                   );
                 },
               ),
@@ -3539,6 +3712,43 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               // Popover Moscaro v2 do Motor CAS Local
               if (_activeCasSelection != null && _activeCasRecognition != null)
                 _buildPositionedCasPopover(context),
+
+              // Popover Moscaro v2 do Plotador de Gráficos 2D/3D
+              if (_isGraphPopoverOpen)
+                Positioned.fill(
+                  child: Stack(
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          setState(() {
+                            _isGraphPopoverOpen = false;
+                            _graphPopoverInitialExpression = null;
+                            _graphPopoverInitialData = null;
+                          });
+                        },
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      Center(
+                        child: GraphPlotterPopover(
+                          initialData: _graphPopoverInitialData,
+                          initialExpression: _graphPopoverInitialExpression,
+                          onPinToCanvas: _handlePinGraphToCanvas,
+                          onExportPng: _handleExportGraphPng,
+                          onClose: () {
+                            setState(() {
+                              _isGraphPopoverOpen = false;
+                              _graphPopoverInitialExpression = null;
+                              _graphPopoverInitialData = null;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
               // 9. Barra de Título Customizada Moscaro (Frameless Window Header com Suíte Dev sob kDebugMode)
               Positioned(
@@ -4336,6 +4546,38 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     });
   }
 
+  Future<void> _handlePlotLassoSelection(Rect screenRect) async {
+    if (_isPlottingLasso) return;
+    setState(() => _isPlottingLasso = true);
+    try {
+      final note = _currentNote;
+      final selection = MathRegionSelection(
+        screenRect: screenRect,
+        screenLassoPoints: const [],
+        isLasso: false,
+      );
+      final recognition = await MathRegionRecognizerService.recognizeRegion(
+        selection: selection,
+        cards: note?.cards ?? const [],
+        strokes: note?.strokes ?? const [],
+        panOffset: _panOffset,
+        zoomScale: _zoomScale,
+        captureRegionRgba: () => _captureCanvasRegionRgba(screenRect),
+      );
+      if (!mounted) return;
+      final expr = recognition.latex.trim();
+      setState(() {
+        _graphPopoverInitialExpression = expr.isNotEmpty ? expr : null;
+        _graphPopoverInitialData = null;
+        _isGraphPopoverOpen = true;
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isPlottingLasso = false);
+      }
+    }
+  }
+
   Widget _buildPositionedCasPopover(BuildContext context) {
     final screen = MediaQuery.sizeOf(context);
     const double popW = 440.0;
@@ -4373,6 +4615,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               _activeCasRecognition = null;
               _casPopoverOffset = null;
               _casPopoverOffsetNotifier.value = null;
+            });
+          },
+          onPlotExpression: (expr) {
+            setState(() {
+              _graphPopoverInitialExpression = expr.isNotEmpty ? expr : null;
+              _graphPopoverInitialData = null;
+              _isGraphPopoverOpen = true;
             });
           },
           onInsertCard: _handleInsertCasCard,
@@ -4433,6 +4682,114 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _activeCasRecognition = null;
     });
     WorkspaceStorageService.instance.scheduleAutoSave(note);
+  }
+
+  void _updateGraphCardData(CanvasCardModel card, GraphCardData nextData) {
+    final note = _currentNote;
+    if (note == null) return;
+    final idx = note.cards.indexWhere((c) => c.id == card.id);
+    if (idx == -1) return;
+    final updated = note.cards[idx].copyWith(graphData: nextData);
+    note.cards[idx] = updated;
+    setState(() {});
+    _canvasUpdateNotifier.value++;
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+  }
+
+  void _handlePinGraphToCanvas(GraphCardData data) {
+    final note = _currentNote;
+    if (note == null) return;
+
+    final screenSize = MediaQuery.sizeOf(context);
+    final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+    const double cardW = 540.0;
+    const double cardH = 380.0;
+    final centerCanvas = Offset(
+      (screenSize.width / 2.0 - _panOffset.dx) / safeZoom,
+      (screenSize.height / 2.0 - _panOffset.dy) / safeZoom,
+    );
+
+    final newCard = CanvasCardModel(
+      id: 'card_graph_${DateTime.now().millisecondsSinceEpoch}',
+      cardType: CardType.graph,
+      title: data.is3D ? 'Gráfico 3D STEM' : 'Gráfico 2D STEM',
+      x: math.max(0.0, centerCanvas.dx - cardW / 2.0),
+      y: math.max(0.0, centerCanvas.dy - cardH / 2.0),
+      width: cardW,
+      height: cardH,
+      graphData: data,
+    );
+
+    _undoManager.pushCommand(
+      AddCardCommand(newCard),
+      execute: true,
+      note: note,
+    );
+
+    setState(() {
+      _selectedCardId = newCard.id;
+      _activeTool = 'select';
+      _isGraphPopoverOpen = false;
+      _graphPopoverInitialExpression = null;
+      _graphPopoverInitialData = null;
+    });
+    _canvasUpdateNotifier.value++;
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+    DevHubServer.instance.logAction('Card Gráfico 2D/3D fixado no Canvas (${newCard.title})');
+  }
+
+  Future<void> _handleExportGraphPng(Uint8List pngBytes) async {
+    final note = _currentNote;
+    if (note == null || pngBytes.isEmpty) return;
+
+    final compressed = await MediaCompressionService.compressImageBytes(
+      pngBytes,
+      maxDimension: 2048,
+      quality: 90,
+    );
+    if (compressed == null || !mounted) return;
+
+    final screenSize = MediaQuery.sizeOf(context);
+    final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+    final centerCanvas = Offset(
+      (screenSize.width / 2.0 - _panOffset.dx) / safeZoom,
+      (screenSize.height / 2.0 - _panOffset.dy) / safeZoom,
+    );
+    const double targetWidth = 440.0;
+    final double targetHeight = (compressed.aspectRatio > 0
+            ? (targetWidth / compressed.aspectRatio)
+            : 300.0) +
+        CanvasCardModel.mediaHeaderHeight;
+
+    final newCard = CanvasCardModel(
+      id: 'card_graph_png_${DateTime.now().millisecondsSinceEpoch}',
+      cardType: CardType.media,
+      title: 'Gráfico Exportado (PNG)',
+      mediaData: compressed.dataUri,
+      originalAspectRatio: compressed.aspectRatio,
+      lockAspectRatio: true,
+      x: math.max(0.0, centerCanvas.dx - targetWidth / 2.0),
+      y: math.max(0.0, centerCanvas.dy - targetHeight / 2.0),
+      width: targetWidth,
+      height: targetHeight,
+    );
+
+    _undoManager.pushCommand(
+      AddCardCommand(newCard),
+      execute: true,
+      note: note,
+    );
+
+    setState(() {
+      _selectedCardId = newCard.id;
+      _activeTool = 'select';
+      _isGraphPopoverOpen = false;
+      _graphPopoverInitialExpression = null;
+      _graphPopoverInitialData = null;
+    });
+    _canvasUpdateNotifier.value++;
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+    DevHubServer.instance.logAction('PNG de gráfico inserido no Canvas (${compressed.byteSize ~/ 1024} KB)');
   }
 
   void _handleInsertAiMediaIntoCanvas(AiMediaDragData mediaData, [Offset? screenPosition]) {

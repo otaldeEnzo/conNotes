@@ -90,6 +90,7 @@ class CanvasInputRouter extends StatefulWidget {
   final VoidCallback onScheduleBounceCheck;
   final SelectedStrokesPictureCache? dragPictureCache;
   final bool isSelectingArea;
+  final bool isHoveringGraphPlotArea;
 
   const CanvasInputRouter({
     super.key,
@@ -105,6 +106,7 @@ class CanvasInputRouter extends StatefulWidget {
     required this.onScheduleBounceCheck,
     this.dragPictureCache,
     this.isSelectingArea = false,
+    this.isHoveringGraphPlotArea = false,
   }) : assert(child != null || builder != null, 'Either child or builder must be provided');
 
   @override
@@ -532,7 +534,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerSignal: (event) {
           if (event is PointerScrollEvent) {
             _lastPointerLocalPosition = event.localPosition;
-            if (globalIsHoveringFloatingPill) {
+            if (globalIsHoveringFloatingPill || widget.isHoveringGraphPlotArea) {
               return;
             }
             _panZoomHandler.handlePointerScroll(event);
@@ -583,6 +585,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           _handleButtonTransitions(event.buttons);
           _lastPointerLocalPosition = event.localPosition;
           _panZoomHandler.stopInertia();
+
+          if (widget.isHoveringGraphPlotArea) {
+            _isInteractingWithCard = true;
+            return;
+          }
 
           // 1. Verificação de Rejeição de Palma
           if (_isPalmContact(event)) {
@@ -1144,7 +1151,9 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             );
           }
 
-          if (event.buttons == 4 || (event.buttons & kMiddleMouseButton != 0) || (_isActionExecuting && _currentActiveAction == StylusBarrelAction.pan)) {
+          if (!widget.isHoveringGraphPlotArea &&
+              !_isInteractingWithCard &&
+              (event.buttons == 4 || (event.buttons & kMiddleMouseButton != 0) || (_isActionExecuting && _currentActiveAction == StylusBarrelAction.pan))) {
             _panZoomHandler.handlePanDelta(event.delta);
             return;
           }

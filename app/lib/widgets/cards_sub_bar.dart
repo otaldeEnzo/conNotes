@@ -9,6 +9,7 @@ enum CardTypePreset {
   generalMarkdownLatex,
   media,
   pdf,
+  graph,
 }
 
 /// Sub-Barra de Criação de Cards no Canvas (100% Moscaro Glass).
@@ -59,6 +60,12 @@ class CardsSubBar extends StatelessWidget {
             'icon': 'pdf',
             'label': 'Card PDF STEM',
             'desc': 'Visualização contínua ou página única (Upload, Drag&Drop ou Ctrl+V)',
+          },
+          {
+            'preset': CardTypePreset.graph,
+            'icon': 'activity',
+            'label': 'Gráfico 2D/3D',
+            'desc': 'Plotador interativo de funções 2D e superfícies 3D',
           },
         ];
 

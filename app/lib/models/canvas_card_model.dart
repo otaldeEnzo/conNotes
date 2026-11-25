@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'card_annotation_models.dart';
+import 'graph_models.dart';
 
 /// Variável global para rastrear se algum campo de texto (bloco, título, etc) está sendo editado.
 /// Utilizada para impedir que atalhos globais (como Delete/Backspace) interfiram na digitação.
@@ -11,6 +12,7 @@ enum CardType {
   textLatex,
   media,
   pdf,
+  graph,
 }
 
 /// Modo de exibicao do documento PDF no card
@@ -174,6 +176,7 @@ class CanvasCardModel {
   double calculateMinWidth() {
     if (cardType == CardType.pdf) return 200.0;
     if (cardType == CardType.media) return 160.0;
+    if (cardType == CardType.graph) return 300.0;
     double minW = 280.0;
     final rawChunks = splitContentIntoBlocks(content);
     for (final chunk in rawChunks) {
@@ -271,6 +274,7 @@ class CanvasCardModel {
   double? sourceBoundsWidth;
   double? sourceBoundsHeight;
   String? casBlobHash;
+  GraphCardData? graphData;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -327,6 +331,7 @@ class CanvasCardModel {
     this.sourceBoundsWidth,
     this.sourceBoundsHeight,
     this.casBlobHash,
+    this.graphData,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -348,6 +353,9 @@ class CanvasCardModel {
 
   /// Indica se o card e do tipo PDF
   bool get isPdf => cardType == CardType.pdf;
+
+  /// Indica se o card e do tipo Grafico 2D/3D
+  bool get isGraph => cardType == CardType.graph;
 
   /// Retorna os IDs de tracos vinculados a uma pagina especifica do PDF
   List<String> getStrokesForPage(int pageNumber) {
@@ -398,6 +406,10 @@ class CanvasCardModel {
 
     if (cardType == CardType.media) {
       return 100.0;
+    }
+
+    if (cardType == CardType.graph) {
+      return 280.0;
     }
 
     if (cardType == CardType.pdf) {
@@ -866,6 +878,7 @@ class CanvasCardModel {
     double? sourceBoundsWidth,
     double? sourceBoundsHeight,
     String? casBlobHash,
+    GraphCardData? graphData,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -936,6 +949,7 @@ class CanvasCardModel {
       sourceBoundsWidth: sourceBoundsWidth ?? this.sourceBoundsWidth,
       sourceBoundsHeight: sourceBoundsHeight ?? this.sourceBoundsHeight,
       casBlobHash: casBlobHash ?? this.casBlobHash,
+      graphData: graphData ?? this.graphData,
       pageAttachedStrokeIds: (pageAttachedStrokeIds ?? this.pageAttachedStrokeIds)
           .map((k, v) => MapEntry(k, List<String>.from(v))),
       excludedPageIndices:
@@ -1011,6 +1025,7 @@ class CanvasCardModel {
         (page, rot) => MapEntry(page.toString(), rot),
       ),
       'pageOrder': pageOrder,
+      if (graphData != null) 'graphData': graphData!.toJson(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -1124,8 +1139,17 @@ class CanvasCardModel {
       defaultTitle = 'Media';
     } else if (parsedType == CardType.pdf) {
       defaultTitle = 'PDF STEM';
+    } else if (parsedType == CardType.graph) {
+      defaultTitle = 'Gráfico STEM';
     } else {
       defaultTitle = 'Card STEM';
+    }
+
+    GraphCardData? parsedGraphData;
+    if (map['graphData'] is Map<String, dynamic>) {
+      parsedGraphData = GraphCardData.fromJson(map['graphData'] as Map<String, dynamic>);
+    } else if (map['graphData'] is Map) {
+      parsedGraphData = GraphCardData.fromJson(Map<String, dynamic>.from(map['graphData'] as Map));
     }
 
     return CanvasCardModel(
@@ -1179,6 +1203,7 @@ class CanvasCardModel {
       sourceBoundsWidth: (map['sourceBoundsWidth'] as num?)?.toDouble(),
       sourceBoundsHeight: (map['sourceBoundsHeight'] as num?)?.toDouble(),
       casBlobHash: map['casBlobHash']?.toString(),
+      graphData: parsedGraphData,
       pageAttachedStrokeIds: parsedPageAttachedStrokes,
       excludedPageIndices: parsedExcludedPages,
       bookmarkedPages: parsedBookmarkedPages,

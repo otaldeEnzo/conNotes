@@ -1,3 +1,4 @@
 git pull origin main
 
-flutter run -d SM
+call flutter run -d SM
+cmd /k

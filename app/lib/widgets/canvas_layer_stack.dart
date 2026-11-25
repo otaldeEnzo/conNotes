@@ -60,6 +60,7 @@ class CanvasLayerStack extends StatelessWidget {
   final ValueChanged<CanvasCardModel>? onExtractLatex;
   final void Function(List<InkStroke> finalStrokes, String cardId)? onSyncCardStrokes;
   final void Function(String masterCardId, int pageNumber, String? text, [CanvasCardModel? sourceCard])? onJumpToPdfSource;
+  final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
 
   const CanvasLayerStack({
     super.key,
@@ -103,6 +104,7 @@ class CanvasLayerStack extends StatelessWidget {
     this.onExtractLatex,
     this.onSyncCardStrokes,
     this.onJumpToPdfSource,
+    this.onHoverGraphPlotAreaChanged,
   });
 
   @override
@@ -342,6 +344,7 @@ class CanvasLayerStack extends StatelessWidget {
             onExtractLatex: onExtractLatex,
             onSyncCardStrokes: onSyncCardStrokes,
             onJumpToPdfSource: onJumpToPdfSource,
+            onHoverGraphPlotAreaChanged: onHoverGraphPlotAreaChanged,
           ),
 
         // Camada 8.5: Traço Ativo da Caneta (Zero Widget Rebuild — repinta direto no RenderObject a 180+ FPS)

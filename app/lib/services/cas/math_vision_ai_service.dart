@@ -36,6 +36,29 @@ class MathVisionAiService {
     final available = AiServiceBridge.instance.getAvailableModels(settings);
     if (available.isEmpty) return null;
 
+    // Prioriza modelos rápidos e econômicos para OCR matemático (evita 429/custo em modelos pesados como Argon).
+    const fastPriorityIds = [
+      'gemini-2.5-flash',
+      'gemini-2.0-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash-lite',
+      'claude-3-5-haiku-latest',
+      'gpt-4o-mini',
+    ];
+    for (final fastId in fastPriorityIds) {
+      final match = available.where((m) => m.id == fastId);
+      if (match.isNotEmpty) return match.first;
+    }
+
+    final cheapMatch = available.where((m) {
+      final id = m.id.toLowerCase();
+      return id.contains('flash-lite') ||
+          id.contains('flash') ||
+          id.contains('haiku') ||
+          id.contains('mini');
+    });
+    if (cheapMatch.isNotEmpty) return cheapMatch.first;
+
     final preferredId = settings.activeAiModelId.trim().isNotEmpty
         ? settings.activeAiModelId.trim()
         : settings.selectedAiModelId.trim();
@@ -105,6 +128,10 @@ class MathVisionAiService {
     // Rejeita mensagens de erro ou truncamento retornadas como texto pelo provedor de streaming
     final lower = s.toLowerCase();
     if (lower.startsWith('falha na conexão') ||
+        lower.startsWith('o modelo') ||
+        lower.contains('temporariamente indispon') ||
+        lower.contains('status 404') ||
+        lower.contains('status 429') ||
         lower.startsWith('erro no servidor') ||
         lower.startsWith('ollama não encontrado') ||
         lower.startsWith('erro ao conectar') ||

@@ -9,6 +9,9 @@ import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../models/canvas_card_model.dart';
+import '../models/graph_models.dart';
+import 'graph/graph_card_widget.dart';
+import 'graph/graph_equations_panel.dart';
 import 'card_format_floating_pill.dart';
 import 'canvas_card_media_view.dart';
 import 'media_card_floating_pill.dart';
@@ -57,6 +60,7 @@ class CanvasCardWidget extends StatefulWidget {
   final String activeTool;
   final void Function(List<InkStroke> finalStrokes, String cardId)? onSyncCardStrokes;
   final void Function(String masterCardId, int pageNumber, String? text, [CanvasCardModel? sourceCard])? onJumpToPdfSource;
+  final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
 
   const CanvasCardWidget({
     super.key,
@@ -81,6 +85,7 @@ class CanvasCardWidget extends StatefulWidget {
     this.activeTool = 'pen',
     this.onSyncCardStrokes,
     this.onJumpToPdfSource,
+    this.onHoverGraphPlotAreaChanged,
   });
 
   @override
@@ -111,6 +116,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   static final _fallbackZoomNotifier = ValueNotifier<double>(1.0);
   CardActiveTextStyles _activeStyles = const CardActiveTextStyles();
   bool get _shouldShowFloatingPill =>
+      widget.card.cardType != CardType.graph &&
       widget.isPrimarySelected &&
       !widget.card.isProcessing &&
       widget.isSelected &&
@@ -502,7 +508,9 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   void _submitTitle() {
     globalIsEditingText = false;
     final clean = _titleController.text.trim();
-    final defaultTitle = widget.card.cardType == CardType.pdf ? 'Documento PDF' : 'Card STEM';
+    final defaultTitle = widget.card.cardType == CardType.pdf
+        ? 'Documento PDF'
+        : (widget.card.cardType == CardType.graph ? 'Gráfico STEM' : 'Card STEM');
     widget.onUpdateCard(widget.card.copyWith(title: clean.isNotEmpty ? clean : defaultTitle));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -725,6 +733,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           final isCollapsed = widget.card.isCollapsed;
           final isMediaCard = widget.card.cardType == CardType.media;
           final isPdfCard = widget.card.cardType == CardType.pdf;
+          final isGraphCard = widget.card.cardType == CardType.graph;
           final isProcessing = widget.card.isProcessing;
 
           final cardBody = !isCollapsed
@@ -732,7 +741,18 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                   ? (widget.card.content.trim().isNotEmpty
                       ? CardStreamingPreviewView(content: widget.card.content)
                       : const CardProcessingView())
-                  : (isPdfCard
+                  : (isGraphCard
+                      ? GraphCardWidget(
+                          data: widget.card.graphData ?? GraphCardData.initial(),
+                          isSelected: isSelected,
+                          onHoverPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
+                          onChanged: (nextGraphData) {
+                            widget.onUpdateCard(
+                              widget.card.copyWith(graphData: nextGraphData),
+                            );
+                          },
+                        )
+                      : (isPdfCard
                       ? CanvasCardPdfView(
                           card: widget.card,
                           isSelected: isSelected,
@@ -863,7 +883,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                 );
                                 widget.onAddCard?.call(newCard);
                               },
-                            ))))
+                            )))))
               : const SizedBox.shrink();
 
           Widget frameBuilder(BuildContext context, Size currentSize, [Widget? resizeHandle]) {
@@ -1245,10 +1265,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                                          left: placement.screenOffset.dx,
                                          top: placement.screenOffset.dy,
-                                         child: Material(
-                                           color: Colors.transparent,
-                                           child: pillBody,
-                                         ),
+                                         child: pillBody,
                                        ),
                                      ],
                                    );
@@ -1280,6 +1297,57 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                               widget.onUpdateCard(widget.card.copyWith(bookmarkedPages: bookmarks));
                             },
                             onClose: () => setState(() => _isPdfTocOpen = false),
+                          ),
+                        ),
+
+                      if (isSelected &&
+                          isGraphCard &&
+                          !isCollapsed &&
+                          (widget.card.graphData?.showEquationsPanel ?? true))
+                        Positioned(
+                          key: ValueKey('graph_equations_subcard_${widget.card.id}'),
+                          top: 60.0,
+                          left: currentSize.width + 12.0,
+                          width: 290.0,
+                          height: cardBodyHeight,
+                          child: MouseRegion(
+                            onEnter: (_) =>
+                                widget.onHoverGraphPlotAreaChanged?.call(true),
+                            onExit: (_) =>
+                                widget.onHoverGraphPlotAreaChanged?.call(false),
+                            child: Listener(
+                              behavior: HitTestBehavior.opaque,
+                              onPointerDown: (_) =>
+                                  widget.onHoverGraphPlotAreaChanged?.call(true),
+                              child: GraphEquationsPanel(
+                                data: widget.card.graphData ??
+                                    GraphCardData.initial(),
+                                compact: true,
+                                onChanged: (nextGraphData) {
+                                  widget.onUpdateCard(
+                                    widget.card.copyWith(graphData: nextGraphData),
+                                  );
+                                },
+                                onClose: () {
+                                  final g = widget.card.graphData ??
+                                      GraphCardData.initial();
+                                  widget.onHoverGraphPlotAreaChanged?.call(false);
+                                  widget.onUpdateCard(
+                                    widget.card.copyWith(
+                                      graphData: g.copyWith(
+                                        showEquationsPanel: false,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ).moscaroV2(
+                                borderRadius: 14.0,
+                                enableBlur: MoscaroTokens.enableCardsBlur &&
+                                    MoscaroTokens.blurSigma > 0,
+                                blurSigma: MoscaroTokens.blurSigma,
+                                padding: EdgeInsets.zero,
+                              ),
+                            ),
                           ),
                         ),
 
@@ -1548,8 +1616,94 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                     ),
                     child: Row(
                       children: [
-                        SvgIcon(name: 'image', size: 13, color: themeAccent),
+                        SvgIcon(
+                          name: widget.card.isGraph ? 'activity' : 'image',
+                          size: 13,
+                          color: themeAccent,
+                        ),
                         const SizedBox(width: 6),
+                        if (widget.card.isGraph) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: themeAccent.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              (widget.card.graphData?.is3D ?? false)
+                                  ? '3D'
+                                  : '2D',
+                              style: TextStyle(
+                                color: themeAccent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              () {
+                                final visible = (widget.card.graphData?.series ??
+                                        const <GraphSeries>[])
+                                    .where((s) =>
+                                        s.isVisible &&
+                                        s.expression.trim().isNotEmpty)
+                                    .map((s) => s.expression.trim())
+                                    .toList();
+                                return visible.isEmpty
+                                    ? 'Gráfico STEM'
+                                    : visible.join('  •  ');
+                              }(),
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.2,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () {
+                              final g = widget.card.graphData ??
+                                  GraphCardData.initial();
+                              widget.onUpdateCard(
+                                widget.card.copyWith(
+                                  graphData: g.copyWith(
+                                    showEquationsPanel: !g.showEquationsPanel,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (widget.card.graphData
+                                            ?.showEquationsPanel ??
+                                        false)
+                                    ? themeAccent.withValues(alpha: 0.18)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: SvgIcon(
+                                name: 'cas_math',
+                                size: 13,
+                                color: (widget.card.graphData
+                                            ?.showEquationsPanel ??
+                                        false)
+                                    ? themeAccent
+                                    : textSecondary,
+                              ),
+                            ),
+                          ),
+                        ] else
                         Expanded(
                           child: _isEditingTitle
                               ? Container(
@@ -1650,7 +1804,13 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                 ),
                 child: Row(
                   children: [
-                    SvgIcon(name: 'pin', size: 14, color: widget.card.isPinned ? const Color(0xFFFF007A) : themeAccent),
+                    SvgIcon(
+                      name: widget.card.cardType == CardType.graph && !widget.card.isPinned
+                          ? 'activity'
+                          : 'pin',
+                      size: 14,
+                      color: widget.card.isPinned ? const Color(0xFFFF007A) : themeAccent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _isEditingTitle
