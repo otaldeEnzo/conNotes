@@ -15,7 +15,10 @@ import '../theme/moscaro_v2_tokens.dart';
 import '../models/canvas_card_model.dart';
 import '../services/canvas_clipboard_service.dart';
 import '../services/media_compression_service.dart';
+import 'package:flutter/gestures.dart';
 import 'mermaid_diagram_painter_view.dart';
+import '../models/graph_models.dart';
+import 'graph/graph_canvas_view.dart';
 import 'moscaro_rich_text_controller.dart';
 import 'card_slash_command_popover.dart';
 import 'card_format_floating_pill.dart';
@@ -39,6 +42,7 @@ enum BlockType {
   latexBlock,
   codeBlock,
   mermaidBlock,
+  graphBlock,
   calloutBlock,
   mediaBlock,
   markdownText,
@@ -61,6 +65,41 @@ class ParsedContentBlock {
 }
 
 /// Renderizador de Conteúdo por Blocos no Estilo Notion / Obsidian (Live Preview + Moscaro Theme).
+GraphCardData _parseEmbeddedGraphBlock(String raw) {
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is Map<String, dynamic>) {
+      final is3D = decoded['is3D'] == true;
+      final expr = decoded['expression']?.toString().trim();
+      final exprs = (decoded['expressions'] as List?)
+          ?.map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (exprs != null && exprs.isNotEmpty) {
+        final base = GraphCardData.initial(
+          expression: exprs.first,
+          is3D: is3D,
+        );
+        if (exprs.length == 1) return base;
+        final extra = <GraphSeries>[];
+        for (var i = 1; i < exprs.length; i++) {
+          extra.add(
+            GraphCardData.initial(
+              expression: exprs[i],
+              is3D: is3D,
+            ).series.first,
+          );
+        }
+        return base.copyWith(series: [...base.series, ...extra]);
+      }
+      if (expr != null && expr.isNotEmpty) {
+        return GraphCardData.initial(expression: expr, is3D: is3D);
+      }
+    }
+  } catch (_) {}
+  return GraphCardData.initial(expression: raw);
+}
+
 class MarkdownLatexBlockView extends StatefulWidget {
   final CanvasCardModel card;
   final ValueChanged<String> onContentChanged;
@@ -413,6 +452,8 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       // Blocos vazios são preservados para suportar linhas e blocos em branco!
       if (_isMediaBlock(trimmed)) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mediaBlock, rawText: chunk));
+      } else if (trimmed.startsWith('```graph') || trimmed.startsWith('```plot')) {
+        resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.graphBlock, rawText: trimmed, language: 'graph'));
       } else if (trimmed.startsWith('```mermaid')) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mermaidBlock, rawText: trimmed, language: 'mermaid'));
       } else if (trimmed.startsWith('```')) {
@@ -2336,6 +2377,46 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         return _buildLatexBlockView(block, isLight, themeAccent, textPrimary, fontSize);
       case BlockType.codeBlock:
         return _buildCodeBlockView(block, isLight, themeAccent, textPrimary, fontSize);
+      case BlockType.graphBlock:
+        final inner = block.rawText
+            .replaceFirst(RegExp(r'^```(?:graph|plot)\s*\n?'), '')
+            .replaceFirst(RegExp(r'\n?```\s*$'), '')
+            .trim();
+        var graphData = _parseEmbeddedGraphBlock(inner);
+        return Container(
+          height: 240,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: MoscaroTokens.glassTint,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: themeAccent.withValues(alpha: 0.35),
+              width: 1.0,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: StatefulBuilder(
+            builder: (context, setGraphState) {
+              return Listener(
+                onPointerSignal: (event) {
+                  if (event is PointerScrollEvent) {
+                    GestureBinding.instance.pointerSignalResolver
+                        .register(event, (_) {});
+                  }
+                },
+                child: GraphCanvasView(
+                  data: graphData,
+                  interactive: true,
+                  onChanged: (next) {
+                    setGraphState(() {
+                      graphData = next;
+                    });
+                  },
+                ),
+              );
+            },
+          ),
+        );
       case BlockType.mermaidBlock:
         return MermaidDiagramPainterView(
           mermaidCode: block.rawText,

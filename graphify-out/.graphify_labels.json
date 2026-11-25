@@ -98,7 +98,6 @@
   "134": "extract-colors.cjs",
   "135": "validate-asset.cjs",
   "137": "design_system.py",
-  "139": "movable_toolbar_container.dart",
   "140": "mermaid_diagram_painter_view.dart",
   "141": "Building Dart CLI Applications",
   "142": "TileManager",

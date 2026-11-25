@@ -34,7 +34,8 @@ class AiServiceBridge {
     buffer.writeln('   - Quando o usuário pedir para "gerar uma imagem", "desenhar", "ilustrar", "esboçar" ou visualizar um conceito ou problema STEM:');
     buffer.writeln('   - NUNCA diga simplesmente que você "não consegue gerar imagens".');
     buffer.writeln('   - Para fluxos, relações conceituais, topologias e estruturas: gere OBRIGATORIAMENTE um bloco ```mermaid ... ```.');
-    buffer.writeln('   - Para figuras geométricas, fios e curvas no espaço/plano, eixos cartesianos, forças, vetores e esquemas físicos: gere OBRIGATORIAMENTE uma ilustração gráfica vetorial completa em bloco ```svg ... ``` com viewBox apropriado (ex: viewBox="0 0 500 350"), linhas nítidas, rótulos de texto explicativos legíveis e contraste moderno. O conNotes renderiza o código SVG nativamente como imagem gráfica.');
+    buffer.writeln('   - Para QUALQUER gráfico matemático 2D/3D (funções, inequações, integrais, superfícies, curvas, séries): gere OBRIGATORIAMENTE um bloco ```graph ... ``` com JSON válido no formato {"expression": "sin(x)", "is3D": false} (ou {"expressions": ["x^2", "2*x"], "is3D": false}). NUNCA gere gráficos de funções em ```svg, a menos que o usuário peça explicitamente por SVG.');
+    buffer.writeln('   - Para figuras geométricas, esquemas físicos, circuitos, forças e vetores (e somente quando NÃO for gráfico de função ou quando o usuário pedir SVG): gere uma ilustração vetorial em bloco ```svg ... ``` com viewBox apropriado (ex: viewBox="0 0 500 350").');
 
     if (settings.enableAiSocraticMode) {
       buffer.writeln('8. Modo Socrático: Guie o estudante com dicas passo a passo e perguntas reflexivas em problemas de exatas.');

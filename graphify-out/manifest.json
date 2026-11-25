@@ -510,9 +510,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/ai_service_bridge.dart": {
-    "mtime": 1795460252.9244728,
-    "seen": 1795460969.8632202,
-    "ast_hash": "865b4c7a7727263b46ca5bcbb3b2f080",
+    "mtime": 1795643113.077718,
+    "seen": 1795643143.026345,
+    "ast_hash": "4f524eaff2562c28d95d57c00827c600",
     "semantic_hash": ""
   },
   "app/lib/services/cards_telemetry_controller.dart": {
@@ -624,9 +624,9 @@
     "semantic_hash": "e50426b81c7170ae7c744426c72931bb"
   },
   "app/lib/widgets/ai_message_bubble_view.dart": {
-    "mtime": 1795031516.0108747,
-    "seen": 1795031779.6959472,
-    "ast_hash": "5dd25b168a4cc9814dbc550517ad1138",
+    "mtime": 1795644058.7626705,
+    "seen": 1795644266.3448489,
+    "ast_hash": "afb4d4eccedf207382b4e162dbf91f67",
     "semantic_hash": ""
   },
   "app/lib/widgets/ai_model_selector_pill.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1795641434.381992,
-    "seen": 1795641486.6618686,
-    "ast_hash": "0b2a5378ce6974260e77a951d814a93f",
+    "mtime": 1795644846.407887,
+    "seen": 1795644875.7653081,
+    "ast_hash": "71ebf526bd028fa06cf8c50f8e41aedf",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -894,9 +894,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/markdown_latex_block_view.dart": {
-    "mtime": 1795031034.3198738,
-    "seen": 1795031779.6961057,
-    "ast_hash": "e6ba0a3773bc7c1e4291e804f3fde3c4",
+    "mtime": 1795644485.977978,
+    "seen": 1795644875.7654362,
+    "ast_hash": "fafb5ab206d54e829202dbffaf0602ae",
     "semantic_hash": ""
   },
   "app/lib/widgets/media_card_floating_pill.dart": {
@@ -1110,9 +1110,9 @@
     "semantic_hash": "ac460e2bfd1dc6ee2054fd314adad299"
   },
   "app/lib/widgets/svg_icon.dart": {
-    "mtime": 1795493550.1378512,
-    "seen": 1795493626.6320279,
-    "ast_hash": "9fe7342aba6e16336172158f57b7c0cd",
+    "mtime": 1795642385.8374572,
+    "seen": 1795642424.638194,
+    "ast_hash": "b98b4c0a2fc6f6b49c8d73081a789c45",
     "semantic_hash": ""
   },
   "app/lib/widgets/theme_bg_type_selector.dart": {
@@ -1470,9 +1470,9 @@
     "semantic_hash": ""
   },
   "app/assets/icons/ai.svg": {
-    "mtime": 1786539844.1049676,
-    "seen": 1794716577.6140723,
-    "ast_hash": "cdf286a741e1c0ae923e7f7900a2f2fc",
+    "mtime": 1795642255.6256814,
+    "seen": 1795642424.6414247,
+    "ast_hash": "3eb2b7599f25c892b21d76eec80126f3",
     "semantic_hash": ""
   },
   "app/assets/icons/duplicate.svg": {

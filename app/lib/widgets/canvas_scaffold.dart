@@ -2761,7 +2761,18 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       onJumpToPdfSource: _handleJumpToPdfSource,
                       onHoverGraphPlotAreaChanged: (hovering) {
                         if (_isHoveringGraphPlotArea != hovering) {
-                          setState(() => _isHoveringGraphPlotArea = hovering);
+                          if (WidgetsBinding.instance.schedulerPhase !=
+                              SchedulerPhase.idle) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted &&
+                                  _isHoveringGraphPlotArea != hovering) {
+                                setState(
+                                    () => _isHoveringGraphPlotArea = hovering);
+                              }
+                            });
+                          } else {
+                            setState(() => _isHoveringGraphPlotArea = hovering);
+                          }
                         }
                       },
                     ),
@@ -3829,8 +3840,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, targetWidth, targetHeight));
 
-    // Modo Documento de Alto Contraste: Fundo Branco (#FFFFFF) com traços escuros nítidos para OCR/Visão da IA
-    canvas.drawRect(Rect.fromLTWH(0, 0, targetWidth, targetHeight), Paint()..color = Colors.white);
+    // Fundo escuro matching o canvas para que traços brancos e neon fiquem nítidos para a Visão da IA
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, targetWidth, targetHeight),
+      Paint()..color = const Color(0xFF0D0E12),
+    );
     canvas.scale(scale, scale);
     canvas.translate(-paddedBounds.left, -paddedBounds.top);
 
@@ -3881,8 +3895,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, targetWidth, targetHeight));
 
-    // Modo Documento de Alto Contraste: Fundo Branco (#FFFFFF) com traços escuros nítidos para OCR/Visão da IA
-    canvas.drawRect(Rect.fromLTWH(0, 0, targetWidth, targetHeight), Paint()..color = Colors.white);
+    // Fundo escuro matching o canvas para que traços brancos e neon fiquem nítidos para a Visão da IA
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, targetWidth, targetHeight),
+      Paint()..color = const Color(0xFF0D0E12),
+    );
     canvas.scale(scale, scale);
     canvas.translate(-paddedBounds.left, -paddedBounds.top);
 
@@ -4169,10 +4186,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
+      final dstRect = Rect.fromLTWH(
+        0,
+        0,
+        screenRect.width * pixelRatio,
+        screenRect.height * pixelRatio,
+      );
+      canvas.drawRect(dstRect, Paint()..color = const Color(0xFF0D0E12));
       canvas.drawImageRect(
         fullImage,
         cropRect,
-        Rect.fromLTWH(0, 0, screenRect.width * pixelRatio, screenRect.height * pixelRatio),
+        dstRect,
         Paint(),
       );
       final picture = recorder.endRecording();
@@ -4409,9 +4433,24 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     const double cardWidth = 440.0;
     final formattedContent = blocks.join('\n---\n');
 
+    String cardTitle = 'Resposta IA';
+    final msgIdx = _aiMessages.indexWhere((m) => m.id == message.id);
+    if (msgIdx > 0) {
+      for (var i = msgIdx - 1; i >= 0; i--) {
+        if (_aiMessages[i].role == AiMessageRole.user &&
+            _aiMessages[i].content.trim().isNotEmpty) {
+          final rawPrompt = _aiMessages[i].content.trim().replaceAll(RegExp(r'\s+'), ' ');
+          cardTitle = rawPrompt.length > 52
+              ? '${rawPrompt.substring(0, 49)}...'
+              : rawPrompt;
+          break;
+        }
+      }
+    }
+
     final tempCard = CanvasCardModel(
       id: 'card_ai_${DateTime.now().millisecondsSinceEpoch}',
-      title: 'IA: ${message.modelName ?? "STEM"}',
+      title: cardTitle,
       x: worldX,
       y: worldY,
       width: cardWidth,
@@ -4792,6 +4831,41 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     DevHubServer.instance.logAction('PNG de gráfico inserido no Canvas (${compressed.byteSize ~/ 1024} KB)');
   }
 
+  GraphCardData _parseAiGraphPayload(String raw) {
+    try {
+      final decoded = jsonDecode(raw.trim());
+      if (decoded is Map<String, dynamic>) {
+        final is3D = decoded['is3D'] == true;
+        final expr = decoded['expression']?.toString().trim();
+        final exprs = (decoded['expressions'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (exprs != null && exprs.isNotEmpty) {
+          final base = GraphCardData.initial(
+            expression: exprs.first,
+            is3D: is3D,
+          );
+          if (exprs.length == 1) return base;
+          final extra = <GraphSeries>[];
+          for (var i = 1; i < exprs.length; i++) {
+            extra.add(
+              GraphCardData.initial(
+                expression: exprs[i],
+                is3D: is3D,
+              ).series.first,
+            );
+          }
+          return base.copyWith(series: [...base.series, ...extra]);
+        }
+        if (expr != null && expr.isNotEmpty) {
+          return GraphCardData.initial(expression: expr, is3D: is3D);
+        }
+      }
+    } catch (_) {}
+    return GraphCardData.initial(expression: raw.trim());
+  }
+
   void _handleInsertAiMediaIntoCanvas(AiMediaDragData mediaData, [Offset? screenPosition]) {
     final note = _currentNote;
     if (note == null) return;
@@ -4803,7 +4877,20 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
     CanvasCardModel newCard;
 
-    if (mediaData.mediaType == 'mermaid') {
+    if (mediaData.mediaType == 'graph') {
+      final graphData = _parseAiGraphPayload(mediaData.rawContent);
+      newCard = CanvasCardModel(
+        id: 'card_graph_${DateTime.now().millisecondsSinceEpoch}',
+        title: mediaData.title.isNotEmpty ? mediaData.title : 'Gráfico STEM',
+        x: worldX,
+        y: worldY,
+        width: 460,
+        height: 360,
+        cardType: CardType.graph,
+        content: '',
+        graphData: graphData,
+      );
+    } else if (mediaData.mediaType == 'mermaid') {
       // Mermaid: Card de Texto vivo e editável com auto-fit exato
       final tempCard = CanvasCardModel(
         id: 'card_mermaid_${DateTime.now().millisecondsSinceEpoch}',

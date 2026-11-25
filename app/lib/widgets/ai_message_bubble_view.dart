@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/ai_message_model.dart';
+import '../models/graph_models.dart';
+import 'graph/graph_canvas_view.dart';
 import 'ai/ai_canvas_insert_button.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -541,6 +544,41 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     );
   }
 
+  GraphCardData _parseAiGraphBlock(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) {
+        final is3D = decoded['is3D'] == true;
+        final expr = decoded['expression']?.toString().trim();
+        final exprs = (decoded['expressions'] as List?)
+            ?.map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (exprs != null && exprs.isNotEmpty) {
+          final base = GraphCardData.initial(
+            expression: exprs.first,
+            is3D: is3D,
+          );
+          if (exprs.length == 1) return base;
+          final extra = <GraphSeries>[];
+          for (var i = 1; i < exprs.length; i++) {
+            extra.add(
+              GraphCardData.initial(
+                expression: exprs[i],
+                is3D: is3D,
+              ).series.first,
+            );
+          }
+          return base.copyWith(series: [...base.series, ...extra]);
+        }
+        if (expr != null && expr.isNotEmpty) {
+          return GraphCardData.initial(expression: expr, is3D: is3D);
+        }
+      }
+    } catch (_) {}
+    return GraphCardData.initial(expression: raw);
+  }
+
   String _getCardTypeName(InferredCardType type) {
     switch (type) {
       case InferredCardType.mermaidDiagram:
@@ -651,6 +689,146 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
 
         // Se o bloco estiver vazio e não estiver em streaming (ou já foi fechado vazio), ignora para evitar retângulos pretos vazios
         if (code.trim().isEmpty && (!isStreaming || isCodeClosed)) {
+          continue;
+        }
+
+        // Renderizador especializado para Gráficos Nativos 2D/3D (```graph / ```plot)
+        if (lang.toLowerCase() == 'graph' || lang.toLowerCase() == 'plot') {
+          final trimmedGraph = code.trim();
+          if (trimmedGraph.isNotEmpty) {
+            var graphData = _parseAiGraphBlock(trimmedGraph);
+            commitBlock(
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: MoscaroTokens.glassTint,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.35),
+                    width: 1.0,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          SvgIcon(name: 'activity', size: 13, color: accent),
+                          const SizedBox(width: 6),
+                          Text(
+                            graphData.is3D ? 'Gráfico 3D Nativo' : 'Gráfico 2D Nativo',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: MoscaroTokens.textPrimary,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (widget.onInsertMediaIntoCanvas != null)
+                            AiCanvasInsertButton<AiMediaDragData>(
+                              data: AiMediaDragData(
+                                mediaType: 'graph',
+                                rawContent: trimmedGraph,
+                                title: graphData.is3D
+                                    ? 'Gráfico 3D'
+                                    : 'Gráfico 2D',
+                              ),
+                              label: 'Inserir Gráfico',
+                              dragFeedbackLabel: graphData.is3D
+                                  ? 'Solte para criar Gráfico 3D'
+                                  : 'Solte para criar Gráfico 2D',
+                              iconName: 'grid',
+                              accentColor: accent,
+                              glassColor: MoscaroTokens.glassTint,
+                              textPrimaryColor: MoscaroTokens.textPrimary,
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                widget.onInsertMediaIntoCanvas?.call(
+                                  AiMediaDragData(
+                                    mediaType: 'graph',
+                                    rawContent: trimmedGraph,
+                                    title: graphData.is3D
+                                        ? 'Gráfico 3D'
+                                        : 'Gráfico 2D',
+                                  ),
+                                );
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SvgIcon(
+                                      name: 'grid',
+                                      size: 11,
+                                      color: accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Inserir Gráfico',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: 220,
+                      child: StatefulBuilder(
+                        builder: (context, setGraphState) {
+                          return Listener(
+                            onPointerSignal: (event) {
+                              if (event is PointerScrollEvent) {
+                                GestureBinding.instance.pointerSignalResolver
+                                    .register(event, (_) {});
+                              }
+                            },
+                            child: GraphCanvasView(
+                              data: graphData,
+                              interactive: true,
+                              onChanged: (next) {
+                                setGraphState(() {
+                                  graphData = next;
+                                });
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              i,
+              isComplete: isCodeClosed,
+            );
+          }
           continue;
         }
 
