@@ -61,6 +61,8 @@ class CanvasCardWidget extends StatefulWidget {
   final void Function(List<InkStroke> finalStrokes, String cardId)? onSyncCardStrokes;
   final void Function(String masterCardId, int pageNumber, String? text, [CanvasCardModel? sourceCard])? onJumpToPdfSource;
   final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
+  final void Function(CanvasCardModel card, double? rawX, double? rawY)?
+      onDragPositionPreview;
 
   const CanvasCardWidget({
     super.key,
@@ -86,6 +88,7 @@ class CanvasCardWidget extends StatefulWidget {
     this.onSyncCardStrokes,
     this.onJumpToPdfSource,
     this.onHoverGraphPlotAreaChanged,
+    this.onDragPositionPreview,
   });
 
   @override
@@ -559,6 +562,13 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     if (_isEditingTitle || widget.card.isPinned || _dragStartPos == null) return;
     _currentMouseGlobalPos = globalPosition;
     _updateCardDragPosition();
+    if (_initialCardX != null && _initialCardY != null && _currentDelta != null) {
+      widget.onDragPositionPreview?.call(
+        widget.card,
+        _initialCardX! + _currentDelta!.dx,
+        _initialCardY! + _currentDelta!.dy,
+      );
+    }
   }
 
   void _onHeaderPointerDown(PointerDownEvent event) {
@@ -595,6 +605,9 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
   void _onHeaderPanUpdate(DragUpdateDetails details) {
     if (_dragStartPos == null) return;
+    if (_showFloatingPillNotifier.value) {
+      _showFloatingPillNotifier.value = false;
+    }
     _updateDragAt(details.globalPosition);
   }
 
@@ -649,6 +662,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
   void _finishHeaderDrag() {
     if (_dragStartPos == null) return;
+    if (widget.isSelected && !_showFloatingPillNotifier.value) {
+      _showFloatingPillNotifier.value = true;
+    }
+    widget.onDragPositionPreview?.call(widget.card, null, null);
     widget.panNotifier?.removeListener(_onCanvasTransformDuringDrag);
     widget.zoomNotifier?.removeListener(_onCanvasTransformDuringDrag);
 
@@ -721,9 +738,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           ),
         );
       },
-      child: ListenableBuilder(
-        listenable: MoscaroThemeController.instance,
-        builder: (context, _) {
+      child: RepaintBoundary(
+        child: ListenableBuilder(
+          listenable: MoscaroThemeController.instance,
+          builder: (context, _) {
           final isLight = MoscaroTokens.isLight;
           final themeAccent = MoscaroTokens.auroraBlue;
           final textPrimary = MoscaroTokens.textPrimary;
@@ -1386,6 +1404,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           builder: frameBuilder,
         );
       },
+      ),
     ),
   );
 }

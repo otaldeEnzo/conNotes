@@ -672,15 +672,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_card_widget.dart": {
-    "mtime": 1795578566.404923,
-    "seen": 1795578605.4002244,
-    "ast_hash": "d8caee8682346ed13ade3fb8840523b3",
+    "mtime": 1795650036.4150674,
+    "seen": 1795658994.2654917,
+    "ast_hash": "bbbfe647fd2112dea0c3c436c6e450f3",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_cards_layer.dart": {
-    "mtime": 1795561086.5916228,
-    "seen": 1795561287.3422618,
-    "ast_hash": "b257c6c7062e21bc6802922cf7786ac0",
+    "mtime": 1795647859.0543377,
+    "seen": 1795647900.6186643,
+    "ast_hash": "04333c54659920140746d87446a62d37",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_dot_grid_painter.dart": {
@@ -702,9 +702,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_layer_stack.dart": {
-    "mtime": 1795561091.2190163,
-    "seen": 1795561287.3422759,
-    "ast_hash": "a5ccd77714f119968d4e91ffed3b0aad",
+    "mtime": 1795659256.773107,
+    "seen": 1795659590.316188,
+    "ast_hash": "481225d09020ed862fa0b771a926012d",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_layers.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1795644846.407887,
-    "seen": 1795644875.7653081,
-    "ast_hash": "71ebf526bd028fa06cf8c50f8e41aedf",
+    "mtime": 1795836991.2652006,
+    "seen": 1795837026.9530752,
+    "ast_hash": "410a729cfa54ffa169fdc275020e01f1",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -14250,9 +14250,9 @@
     "semantic_hash": ""
   },
   "app/lib/models/graph_models.dart": {
-    "mtime": 1795638409.8910556,
-    "seen": 1795638445.080983,
-    "ast_hash": "f7f0999e695735b2eef39efc91be6c20",
+    "mtime": 1795646815.038915,
+    "seen": 1795647103.7079918,
+    "ast_hash": "55c737944ac8bd5c18e444a3b155fea7",
     "semantic_hash": ""
   },
   "app/lib/services/cas/graph_ffi_service.dart": {
@@ -14319,6 +14319,12 @@
     "mtime": 1795560710.3326652,
     "seen": 1795560789.7277946,
     "ast_hash": "cda71954d1b6d41d9d8821c9c7516dcf",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/canvas_snap_guides_overlay.dart": {
+    "mtime": 1795665696.8374178,
+    "seen": 1795665729.0765243,
+    "ast_hash": "2f8482f337bcf9f686bab85fe1a2d5bf",
     "semantic_hash": ""
   }
 }

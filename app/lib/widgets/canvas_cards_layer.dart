@@ -37,6 +37,8 @@ class CanvasCardsLayer extends StatefulWidget {
   final void Function(List<InkStroke> finalStrokes, String cardId)? onSyncCardStrokes;
   final void Function(String masterCardId, int pageNumber, String? text, [CanvasCardModel? sourceCard])? onJumpToPdfSource;
   final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
+  final void Function(CanvasCardModel card, double? rawX, double? rawY)?
+      onDragPositionPreview;
 
   const CanvasCardsLayer({
     super.key,
@@ -46,6 +48,7 @@ class CanvasCardsLayer extends StatefulWidget {
     this.onSyncCardStrokes,
     this.onJumpToPdfSource,
     this.onHoverGraphPlotAreaChanged,
+    this.onDragPositionPreview,
     required this.selectedCardId,
     this.selectionState = const SelectionState(),
     this.getSelectionState,
@@ -386,6 +389,7 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
           onSyncCardStrokes: widget.onSyncCardStrokes,
           onJumpToPdfSource: widget.onJumpToPdfSource,
           onHoverGraphPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
+        onDragPositionPreview: widget.onDragPositionPreview,
         );
 
         if (widget.selectionUpdateNotifier != null) {

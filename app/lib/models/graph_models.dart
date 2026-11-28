@@ -147,6 +147,7 @@ class GraphSeries {
     return {
       'id': id,
       'expression': expression,
+      if (resolvedExpression != null) 'resolvedExpression': resolvedExpression,
       'expressionY': expressionY,
       'expressionZ': expressionZ,
       'mode': mode.name,
@@ -185,6 +186,7 @@ class GraphSeries {
     return GraphSeries(
       id: (json['id'] as String?) ?? 'series_1',
       expression: (json['expression'] as String?) ?? '',
+      resolvedExpression: json['resolvedExpression'] as String?,
       expressionY: json['expressionY'] as String?,
       expressionZ: json['expressionZ'] as String?,
       mode: GraphMode.fromName(json['mode'] as String?),

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:async';
+import 'canvas_snap_guides_overlay.dart';
 import '../services/ai/home_ai_chat_controller.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -166,6 +167,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   bool _isSelectingAreaForCas = false;
   bool _isRecognizingCas = false;
   bool _isPlottingLasso = false;
+  final ValueNotifier<({double? x, double? y})> _snapGuidesNotifier =
+      ValueNotifier((x: null, y: null));
+  Timer? _snapGuideClearTimer;
+  Offset? _lastSnapPreviewPos;
+  int _lastSnapPreviewMs = 0;
   MathRegionSelection? _activeCasSelection;
   MathRecognitionResult? _activeCasRecognition;
   Offset? _casPopoverOffset;
@@ -2627,6 +2633,45 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               _canvasUpdateNotifier.value++;
                             }
 
+                            if ((updated.x != prev.x || updated.y != prev.y) &&
+                                HardwareKeyboard.instance.isAltPressed) {
+                              final screenSize = MediaQuery.sizeOf(context);
+                              final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+                              final viewportWorld = Rect.fromLTWH(
+                                -_panOffset.dx / safeZoom,
+                                -_panOffset.dy / safeZoom,
+                                screenSize.width / safeZoom,
+                                screenSize.height / safeZoom,
+                              );
+                              final visibleCards = n.cards.where((c) {
+                                final r = Rect.fromLTWH(c.x, c.y, c.width, c.height);
+                                return viewportWorld.overlaps(r);
+                              }).toList();
+                              final snap = CanvasSnapGuides.computeSnap(
+                                movingCard: updated,
+                                rawX: updated.x,
+                                rawY: updated.y,
+                                otherCards: visibleCards,
+                              );
+                              updated = updated.copyWith(x: snap.x, y: snap.y);
+                              _snapGuidesNotifier.value = (
+                                x: snap.verticalGuideX,
+                                y: snap.horizontalGuideY,
+                              );
+                              _snapGuideClearTimer?.cancel();
+                              _snapGuideClearTimer = Timer(
+                                const Duration(milliseconds: 450),
+                                () {
+                                  if (mounted &&
+                                      (_snapGuidesNotifier.value.x != null ||
+                                          _snapGuidesNotifier.value.y != null)) {
+                                    _snapGuidesNotifier.value =
+                                        (x: null, y: null);
+                                  }
+                                },
+                              );
+                            }
+
                             _undoManager.pushCommand(
                               UpdateCardCommand(cardId: updated.id, previousCard: prev, newCard: updated),
                               execute: true,
@@ -2759,6 +2804,54 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       onExtractLatex: _handleExtractLatexFromCard,
                       onAddCard: _handleAddCard,
                       onJumpToPdfSource: _handleJumpToPdfSource,
+                      onDragPositionPreview: (card, rawX, rawY) {
+                        if (rawX == null || rawY == null) {
+                          _lastSnapPreviewPos = null;
+                          _lastSnapPreviewMs = 0;
+                          if (_snapGuidesNotifier.value.x != null ||
+                              _snapGuidesNotifier.value.y != null) {
+                            _snapGuidesNotifier.value = (x: null, y: null);
+                          }
+                          return;
+                        }
+                        final isAltPressed =
+                            HardwareKeyboard.instance.isAltPressed;
+                        if (!isAltPressed) {
+                          if (_snapGuidesNotifier.value.x != null ||
+                              _snapGuidesNotifier.value.y != null) {
+                            _snapGuidesNotifier.value = (x: null, y: null);
+                          }
+                          return;
+                        }
+
+                        final n = _currentNote;
+                        if (n == null) return;
+                        final screenSize = MediaQuery.sizeOf(context);
+                        final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+                        final viewportWorld = Rect.fromLTWH(
+                          -_panOffset.dx / safeZoom,
+                          -_panOffset.dy / safeZoom,
+                          screenSize.width / safeZoom,
+                          screenSize.height / safeZoom,
+                        );
+                        final visibleCards = n.cards.where((c) {
+                          final r = Rect.fromLTWH(c.x, c.y, c.width, c.height);
+                          return viewportWorld.overlaps(r);
+                        }).toList();
+                        final snap = CanvasSnapGuides.computeSnap(
+                          movingCard: card,
+                          rawX: rawX,
+                          rawY: rawY,
+                          otherCards: visibleCards,
+                        );
+                        if (_snapGuidesNotifier.value.x != snap.verticalGuideX ||
+                            _snapGuidesNotifier.value.y != snap.horizontalGuideY) {
+                          _snapGuidesNotifier.value = (
+                            x: snap.verticalGuideX,
+                            y: snap.horizontalGuideY,
+                          );
+                        }
+                      },
                       onHoverGraphPlotAreaChanged: (hovering) {
                         if (_isHoveringGraphPlotArea != hovering) {
                           if (WidgetsBinding.instance.schedulerPhase !=
@@ -2884,6 +2977,29 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               isPlottingMath: _isPlottingLasso,
                             ),
                           ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+
+              ValueListenableBuilder<({double? x, double? y})>(
+                valueListenable: _snapGuidesNotifier,
+                builder: (context, guides, _) {
+                  if (guides.x == null && guides.y == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: CanvasSnapGuidesPainter(
+                          verticalGuideX: guides.x,
+                          horizontalGuideY: guides.y,
+                          panOffset: _panOffset,
+                          zoomScale: _zoomScale,
+                          accentColor: MoscaroThemeController
+                              .instance.currentTheme.accentPrimary,
                         ),
                       ),
                     ),
