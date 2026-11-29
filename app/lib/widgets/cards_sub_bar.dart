@@ -10,6 +10,7 @@ enum CardTypePreset {
   media,
   pdf,
   graph,
+  table,
 }
 
 /// Sub-Barra de Criação de Cards no Canvas (100% Moscaro Glass).
@@ -66,6 +67,12 @@ class CardsSubBar extends StatelessWidget {
             'icon': 'activity',
             'label': 'Gráfico 2D/3D',
             'desc': 'Plotador interativo de funções 2D e superfícies 3D',
+          },
+          {
+            'preset': CardTypePreset.table,
+            'icon': 'grid',
+            'label': 'Tabela / Planilha',
+            'desc': 'Planilha científica com fórmulas, LaTeX e plotagem de colunas',
           },
         ];
 

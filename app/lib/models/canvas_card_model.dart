@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'card_annotation_models.dart';
 import 'graph_models.dart';
+import 'table_models.dart';
 
 /// Variável global para rastrear se algum campo de texto (bloco, título, etc) está sendo editado.
 /// Utilizada para impedir que atalhos globais (como Delete/Backspace) interfiram na digitação.
@@ -13,6 +14,7 @@ enum CardType {
   media,
   pdf,
   graph,
+  table,
 }
 
 /// Modo de exibicao do documento PDF no card
@@ -275,6 +277,7 @@ class CanvasCardModel {
   double? sourceBoundsHeight;
   String? casBlobHash;
   GraphCardData? graphData;
+  TableCardData? tableData;
   final DateTime createdAt;
   DateTime updatedAt;
 
@@ -332,6 +335,7 @@ class CanvasCardModel {
     this.sourceBoundsHeight,
     this.casBlobHash,
     this.graphData,
+    this.tableData,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -879,6 +883,7 @@ class CanvasCardModel {
     double? sourceBoundsHeight,
     String? casBlobHash,
     GraphCardData? graphData,
+    TableCardData? tableData,
     Map<int, List<String>>? pageAttachedStrokeIds,
     List<int>? excludedPageIndices,
     List<int>? bookmarkedPages,
@@ -950,6 +955,7 @@ class CanvasCardModel {
       sourceBoundsHeight: sourceBoundsHeight ?? this.sourceBoundsHeight,
       casBlobHash: casBlobHash ?? this.casBlobHash,
       graphData: graphData ?? this.graphData,
+      tableData: tableData ?? this.tableData,
       pageAttachedStrokeIds: (pageAttachedStrokeIds ?? this.pageAttachedStrokeIds)
           .map((k, v) => MapEntry(k, List<String>.from(v))),
       excludedPageIndices:
@@ -1026,6 +1032,7 @@ class CanvasCardModel {
       ),
       'pageOrder': pageOrder,
       if (graphData != null) 'graphData': graphData!.toJson(),
+      if (tableData != null) 'tableData': tableData!.toJson(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
     };
@@ -1145,6 +1152,13 @@ class CanvasCardModel {
       defaultTitle = 'Card STEM';
     }
 
+    TableCardData? parsedTableData;
+    if (map['tableData'] is Map<String, dynamic>) {
+      parsedTableData = TableCardData.fromJson(map['tableData'] as Map<String, dynamic>);
+    } else if (map['tableData'] is Map) {
+      parsedTableData = TableCardData.fromJson(Map<String, dynamic>.from(map['tableData'] as Map));
+    }
+
     GraphCardData? parsedGraphData;
     if (map['graphData'] is Map<String, dynamic>) {
       parsedGraphData = GraphCardData.fromJson(map['graphData'] as Map<String, dynamic>);
@@ -1204,6 +1218,7 @@ class CanvasCardModel {
       sourceBoundsHeight: (map['sourceBoundsHeight'] as num?)?.toDouble(),
       casBlobHash: map['casBlobHash']?.toString(),
       graphData: parsedGraphData,
+      tableData: parsedTableData,
       pageAttachedStrokeIds: parsedPageAttachedStrokes,
       excludedPageIndices: parsedExcludedPages,
       bookmarkedPages: parsedBookmarkedPages,

@@ -10,7 +10,9 @@ import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../models/canvas_card_model.dart';
 import '../models/graph_models.dart';
+import '../models/table_models.dart';
 import 'graph/graph_card_widget.dart';
+import 'table/table_card_widget.dart';
 import 'graph/graph_equations_panel.dart';
 import 'card_format_floating_pill.dart';
 import 'canvas_card_media_view.dart';
@@ -752,6 +754,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           final isMediaCard = widget.card.cardType == CardType.media;
           final isPdfCard = widget.card.cardType == CardType.pdf;
           final isGraphCard = widget.card.cardType == CardType.graph;
+          final isTableCard = widget.card.cardType == CardType.table;
           final isProcessing = widget.card.isProcessing;
 
           final cardBody = !isCollapsed
@@ -759,7 +762,17 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                   ? (widget.card.content.trim().isNotEmpty
                       ? CardStreamingPreviewView(content: widget.card.content)
                       : const CardProcessingView())
-                  : (isGraphCard
+                  : (isTableCard
+                      ? TableCardWidget(
+                          data: widget.card.tableData ?? TableCardData.initial(),
+                          isSelected: isSelected,
+                          onChanged: (nextData) {
+                            widget.onUpdateCard(
+                              widget.card.copyWith(tableData: nextData),
+                            );
+                          },
+                        )
+                      : (isGraphCard
                       ? GraphCardWidget(
                           data: widget.card.graphData ?? GraphCardData.initial(),
                           isSelected: isSelected,
@@ -901,7 +914,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                 );
                                 widget.onAddCard?.call(newCard);
                               },
-                            )))))
+                            ))))))
               : const SizedBox.shrink();
 
           Widget frameBuilder(BuildContext context, Size currentSize, [Widget? resizeHandle]) {
@@ -1027,7 +1040,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                 if (widget.panNotifier != null) widget.panNotifier!,
                               ]),
                               builder: (context, _) {
-                                if (!_showFloatingPillNotifier.value) {
+                                if (!_showFloatingPillNotifier.value || isTableCard) {
                                   return const SizedBox.shrink();
                                 }
                                   final coordinator = FloatingBarsSpatialCoordinator.instance;

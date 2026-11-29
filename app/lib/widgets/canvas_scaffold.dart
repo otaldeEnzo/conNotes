@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:async';
 import 'canvas_snap_guides_overlay.dart';
+import '../models/table_models.dart';
+import 'table/table_card_contextual_bar.dart';
 import '../services/ai/home_ai_chat_controller.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -2047,6 +2049,30 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     final note = _currentNote;
     if (note == null) return;
 
+    if (preset == CardTypePreset.table) {
+      final newCard = CanvasCardModel(
+        id: 'card_table_${DateTime.now().millisecondsSinceEpoch}',
+        cardType: CardType.table,
+        title: 'Tabela / Planilha',
+        x: canvasPoint.dx,
+        y: canvasPoint.dy,
+        width: 360.0,
+        height: 220.0,
+        tableData: TableCardData.initial(),
+      );
+      _undoManager.pushCommand(
+        AddCardCommand(newCard),
+        execute: true,
+        note: note,
+      );
+      _canvasUpdateNotifier.value++;
+      setState(() {
+        _selectedCardId = newCard.id;
+      });
+      WorkspaceStorageService.instance.scheduleAutoSave(note);
+      return;
+    }
+
     if (preset == CardTypePreset.graph) {
       final newCard = CanvasCardModel(
         id: 'card_graph_${DateTime.now().millisecondsSinceEpoch}',
@@ -3002,6 +3028,109 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               .instance.currentTheme.accentPrimary,
                         ),
                       ),
+                    ),
+                  );
+                },
+              ),
+
+              // 2.6 Barra Contextual Flutuante do Card de Tabela / Planilha
+              ListenableBuilder(
+                listenable: Listenable.merge([
+                  _selectedCardIdNotifier,
+                  _panNotifier,
+                  _zoomNotifier,
+                  _canvasUpdateNotifier,
+                  FloatingBarsSpatialCoordinator.instance,
+                  FloatingToolbarDockController.instance,
+                ]),
+                builder: (context, _) {
+                  final selId = _selectedCardIdNotifier.value;
+                  final note = _currentNote;
+                  if (selId == null || note == null) {
+                    return const SizedBox.shrink();
+                  }
+                  final card = note.cards.cast<CanvasCardModel?>().firstWhere(
+                        (c) => c?.id == selId,
+                        orElse: () => null,
+                      );
+                  if (card == null || card.cardType != CardType.table) {
+                    return const SizedBox.shrink();
+                  }
+                  final tableData = card.tableData ?? TableCardData.initial();
+                  final zoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                  final pan = _panNotifier.value;
+                  final cardScreenAABB = Rect.fromLTWH(
+                    card.x * zoom + pan.dx,
+                    card.y * zoom + pan.dy,
+                    card.width * zoom,
+                    card.height * zoom,
+                  );
+                  final coordinator = FloatingBarsSpatialCoordinator.instance;
+                  const categoryKey = 'table_card';
+                  final isDetached = coordinator.isCategoryDetached(categoryKey);
+                  final direction = coordinator.getCategoryAxis(categoryKey);
+                  final isEvadingStroke =
+                      FloatingToolbarDockController.instance.state.isEvadingStroke;
+                  final barSize = coordinator.getBarSize(categoryKey, direction);
+                  final placement = coordinator.resolveContextualBar(
+                    categoryKey: categoryKey,
+                    targetElementScreenAABB: cardScreenAABB,
+                    contextualBarSize: barSize,
+                  );
+                  return Positioned(
+                    left: placement.screenOffset.dx,
+                    top: placement.screenOffset.dy,
+                    child: TableCardContextualBar(
+                      data: tableData,
+                      direction: direction,
+                      isDetached: isDetached,
+                      isEvadingStroke: isEvadingStroke,
+                      openPopoversUpward: placement.openPopoversUpward,
+                      openPopoversLeftward: placement.openPopoversLeftward,
+                      onToggleAxis: ([gripCenter]) => coordinator
+                          .toggleCategoryAxis(categoryKey, gripCenter: gripCenter),
+                      onReattach: () => coordinator.reattachCategory(categoryKey),
+                      onReset: () => coordinator.resetCategory(categoryKey),
+                      onDragStart: (details) => coordinator.startCategoryDrag(
+                        categoryKey,
+                        placement.screenOffset,
+                        cursorGlobalPosition: details.globalPosition,
+                        targetElementScreenAABB: cardScreenAABB,
+                      ),
+                      onDragEnd: (_) => coordinator.endCategoryDrag(categoryKey),
+                      onDragUpdate: (details) =>
+                          coordinator.updateCategoryDragWithCursor(
+                        categoryKey,
+                        details.globalPosition,
+                        barSize,
+                      ),
+                      onChanged: (nextTable) {
+                        final idx = note.cards.indexWhere((c) => c.id == card.id);
+                        if (idx != -1) {
+                          setState(() {
+                            note.cards[idx] = card.copyWith(tableData: nextTable);
+                          });
+                          _canvasUpdateNotifier.value++;
+                          WorkspaceStorageService.instance.scheduleAutoSave(note);
+                        }
+                      },
+                      onPlotColumns: (points, regressionDegree) {
+                        final series = GraphSeries(
+                          id: 'series_table_${DateTime.now().millisecondsSinceEpoch}',
+                          expression: '',
+                          mode: GraphMode.pointTable2d,
+                          points: points,
+                          regressionDegree: regressionDegree,
+                        );
+                        final gData = GraphCardData.initial().copyWith(
+                          series: [series],
+                        );
+                        setState(() {
+                          _graphPopoverInitialExpression = null;
+                          _graphPopoverInitialData = gData;
+                          _isGraphPopoverOpen = true;
+                        });
+                      },
                     ),
                   );
                 },

@@ -492,9 +492,9 @@
     "semantic_hash": ""
   },
   "app/lib/models/canvas_card_model.dart": {
-    "mtime": 1795561027.0146558,
-    "seen": 1795561287.3420143,
-    "ast_hash": "20e1719c23d45f37da10de89b79467c0",
+    "mtime": 1795841034.9977963,
+    "seen": 1795841208.9659426,
+    "ast_hash": "647ee2e5e7f3c8137cd330b456b7bd95",
     "semantic_hash": ""
   },
   "app/lib/models/settings_models.dart": {
@@ -672,9 +672,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_card_widget.dart": {
-    "mtime": 1795650036.4150674,
-    "seen": 1795658994.2654917,
-    "ast_hash": "bbbfe647fd2112dea0c3c436c6e450f3",
+    "mtime": 1795925319.2365887,
+    "seen": 1795925355.5867548,
+    "ast_hash": "e9badd0360533cdfb45548f54ed8e0d1",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_cards_layer.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1795836991.2652006,
-    "seen": 1795837026.9530752,
-    "ast_hash": "410a729cfa54ffa169fdc275020e01f1",
+    "mtime": 1795926385.7268682,
+    "seen": 1795926427.5393584,
+    "ast_hash": "e7a64de05b85d13936ee216cfe759236",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cards_sub_bar.dart": {
-    "mtime": 1795561032.9940958,
-    "seen": 1795561287.3423154,
-    "ast_hash": "42e170ce9d18e4d201e8b2b1106d4971",
+    "mtime": 1795841728.3371704,
+    "seen": 1795841811.3637354,
+    "ast_hash": "fc33ab6e0df678fbba663d42928e733d",
     "semantic_hash": ""
   },
   "app/lib/widgets/create_theme_card.dart": {
@@ -14325,6 +14325,36 @@
     "mtime": 1795665696.8374178,
     "seen": 1795665729.0765243,
     "ast_hash": "2f8482f337bcf9f686bab85fe1a2d5bf",
+    "semantic_hash": ""
+  },
+  "app/lib/models/table_models.dart": {
+    "mtime": 1795922963.9998066,
+    "seen": 1795923012.6884222,
+    "ast_hash": "eb994a358f6d4893ecb38c7a4eb1b5b5",
+    "semantic_hash": ""
+  },
+  "app/lib/services/table_formula_engine.dart": {
+    "mtime": 1795841350.1671486,
+    "seen": 1795841388.9006739,
+    "ast_hash": "17260dea7483bfa4e68c90a53c0816ce",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/table/table_card_contextual_bar.dart": {
+    "mtime": 1795925642.0986457,
+    "seen": 1795925671.3738477,
+    "ast_hash": "2106d6cadc992499c0766d7fe8580abb",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/table/table_card_widget.dart": {
+    "mtime": 1795924048.9777155,
+    "seen": 1795924084.2873673,
+    "ast_hash": "c41678879f41c8cbd96d71d507bfb2ec",
+    "semantic_hash": ""
+  },
+  "app/test/table_formula_engine_test.dart": {
+    "mtime": 1795841070.4305108,
+    "seen": 1795841208.966875,
+    "ast_hash": "a353eb73ac59e1da9b7f39bf458eb89e",
     "semantic_hash": ""
   }
 }
