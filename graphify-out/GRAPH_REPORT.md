@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `353f4d06`
+- Built from commit: `03b398db`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2443,24 +2443,24 @@ Cohesion: 0.14
 Nodes (11): AppSettingsData, AppSettingsState, SettingsCategory, activeCategory, build, isOpen, leftOffset, onResetCategory (+3 more)
 
 ## Knowledge Gaps
-- **6351 isolated node(s):** `MoscaroGlassQuality`, `MoscaroBlurShaderManager`, `instance`, `_program`, `_blurFilterCache` (+6346 more)
+- **6351 isolated node(s):** `ContextualDockZone`, `ContextualSnapPreviewInfo`, `ResolvedContextualBarPlacement`, `zone`, `previewRect` (+6346 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 9779 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **249 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Expr` connect `Expr` to `StepRecorder`, `plot.rs`, `Parser`, `Complex64`, `cas/mod.rs`, `ast.rs`, `numeric.rs`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **What connects `MoscaroGlassQuality`, `MoscaroBlurShaderManager`, `instance` to the rest of the system?**
+- **Why does `Token` connect `Token` to `Parser`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
+- **What connects `ContextualDockZone`, `ContextualSnapPreviewInfo`, `ResolvedContextualBarPlacement` to the rest of the system?**
   _6351 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008264462809917356 - nodes in this community are weakly interconnected._
-- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `design_system.py`, `_select_palette_for_mode`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.020202020202020204 - nodes in this community are weakly interconnected._
-- **Why does `FlutterWindow` connect `FlutterWindow` to `flutter_window.cpp`, `win32_window.cpp`, `GeneratedPluginRegistrant.swift`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.022988505747126436 - nodes in this community are weakly interconnected._
+- **Should `native_bridge.dart` be split into smaller, more focused modules?**
+  _Cohesion score 0.02247191011235955 - nodes in this community are weakly interconnected._
