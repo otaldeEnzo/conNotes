@@ -49,7 +49,7 @@ class PdfObjectDetectionService {
     }
 
     try {
-      final pageText = await page.loadText();
+      final pageText = await page.loadStructuredText();
       final index = PdfPageSpatialIndex.fromPageText(
         pageText: pageText,
         pageNumber: pageNumber,

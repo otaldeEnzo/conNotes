@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import '../services/diagnostics_override_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
+import 'moscaro_morph_container.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../models/canvas_card_model.dart';
 import '../models/graph_models.dart';
@@ -1296,7 +1297,20 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                                          left: placement.screenOffset.dx,
                                          top: placement.screenOffset.dy,
-                                         child: pillBody,
+                                         child: MoscaroMorphContainer(
+                                           isVisible: true,
+                                           originOffset: placement.effectiveAxis == Axis.horizontal
+                                               ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
+                                               : Offset(placement.screenOffset.dx < cardScreenAABB.left ? 36 : -36, 0),
+                                           scaleAlignment: placement.effectiveAxis == Axis.horizontal
+                                               ? (placement.screenOffset.dy < cardScreenAABB.top
+                                                   ? Alignment.bottomCenter
+                                                   : Alignment.topCenter)
+                                               : (placement.screenOffset.dx < cardScreenAABB.left
+                                                   ? Alignment.centerRight
+                                                   : Alignment.centerLeft),
+                                           builder: (context, v) => pillBody,
+                                         ),
                                        ),
                                      ],
                                    );
@@ -1578,20 +1592,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                     ),
                   );
 
-                  if (headerBlur > 0) {
-                    return RepaintBoundary(
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                        child: BackdropFilter(
-                          filter: MoscaroV2Extension.getCachedBlurFilter(headerBlur),
-                          child: headerChild,
-                        ),
-                      ),
-                    );
-                  }
-                  return ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                    child: headerChild,
+                  return headerChild.moscaroV2(
+                    borderRadius: 14,
+                    enableBlur: headerBlur > 0,
+                    padding: EdgeInsets.zero,
                   );
                 },
               ),

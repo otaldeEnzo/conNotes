@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../services/diagnostics_override_controller.dart';
@@ -180,14 +181,10 @@ class PdfDeleteConfirmDialog extends StatelessWidget {
     return Center(
       child: Material(
         color: Colors.transparent,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
-          child: blurSigma > 0
-              ? BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                  child: dialogBox,
-                )
-              : dialogBox,
+        child: dialogBox.moscaroV2(
+          borderRadius: MoscaroTokens.radiusButton,
+          enableBlur: blurSigma > 0,
+          padding: EdgeInsets.zero,
         ),
       ),
     );

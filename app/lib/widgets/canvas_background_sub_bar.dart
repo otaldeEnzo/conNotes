@@ -1,5 +1,6 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'canvas_dot_grid_painter.dart';
@@ -63,51 +64,68 @@ class CanvasBackgroundSubBar extends StatelessWidget {
         ];
 
         final isHorizontal = direction == Axis.horizontal;
+        final int selectedIdx = items.indexWhere((e) => e.type == currentBackground).clamp(0, items.length - 1);
+        final bool isEconomy = theme.liquidGlassEconomy;
 
-        Widget content = Container(
-          height: isHorizontal ? 36.0 : 34.0,
-          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 3.0),
-          decoration: BoxDecoration(
-            color: isLight
-                ? const Color(0xFFF8FAFC).withValues(alpha: 0.94)
-                : glassTint,
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            border: Border.all(
-              color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.28),
-                blurRadius: 14.0,
-                offset: const Offset(0, 4),
+        final segmented = GlassSegmentedControl(
+          segments: [
+            for (final item in items)
+              GlassSegment(
+                label: item.label,
+                icon: SvgIcon(
+                  name: item.icon,
+                  size: 13.0,
+                  color: currentBackground == item.type ? themeAccent : MoscaroTokens.textSecondary,
+                ),
+                semanticLabel: item.tooltip,
               ),
-            ],
+          ],
+          selectedIndex: selectedIdx,
+          onSegmentSelected: (idx) => onSelectBackground(items[idx].type),
+          height: isHorizontal ? 38.0 : 36.0,
+          borderRadius: MoscaroTokens.radiusPill,
+          quality: MoscaroGlassQuality.current,
+          useOwnLayer: false,
+          backgroundColor: Colors.transparent,
+          indicatorColor: themeAccent.withValues(alpha: isLight ? 0.18 : 0.22),
+          activeSelectedColor: themeAccent,
+          selectedTextStyle: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: themeAccent,
           ),
+          unselectedTextStyle: TextStyle(
+            fontFamily: 'Inter',
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: textPrimary,
+          ),
+          indicatorExpansion: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+          indicatorJelly: isEconomy
+              ? IndicatorJellyPhysics.disabled
+              : const IndicatorJellyPhysics(
+                  travelStretch: 0.08,
+                  travelStretchDuration: Duration(milliseconds: 190),
+                  travelStretchHold: Duration(milliseconds: 40),
+                  travelStretchRelaxDuration: Duration(milliseconds: 150),
+                  trailingDuration: Duration(milliseconds: 250),
+                  trailingBounce: 0.14,
+                ),
+        );
+
+        Widget content = SizedBox(
+          height: isHorizontal ? 40.0 : 38.0,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(left: 4.0, right: 6.0),
-                child: SvgIcon(
-                  name: 'grid',
-                  size: 13.0,
-                  color: MoscaroTokens.textSecondary,
-                ),
+              SizedBox(
+                width: 348.0,
+                child: segmented,
               ),
-              for (int i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: 4.0),
-                _BackgroundOptionButton(
-                  item: items[i],
-                  isSelected: currentBackground == items[i].type,
-                  themeAccent: themeAccent,
-                  textPrimary: textPrimary,
-                  onTap: () => onSelectBackground(items[i].type),
-                ),
-              ],
               if (onClose != null) ...[
-                const SizedBox(width: 6.0),
+                const SizedBox(width: 4.0),
                 Container(
                   width: 1.0,
                   height: 16.0,
@@ -134,17 +152,12 @@ class CanvasBackgroundSubBar extends StatelessWidget {
           ),
         );
 
-        if (blur > 0) {
-          content = ClipRRect(
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: content,
-            ),
-          );
-        }
-
-        return content;
+        return content.moscaroV2(
+          borderRadius: MoscaroTokens.radiusPill,
+          enableBlur: MoscaroTokens.enableSubBarsBlur,
+          useOwnLayer: false,
+          padding: EdgeInsets.zero,
+        );
       },
     );
   }

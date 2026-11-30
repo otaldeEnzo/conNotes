@@ -267,48 +267,22 @@ class _RadialItemButtonState extends State<_RadialItemButton> {
               width: 44,
               height: 44,
               alignment: Alignment.center,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(
-                    sigmaX: MoscaroTokens.blurSigma,
-                    sigmaY: MoscaroTokens.blurSigma,
-                  ),
-                  child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: widget.isLight
-                          ? Colors.white.withValues(alpha: 0.92)
-                          : const Color(0xFF141721).withValues(alpha: 0.90),
-                      border: Border.all(
-                        color: _isHovered
-                            ? widget.accent
-                            : (widget.isLight
-                                ? MoscaroTokens.borderSubtle
-                                : MoscaroTokens.borderGlow),
-                        width: _isHovered ? 1.5 : 1.0,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _isHovered
-                              ? widget.accent.withValues(alpha: 0.35)
-                              : Colors.black.withValues(alpha: 0.25),
-                          blurRadius: _isHovered ? 12 : 8,
-                          spreadRadius: _isHovered ? 1 : 0,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: SvgIcon(
-                        name: widget.item.svgIcon,
-                        size: 18,
-                        color: _isHovered ? widget.accent : MoscaroTokens.textPrimary,
-                      ),
-                    ),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: SvgIcon(
+                    name: widget.item.svgIcon,
+                    size: 18,
+                    color: _isHovered ? widget.accent : MoscaroTokens.textPrimary,
                   ),
                 ),
+              ).moscaroV2(
+                borderRadius: 20,
+                enableBlur: MoscaroTokens.enableSubBarsBlur,
+                padding: EdgeInsets.zero,
+                borderColor: _isHovered ? widget.accent : null,
+                borderWidth: _isHovered ? 1.5 : 1.0,
               ),
             ),
           ),

@@ -1,8 +1,9 @@
 import 'dart:io';
 import 'dart:ui';
-import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../models/theme_models.dart';
+import '../services/settings_service.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -62,7 +63,6 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
   late bool _liquidGlassVibrancy;
   late double _liquidGlassLightStrength;
   late bool _liquidGlassEconomy;
-  final LayerBackdrop _previewBackdrop = LayerBackdrop();
   late bool _enableSidebarBlur;
   late bool _enableToolbarBlur;
   late bool _enableSubBarsBlur;
@@ -796,52 +796,59 @@ class _ThemeEditorModalState extends State<ThemeEditorModal> {
                               alignment: Alignment.center,
                               children: [
                                 Positioned.fill(
-                                  child: BackdropLayer(
-                                    backdrop: _previewBackdrop,
-                                    child: Container(
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          colors: [
-                                            _accentPrimary.withValues(alpha: 0.35),
-                                            Colors.deepPurple.withValues(alpha: 0.35),
-                                            Colors.teal.withValues(alpha: 0.35),
-                                          ],
-                                        ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          _accentPrimary.withValues(alpha: 0.35),
+                                          Colors.deepPurple.withValues(alpha: 0.35),
+                                          Colors.teal.withValues(alpha: 0.35),
+                                        ],
                                       ),
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                      child: Center(
-                                        child: Text(
-                                          'f(x) = ∫ sin(x) dx   •   A = πr²   •   det(M) = 1',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: Colors.white.withValues(alpha: 0.85),
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 0.4,
-                                          ),
-                                          maxLines: 2,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                    child: Center(
+                                      child: Text(
+                                        'f(x) = ∫ sin(x) dx   •   A = πr²   •   det(M) = 1',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: Colors.white.withValues(alpha: 0.85),
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.4,
                                         ),
+                                        maxLines: 2,
                                       ),
                                     ),
                                   ),
                                 ),
                                 if (_enableLiquidGlass)
-                                  DrawBackdrop(
-                                    backdrop: _previewBackdrop,
-                                    shape: () => const RoundedRectangle(16),
+                                  AdaptiveGlass(
                                     quality: _liquidGlassEconomy
-                                        ? GlassQuality.plain
-                                        : GlassQuality.liquid,
-                                    highlight: _liquidGlassLightStrength > 0.01
-                                        ? () => Highlight(alpha: _liquidGlassLightStrength, width: 0.7)
-                                        : null,
-                                    effects: (scope) {
-                                      if (_liquidGlassVibrancy) scope.vibrancy();
-                                      if (_liquidGlassBlur > 0) scope.blur(_liquidGlassBlur);
-                                      if (_liquidGlassLens > 0) {
-                                        scope.lens(_liquidGlassLens, _liquidGlassLens * 2.5);
-                                      }
-                                    },
+                                        ? GlassQuality.standard
+                                        : GlassQuality.premium,
+                                    allowElevation: false,
+                                    shape: const LiquidRoundedSuperellipse(
+                                      borderRadius: 16,
+                                    ),
+                                    settings: LiquidGlassSettings(
+                                      blur: ImageFilter.isShaderFilterSupported
+                                          ? (_liquidGlassBlur * 0.3).clamp(2.0, 5.5)
+                                          : (_liquidGlassBlur * 0.6).clamp(4.0, 12.0),
+                                      thickness: _liquidGlassEconomy
+                                          ? 12.0
+                                          : _liquidGlassLens.clamp(18.0, 32.0),
+                                      glassColor: _glassColor.withValues(
+                                        alpha: (_glassColor.a * (_liquidGlassOpacity / 0.24)).clamp(0.02, 0.85),
+                                      ),
+                                      lightIntensity: _liquidGlassLightStrength.clamp(0.55, 1.0),
+                                      ambientStrength: _liquidGlassEconomy ? 0.15 : 0.35,
+                                      ambientRim: _liquidGlassEconomy ? 0.15 : 0.35,
+                                      chromaticAberration: _liquidGlassEconomy ? 0.0 : 0.025,
+                                      refractiveIndex: _liquidGlassEconomy ? 1.15 : 1.35,
+                                      saturation: _liquidGlassVibrancy ? 1.25 : 1.0,
+                                      bodyMode: GlassBodyMode.clear,
+                                    ),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
                                       decoration: BoxDecoration(

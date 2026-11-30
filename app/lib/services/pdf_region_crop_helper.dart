@@ -47,7 +47,7 @@ class PdfRegionCropHelper {
           height: renderHeight,
           fullWidth: fullWidth,
           fullHeight: fullHeight,
-          backgroundColor: Colors.white,
+          backgroundColor: Colors.white.toARGB32(),
         );
 
         if (pdfImage != null) {

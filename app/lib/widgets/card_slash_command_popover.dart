@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'moscaro_sleek_scrollbar.dart';
 import 'svg_icon.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -452,17 +453,10 @@ class _CardSlashCommandPopoverState extends State<CardSlashCommandPopover> {
             onPointerDown: (_) {
               // Consome pointer-down para impedir que cliques em áreas neutras vazem para o canvas/card
             },
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: effectiveBlur > 0
-                  ? BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: effectiveBlur,
-                        sigmaY: effectiveBlur,
-                      ),
-                      child: content,
-                    )
-                  : content,
+            child: content.moscaroV2(
+              borderRadius: 14,
+              enableBlur: effectiveBlur > 0,
+              padding: EdgeInsets.zero,
             ),
           ),
         );

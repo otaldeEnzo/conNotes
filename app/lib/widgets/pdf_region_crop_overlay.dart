@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'package:flutter/services.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -393,22 +394,14 @@ class _PdfRegionCropOverlayState extends State<PdfRegionCropOverlay> {
       child: Center(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            child: blurSigma > 0
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {},
-                      child: toolbarBox,
-                    ),
-                  )
-                : GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {},
-                    child: toolbarBox,
-                  ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {},
+            child: toolbarBox,
+          ).moscaroV2(
+            borderRadius: MoscaroTokens.radiusPill,
+            enableBlur: blurSigma > 0,
+            padding: EdgeInsets.zero,
           ),
         ),
       ),

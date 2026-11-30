@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 
 /// Toast efêmero para feedback visual da escala de zoom durante gestos de pinça ou rolagem.
@@ -95,14 +96,7 @@ class _EphemeralZoomToastState extends State<EphemeralZoomToast> {
               ),
             ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(
-                sigmaX: MoscaroTokens.blurSigma,
-                sigmaY: MoscaroTokens.blurSigma,
-              ),
-              child: Row(
+          child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
@@ -131,9 +125,11 @@ class _EphemeralZoomToastState extends State<EphemeralZoomToast> {
                     ),
                   ),
                 ],
+              ).moscaroV2(
+                borderRadius: MoscaroTokens.radiusPill,
+                enableBlur: MoscaroTokens.enableSubBarsBlur,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               ),
-            ),
-          ),
         ),
       ),
     );

@@ -71,6 +71,7 @@ class SelectionSubBar extends StatelessWidget {
               ).moscaroV2(
                 borderRadius: MoscaroTokens.radiusPill,
                 padding: EdgeInsets.zero,
+                useOwnLayer: false,
               ),
           ),
         );

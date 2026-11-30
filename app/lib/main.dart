@@ -21,7 +21,7 @@ import 'services/sync/family_sync_controller.dart';
 import 'widgets/settings_models.dart';
 
 import 'package:flutter/services.dart';
-import 'package:pdfrx/pdfrx.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'services/diagnostics_override_controller.dart';
 import 'services/performance_telemetry_controller.dart';
 import 'widgets/debug/performance_debug_hud.dart';
@@ -32,12 +32,6 @@ final ValueNotifier<bool> performanceOverlayNotifier = ValueNotifier(false);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isWindows) {
-    const fontsDir = r'C:\Windows\Fonts';
-    if (!Pdfrx.fontPaths.contains(fontsDir) && Directory(fontsDir).existsSync()) {
-      Pdfrx.fontPaths.add(fontsDir);
-    }
-  }
   if (kDebugMode) {
     PerformanceTelemetryController.instance.initialize();
   }
@@ -69,12 +63,19 @@ void main() async {
     await WindowControlsService.instance.checkIsMaximized();
   }
 
+  await LiquidGlassWidgets.initialize(
+    enablePerformanceMonitor: false,
+  );
+
   runApp(
     ValueListenableBuilder<Key>(
       valueListenable: rootKeyNotifier,
       builder: (context, key, _) {
         return ExcludeSemantics(
-          child: ConNotesApp(key: key),
+          child: LiquidGlassWidgets.wrap(
+            brightnessResolver: Theme.maybeBrightnessOf,
+            child: ConNotesApp(key: key),
+          ),
         );
       },
     ),
@@ -337,6 +338,15 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           showPerformanceOverlay: diag.showNativeOverlay || performanceOverlayNotifier.value,
           theme: (isLight ? ThemeData.light() : ThemeData.dark()).copyWith(
             scaffoldBackgroundColor: MoscaroTokens.backgroundDeep,
+            pageTransitionsTheme: const PageTransitionsTheme(
+              builders: {
+                TargetPlatform.android: GlassPageTransitionsBuilder(),
+                TargetPlatform.windows: GlassPageTransitionsBuilder(),
+                TargetPlatform.linux: GlassPageTransitionsBuilder(),
+                TargetPlatform.macOS: GlassPageTransitionsBuilder(),
+                TargetPlatform.iOS: GlassPageTransitionsBuilder(),
+              },
+            ),
             tooltipTheme: const TooltipThemeData(
               triggerMode: TooltipTriggerMode.manual,
               waitDuration: Duration(milliseconds: 650),
@@ -366,16 +376,16 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
             child: TickerMode(
               enabled: _isAppInForeground,
               child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 280),
+            switchInCurve: const Cubic(0.22, 1.0, 0.36, 1.0),
             switchOutCurve: Curves.easeInCubic,
             transitionBuilder: (child, animation) {
-              return FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.97, end: 1.0).animate(animation),
-                  child: child,
-                ),
+              // Não usar FadeTransition (OpacityLayer) sobre superfícies LiquidGlass:
+              // no Impeller, OpacityLayer quebra a leitura do backdrop durante a transição
+              // e faz os vidros piscarem em preto até animation.value == 1.0.
+              return ScaleTransition(
+                scale: Tween<double>(begin: 0.97, end: 1.0).animate(animation),
+                child: child,
               );
             },
             child: _isShowingCanvas

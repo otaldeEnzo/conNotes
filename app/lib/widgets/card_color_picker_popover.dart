@@ -168,6 +168,7 @@ class _CardColorPickerPopoverState extends State<CardColorPickerPopover> {
       borderColor: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
       borderWidth: 1.0,
       padding: EdgeInsets.zero,
+      useOwnLayer: false,
       customShadows: [
         BoxShadow(
           color: Colors.black.withValues(alpha: 0.4),

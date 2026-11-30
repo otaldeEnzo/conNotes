@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'package:pdfrx/pdfrx.dart';
 import '../models/canvas_card_model.dart';
 import '../services/pdf_document_service.dart';
@@ -528,19 +529,10 @@ class _PdfTocSidebarDrawerState extends State<PdfTocSidebarDrawer> {
       ),
     );
 
-    if (blurSigma > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(16.0),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: content,
-        ),
-      );
-    }
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16.0),
-      child: content,
+    return content.moscaroV2(
+      borderRadius: 16.0,
+      enableBlur: blurSigma > 0,
+      padding: EdgeInsets.zero,
     );
   }
 

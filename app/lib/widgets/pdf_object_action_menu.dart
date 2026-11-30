@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../models/pdf_internal_object_models.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -74,29 +75,9 @@ class PdfObjectActionMenu extends StatelessWidget {
 
     return Material(
       type: MaterialType.transparency,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-          child: Container(
-            height: 32.0,
-            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-            decoration: BoxDecoration(
-              color: MoscaroTokens.glassTint,
-              borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-              border: Border.all(
-                color: MoscaroTokens.isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: MoscaroTokens.isLight ? 0.20 : 0.40),
-                  blurRadius: 14.0,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
+      child: SizedBox(
+        height: 32.0,
+        child: Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -153,10 +134,12 @@ class PdfObjectActionMenu extends StatelessWidget {
                 ),
               ],
             ),
+          ).moscaroV2(
+            borderRadius: MoscaroTokens.radiusPill,
+            enableBlur: blurSigma > 0,
+            padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 

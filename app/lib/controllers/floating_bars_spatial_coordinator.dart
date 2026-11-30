@@ -103,6 +103,12 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
 
   ContextualSnapPreviewInfo? get activeSnapPreviewInfo => _activeSnapPreviewInfo;
 
+  final Map<String, Alignment> _activeHostEdgeAlignments = {};
+
+  /// Retorna a borda da barra voltada ao card hospedeiro (ex: Alignment.bottomCenter quando a barra está acima do card).
+  Alignment? getHostEdgeAlignment(String? categoryKey) =>
+      categoryKey != null ? _activeHostEdgeAlignments[categoryKey] : null;
+
   bool get hasActiveContextualBar => _activeBarScreenRects.isNotEmpty;
 
   /// Registra o tamanho exato do RenderBox medido pós-frame para máxima precisão de hit-testing e trilhos magnéticos
@@ -807,6 +813,13 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     );
 
     _activeBarScreenRects[categoryKey] = candidateRect;
+    _activeHostEdgeAlignments[categoryKey] = effectiveOrientation.axis == Axis.horizontal
+        ? (candidateRect.center.dy <= targetElementScreenAABB.center.dy
+            ? Alignment.bottomCenter
+            : Alignment.topCenter)
+        : (candidateRect.center.dx <= targetElementScreenAABB.center.dx
+            ? Alignment.centerRight
+            : Alignment.centerLeft);
 
     return ResolvedContextualBarPlacement(
       screenOffset: candidateRect.topLeft,

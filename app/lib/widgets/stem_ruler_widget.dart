@@ -148,7 +148,6 @@ class _StemRulerWidgetState extends State<StemRulerWidget> {
             ).moscaroV2(
               blurSigma: 25.0,
               enableBlur: MoscaroTokens.enableInstrumentsBlur,
-              backgroundColor: const Color(0xFF0A0E18).withValues(alpha: 0.42),
               borderRadius: 12.0 * widget.zoomScale,
               borderWidth: 0,
               borderColor: Colors.transparent,

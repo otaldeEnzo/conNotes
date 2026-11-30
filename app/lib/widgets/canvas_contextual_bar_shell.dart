@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -69,6 +70,7 @@ class CanvasContextualBarShell extends StatefulWidget {
   final Offset? screenOffset;
   final double? secondaryAnchorOffsetY;
   final Size? secondaryEstimatedSize;
+  final bool isHostInteracting;
 
   const CanvasContextualBarShell({
     super.key,
@@ -93,6 +95,7 @@ class CanvasContextualBarShell extends StatefulWidget {
     this.screenOffset,
     this.secondaryAnchorOffsetY,
     this.secondaryEstimatedSize,
+    this.isHostInteracting = false,
   });
 
   @override
@@ -108,16 +111,18 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
   Widget? _displayedSecondaryChild;
   double? _displayedAnchorOffsetY;
   bool _isDragging = false;
+  bool _isHoveringBar = false;
   int _tapCount = 0;
   Timer? _tapTimer;
 
   @override
   void initState() {
     super.initState();
+    final isEconomy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
     _secondaryAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 200),
-      reverseDuration: const Duration(milliseconds: 150),
+      duration: Duration(milliseconds: isEconomy ? 140 : 420),
+      reverseDuration: Duration(milliseconds: isEconomy ? 120 : 280),
     );
     _secondaryAnimController.addStatusListener((status) {
       if (status == AnimationStatus.dismissed) {
@@ -371,6 +376,21 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
         final maxAvailableWidth = math.max(120.0, screenSize.width - 24.0);
         final maxAvailableHeight = math.max(120.0, screenSize.height - 24.0);
 
+        final bool isReactive = !widget.isDetached && (_isHoveringBar || _isDragging || widget.isHostInteracting);
+        final Alignment hostEdge =
+            FloatingBarsSpatialCoordinator.instance.getHostEdgeAlignment(widget.categoryKey) ??
+                (isHorizontal ? Alignment.bottomCenter : Alignment.centerRight);
+        final bool bridgeBottom = isHorizontal && hostEdge == Alignment.bottomCenter;
+        final bool bridgeTop = isHorizontal && hostEdge == Alignment.topCenter;
+        final bool bridgeRight = !isHorizontal && hostEdge == Alignment.centerRight;
+        final bool bridgeLeft = !isHorizontal && hostEdge == Alignment.centerLeft;
+
+        final Offset reactivePull = isReactive
+            ? (isHorizontal
+                ? Offset(0.0, bridgeBottom ? 2.5 : -2.5)
+                : Offset(bridgeRight ? 2.5 : -2.5, 0.0))
+            : Offset.zero;
+
         final mainCapsule = Container(
           constraints: BoxConstraints(
             maxWidth: isHorizontal
@@ -385,20 +405,57 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
             child: shellContent.moscaroV2(
               borderRadius: MoscaroTokens.radiusPill,
               enableBlur: MoscaroTokens.enableCardsBlur,
-              borderColor: _isDragging
-                  ? theme.accentPrimary.withValues(alpha: 0.65)
+              borderColor: (_isDragging || isReactive)
+                  ? theme.accentPrimary.withValues(alpha: _isDragging ? 0.65 : 0.45)
                   : (MoscaroTokens.isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
               borderWidth: _isDragging ? MoscaroTokens.borderWidthAurora : MoscaroTokens.borderWidthSubtle,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              useOwnLayer: false,
             ),
           ),
         );
 
+        final Widget capsuleWithBridge = Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            mainCapsule,
+            if (!widget.isDetached && MoscaroGlassQuality.current == GlassQuality.premium)
+              Positioned(
+                bottom: bridgeBottom ? -7.0 : null,
+                top: bridgeTop ? -7.0 : null,
+                right: bridgeRight ? -7.0 : null,
+                left: bridgeLeft ? -7.0 : null,
+                child: IgnorePointer(
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutBack,
+                    scale: isReactive ? 1.0 : 0.01,
+                    child: AdaptiveGlass.grouped(
+                      quality: MoscaroGlassQuality.current,
+                      shape: const LiquidRoundedSuperellipse(borderRadius: 999),
+                      child: SizedBox(
+                        width: isHorizontal ? 38.0 : 6.0,
+                        height: isHorizontal ? 6.0 : 38.0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+
         final interactiveCapsule = MouseRegion(
           hitTestBehavior: HitTestBehavior.opaque,
-          onEnter: (_) => globalIsHoveringFloatingPill = true,
+          onEnter: (_) {
+            globalIsHoveringFloatingPill = true;
+            if (!_isHoveringBar) setState(() => _isHoveringBar = true);
+          },
           onHover: (_) => globalIsHoveringFloatingPill = true,
-          onExit: (_) => globalIsHoveringFloatingPill = false,
+          onExit: (_) {
+            globalIsHoveringFloatingPill = false;
+            if (_isHoveringBar) setState(() => _isHoveringBar = false);
+          },
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: (_) {
@@ -409,11 +466,30 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
               child: AnimatedOpacity(
                 duration: const Duration(milliseconds: 120),
                 opacity: widget.isEvadingStroke ? 0.18 : 1.0,
-                child: AnimatedScale(
-                  duration: const Duration(milliseconds: 140),
-                  scale: _isDragging ? 1.025 : (widget.isEvadingStroke ? 0.985 : 1.0),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
                   curve: Curves.easeOutCubic,
-                  child: mainCapsule,
+                  transform: Matrix4.translationValues(reactivePull.dx, reactivePull.dy, 0.0),
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 160),
+                    scale: _isDragging
+                        ? 1.025
+                        : (widget.isEvadingStroke ? 0.985 : (isReactive ? 1.015 : 1.0)),
+                    curve: Curves.easeOutCubic,
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('card_recoil_${_displayedSecondaryChild != null}_${_displayedSecondaryChild?.key}'),
+                      tween: Tween<double>(begin: 0.0, end: 1.0),
+                      duration: Duration(
+                        milliseconds: theme.liquidGlassEconomy ? 120 : 280,
+                      ),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, child) {
+                        final double recoil = 1.0 - 0.03 * (t * (1.0 - t) * 4.0);
+                        return Transform.scale(scale: recoil, child: child);
+                      },
+                      child: capsuleWithBridge,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -475,34 +551,28 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
             builder: (context, child) {
               final curveVal = CurvedAnimation(
                 parent: _secondaryAnimController,
-                curve: Curves.easeOutCubic,
+                curve: Curves.easeOutBack,
                 reverseCurve: Curves.easeInCubic,
               );
-              Offset slideOffset;
-              Alignment scaleAlignment;
+              final double v = curveVal.value;
+              final Offset morphOriginOffset;
+              final Alignment scaleAlignment;
               if (isHorizontal) {
-                slideOffset = widget.openPopoversUpward
-                    ? Tween<Offset>(begin: const Offset(0.0, 0.15), end: Offset.zero).evaluate(curveVal)
-                    : Tween<Offset>(begin: const Offset(0.0, -0.15), end: Offset.zero).evaluate(curveVal);
-                scaleAlignment = widget.openPopoversUpward ? Alignment.bottomCenter : Alignment.topCenter;
+                morphOriginOffset = const Offset(0.0, 54.0);
+                scaleAlignment = Alignment.bottomCenter;
               } else {
-                slideOffset = effectiveLeftward
-                    ? Tween<Offset>(begin: const Offset(0.15, 0.0), end: Offset.zero).evaluate(curveVal)
-                    : Tween<Offset>(begin: const Offset(-0.15, 0.0), end: Offset.zero).evaluate(curveVal);
+                morphOriginOffset = effectiveLeftward
+                    ? const Offset(54.0, 0.0)
+                    : const Offset(-54.0, 0.0);
                 scaleAlignment = effectiveLeftward ? Alignment.centerRight : Alignment.centerLeft;
               }
 
-              final scaleVal = Tween<double>(begin: 0.92, end: 1.0).evaluate(curveVal);
-
               return Transform.translate(
-                offset: Offset(slideOffset.dx * 30.0, slideOffset.dy * 30.0),
+                offset: morphOriginOffset * (1.0 - v),
                 child: Transform.scale(
-                  scale: scaleVal,
+                  scale: (0.35 + 0.65 * v).clamp(0.05, 1.2),
                   alignment: scaleAlignment,
-                  child: Opacity(
-                    opacity: _secondaryAnimController.value.clamp(0.0, 1.0),
-                    child: RepaintBoundary(child: child),
-                  ),
+                  child: RepaintBoundary(child: child),
                 ),
               );
             },
@@ -583,12 +653,37 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
           );
         }
 
+        Widget morphedLayout = fullLayout;
+        if (MoscaroGlassQuality.current == GlassQuality.premium) {
+          morphedLayout = LiquidGlassLayer(
+            settings: LiquidGlassSettings(
+              blur: (theme.liquidGlassBlur * 0.3).clamp(2.0, 5.5),
+              thickness: theme.liquidGlassLens.clamp(18.0, 32.0),
+              glassColor: MoscaroTokens.glassTint.withValues(
+                alpha: (MoscaroTokens.glassTint.a * (theme.liquidGlassOpacity / 0.24))
+                    .clamp(0.02, 0.85),
+              ),
+              lightIntensity: theme.liquidGlassLightStrength.clamp(0.55, 1.0),
+              ambientStrength: 0.35,
+              ambientRim: 0.35,
+              chromaticAberration: 0.025,
+              refractiveIndex: 1.35,
+              saturation: theme.liquidGlassVibrancy ? 1.25 : 1.0,
+              bodyMode: GlassBodyMode.clear,
+            ),
+            child: LiquidGlassBlendGroup(
+              blend: 22.0,
+              child: fullLayout,
+            ),
+          );
+        }
+
         return ContextualBarLayoutScope(
           openPopoversUpward: widget.openPopoversUpward,
           openPopoversLeftward: widget.openPopoversLeftward,
           direction: effectiveAxis,
           orientation: orientation,
-          child: fullLayout,
+          child: morphedLayout,
         );
       },
     );

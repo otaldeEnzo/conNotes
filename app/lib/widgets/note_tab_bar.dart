@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/workspace_storage_service.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -245,7 +246,91 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                         },
                                         scrollbars: false,
                                       ),
-                                      child: ReorderableListView.builder(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final selectedIndex = widget.selectedNoteId != null
+                                              ? widget.activeNoteIds.indexOf(widget.selectedNoteId!)
+                                              : -1;
+                                          final isEconomy = theme.liquidGlassEconomy;
+                                          return ClipRect(
+                                            child: Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: [
+                                                if (selectedIndex >= 0)
+                                                  Positioned.fill(
+                                                    child: LayoutBuilder(
+                                                      builder: (context, tabAreaConstraints) {
+                                                        final double areaW = tabAreaConstraints.maxWidth;
+                                                        return TweenAnimationBuilder<double>(
+                                                          tween: Tween<double>(end: selectedIndex.toDouble()),
+                                                          duration: Duration(milliseconds: isEconomy ? 140 : 210),
+                                                          curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                                          builder: (context, animatedIndex, child) {
+                                                            return AnimatedBuilder(
+                                                              animation: _scrollController,
+                                                              builder: (context, _) {
+                                                                final scrollOffset = _scrollController.hasClients
+                                                                    ? _scrollController.offset
+                                                                    : 0.0;
+                                                                final rawLeft =
+                                                                    animatedIndex * (NoteTabBar.tabItemWidth + 6.0) -
+                                                                        scrollOffset;
+                                                                final double visLeft = rawLeft.clamp(0.0, areaW);
+                                                                final double visRight =
+                                                                    (rawLeft + NoteTabBar.tabItemWidth).clamp(0.0, areaW);
+                                                                final double visWidth =
+                                                                    (visRight - visLeft).clamp(0.0, NoteTabBar.tabItemWidth);
+                                                                if (visWidth <= 2.0) {
+                                                                  return const SizedBox.shrink();
+                                                                }
+                                                                return Align(
+                                                                  alignment: Alignment.centerLeft,
+                                                                  child: Transform.translate(
+                                                                    offset: Offset(visLeft, 0.0),
+                                                                    child: SizedBox(
+                                                                      width: visWidth,
+                                                                      height: double.infinity,
+                                                                      child: child!,
+                                                                    ),
+                                                                  ),
+                                                                );
+                                                              },
+                                                            );
+                                                          },
+                                                          child: AdaptiveGlass(
+                                                    shape: LiquidRoundedSuperellipse(
+                                                      borderRadius: MoscaroTokens.radiusButton,
+                                                    ),
+                                                    quality: MoscaroGlassQuality.current,
+                                                    useOwnLayer: false,
+                                                    settings: LiquidGlassSettings(
+                                                      blur: 0.0,
+                                                      thickness: 14.0,
+                                                      refractiveIndex: 1.25,
+                                                      ambientRim: 0.4,
+                                                      lightIntensity: 0.85,
+                                                      glassColor: isLight
+                                                          ? accent.withValues(alpha: 0.18)
+                                                          : Colors.white.withValues(alpha: 0.14),
+                                                      bodyMode: GlassBodyMode.clear,
+                                                    ),
+                                                    child: Container(
+                                                      decoration: BoxDecoration(
+                                                        borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
+                                                        border: Border.all(
+                                                          color: isLight
+                                                              ? accent.withValues(alpha: 0.6)
+                                                              : MoscaroTokens.borderGlow,
+                                                          width: 1.0,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  );
+                                                    },
+                                                  ),
+                                                  ),
+                                              ReorderableListView.builder(
                                         scrollController: _scrollController,
                                         scrollDirection: Axis.horizontal,
                                         physics: const BouncingScrollPhysics(),
@@ -280,6 +365,11 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                               onSelect: widget.onSelectNote,
                                               onClose: widget.onCloseNote,
                                             ),
+                                          );
+                                        },
+                                      ),
+                                            ],
+                                          ),
                                           );
                                         },
                                       ),
@@ -392,9 +482,38 @@ class _NoteTabItem extends StatefulWidget {
   State<_NoteTabItem> createState() => _NoteTabItemState();
 }
 
-class _NoteTabItemState extends State<_NoteTabItem> {
+class _NoteTabItemState extends State<_NoteTabItem> with SingleTickerProviderStateMixin {
   bool _isHovered = false;
   bool _isCloseHovered = false;
+  late final SingleSpringController _selectSpring;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectSpring = SingleSpringController(
+      vsync: this,
+      spring: GlassSpring.snappy(duration: const Duration(milliseconds: 210)),
+      initialValue: widget.isSelected ? 1.0 : 0.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _NoteTabItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSelected != oldWidget.isSelected) {
+      final economy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+      _selectSpring.spring = economy
+          ? GlassSpring.smooth(duration: const Duration(milliseconds: 140))
+          : GlassSpring.snappy(duration: const Duration(milliseconds: 210));
+      _selectSpring.animateTo(widget.isSelected ? 1.0 : 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _selectSpring.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -413,11 +532,19 @@ class _NoteTabItemState extends State<_NoteTabItem> {
             HapticFeedback.selectionClick();
             widget.onSelect(widget.noteId);
           },
-          child: AnimatedScale(
-            scale: _isHovered ? 1.025 : 1.0,
-            duration: const Duration(milliseconds: 120),
-            curve: Curves.easeOutQuad,
-            child: AnimatedContainer(
+          child: GlassGlow(
+            glowColor: widget.accent.withValues(alpha: 0.3),
+            glowRadius: 1.1,
+            child: ListenableBuilder(
+              listenable: _selectSpring,
+              builder: (context, child) {
+                final double pop = 1.0 + (_selectSpring.value * (1.0 - _selectSpring.value)).clamp(0.0, 0.25) * 0.14;
+                return Transform.scale(
+                  scale: (_isHovered ? 1.025 : 1.0) * pop,
+                  child: child,
+                );
+              },
+              child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOutCubic,
               margin: const EdgeInsets.only(right: 6),
@@ -425,30 +552,20 @@ class _NoteTabItemState extends State<_NoteTabItem> {
               padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
               decoration: BoxDecoration(
                 color: widget.isSelected
-                    ? (widget.isLight
-                        ? widget.accent.withValues(alpha: 0.18)
-                        : Colors.white.withValues(alpha: 0.14))
+                    ? Colors.transparent
                     : (_isHovered
                         ? (widget.isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.06))
                         : Colors.transparent),
                 borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
                 border: Border.all(
                   color: widget.isSelected
-                      ? (widget.isLight ? widget.accent.withValues(alpha: 0.6) : MoscaroTokens.borderGlow)
+                      ? Colors.transparent
                       : (_isHovered
                           ? (widget.isLight ? Colors.black.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.12))
                           : Colors.transparent),
                   width: 1.0,
                 ),
-                boxShadow: widget.isSelected
-                    ? [
-                        BoxShadow(
-                          color: widget.accent.withValues(alpha: 0.25),
-                          blurRadius: 10,
-                          spreadRadius: 0,
-                        ),
-                      ]
-                    : null,
+                boxShadow: null,
               ),
               child: Row(
                 children: [
@@ -512,6 +629,7 @@ class _NoteTabItemState extends State<_NoteTabItem> {
           ),
         ),
       ),
+    ),
     );
   }
 }

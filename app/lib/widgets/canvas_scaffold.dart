@@ -20,6 +20,7 @@ import 'canvas_layer_stack.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'canvas_dot_grid_painter.dart';
 import 'toolbar_pill.dart';
+import 'moscaro_morph_container.dart';
 import 'pen_slots_sub_bar.dart';
 import 'ai_sidebar.dart';
 import 'note_tab_bar.dart';
@@ -3080,7 +3081,19 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   return Positioned(
                     left: placement.screenOffset.dx,
                     top: placement.screenOffset.dy,
-                    child: TableCardContextualBar(
+                    child: MoscaroMorphContainer(
+                      isVisible: true,
+                      originOffset: direction == Axis.horizontal
+                          ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
+                          : Offset(placement.screenOffset.dx < cardScreenAABB.left ? 36 : -36, 0),
+                      scaleAlignment: direction == Axis.horizontal
+                          ? (placement.screenOffset.dy < cardScreenAABB.top
+                              ? Alignment.bottomCenter
+                              : Alignment.topCenter)
+                          : (placement.screenOffset.dx < cardScreenAABB.left
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft),
+                      builder: (context, v) => TableCardContextualBar(
                       data: tableData,
                       direction: direction,
                       isDetached: isDetached,
@@ -3131,6 +3144,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           _isGraphPopoverOpen = true;
                         });
                       },
+                    ),
                     ),
                   );
                 },
@@ -3198,7 +3212,19 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                     left: placement.screenOffset.dx,
                     top: placement.screenOffset.dy,
-                    child: GraphCardContextualBar(
+                    child: MoscaroMorphContainer(
+                      isVisible: true,
+                      originOffset: placement.effectiveAxis == Axis.horizontal
+                          ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
+                          : Offset(placement.screenOffset.dx < cardScreenAABB.left ? 36 : -36, 0),
+                      scaleAlignment: placement.effectiveAxis == Axis.horizontal
+                          ? (placement.screenOffset.dy < cardScreenAABB.top
+                              ? Alignment.bottomCenter
+                              : Alignment.topCenter)
+                          : (placement.screenOffset.dx < cardScreenAABB.left
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft),
+                      builder: (context, v) => GraphCardContextualBar(
                         key: ValueKey('graph_ctx_bar_${card.id}'),
                         data: graphData,
                         categoryKey: categoryKey,
@@ -3256,6 +3282,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           WorkspaceStorageService.instance.scheduleAutoSave(n);
                         },
                       ),
+                    ),
                   );
                 },
               ),
@@ -3550,6 +3577,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               final textDirection = effectiveOrientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
                               final verticalDirection = effectiveOrientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
                               return Flex(
+                                key: ValueKey(
+                                  'sub_${_activeTool}_${_isPenSubBarVisible}_${_isMeasurementSubBarVisible}_${_isCardsSubBarVisible}',
+                                ),
                                 direction: isH ? Axis.horizontal : Axis.vertical,
                                 textDirection: textDirection,
                                 verticalDirection: verticalDirection,

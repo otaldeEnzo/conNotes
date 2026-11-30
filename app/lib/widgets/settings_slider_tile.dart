@@ -1,5 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 
@@ -50,38 +52,6 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
       onExit: (_) => setState(() => _isHovered = false),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(
-              sigmaX: MoscaroTokens.blurSigma,
-              sigmaY: MoscaroTokens.blurSigma,
-            ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-              decoration: BoxDecoration(
-                color: _isHovered
-                    ? theme.backgroundSurface.withValues(alpha: 0.65)
-                    : theme.backgroundSurface.withValues(alpha: 0.45),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _isHovered
-                ? accent.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.08),
-            width: 1.1,
-          ),
-          boxShadow: _isHovered
-              ? [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.12),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : [],
-        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -148,26 +118,15 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
               ],
             ),
             const SizedBox(height: 12),
-            SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: MoscaroTokens.auroraBlue,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.08),
-                thumbColor: Colors.white,
-                overlayColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.25),
-                trackHeight: 5,
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 7,
-                  elevation: 4,
-                  pressedElevation: 6,
-                ),
-              ),
-              child: Slider(
-                value: widget.value.clamp(widget.min, widget.max),
-                min: widget.min,
-                max: widget.max,
-                divisions: widget.divisions,
-                onChanged: widget.onChanged,
-              ),
+            GlassSlider(
+              value: widget.value.clamp(widget.min, widget.max),
+              min: widget.min,
+              max: widget.max,
+              divisions: widget.divisions,
+              onChanged: widget.onChanged,
+              activeColor: accent,
+              quality: MoscaroGlassQuality.current,
+              useOwnLayer: false,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -194,10 +153,15 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
               ),
             ),
           ],
+        ).moscaroV2(
+          borderRadius: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          borderColor: _isHovered
+              ? accent.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.08),
+          borderWidth: 1.1,
         ),
       ),
-    ),
-  ),
-));
+    );
   }
 }

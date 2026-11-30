@@ -65,12 +65,6 @@ class PdfDocumentService {
     if (_isInitialized) return;
     try {
       WidgetsFlutterBinding.ensureInitialized();
-      if (Platform.isWindows) {
-        const fontsDir = r'C:\Windows\Fonts';
-        if (!Pdfrx.fontPaths.contains(fontsDir) && Directory(fontsDir).existsSync()) {
-          Pdfrx.fontPaths.add(fontsDir);
-        }
-      }
     } catch (e) {
       debugPrint('PdfDocumentService.initialize warning: $e');
     }
@@ -189,7 +183,7 @@ class PdfDocumentService {
       }
 
       final page = doc.pages[pageNumber - 1];
-      final pageText = await page.loadText();
+      final pageText = await page.loadStructuredText();
       _pageTextCache.putIfAbsent(filePath, () => <int, PdfPageText>{})[pageNumber] = pageText;
       _touchPageLru(_pageTextLru, _pageTextCache, filePath, pageNumber);
       return pageText;

@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../../theme/moscaro_v2_extension.dart';
 import 'package:flutter/services.dart';
 import '../../models/theme_models.dart';
 import '../../theme/moscaro_theme_controller.dart';
@@ -333,40 +334,20 @@ class _HomeNavigationBarState extends State<HomeNavigationBar> {
             HapticFeedback.selectionClick();
             widget.onOpenSettings();
           },
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: 20.0,
-                sigmaY: 20.0,
-              ),
-              child: Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: theme.backgroundSurface.withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: accent.withValues(alpha: 0.35),
-                    width: 1.0,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.12),
-                      blurRadius: 10,
-                      spreadRadius: -2,
-                    ),
-                  ],
-                ),
-                child: Center(
-                  child: SvgIcon(
-                    assetName: 'settings',
-                    color: accent.withValues(alpha: 0.85),
-                    size: 17,
-                  ),
-                ),
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Center(
+              child: SvgIcon(
+                assetName: 'settings',
+                color: accent.withValues(alpha: 0.85),
+                size: 17,
               ),
             ),
+          ).moscaroV2(
+            borderRadius: 12,
+            padding: EdgeInsets.zero,
+            borderColor: accent.withValues(alpha: 0.35),
           ),
         ),
       ),

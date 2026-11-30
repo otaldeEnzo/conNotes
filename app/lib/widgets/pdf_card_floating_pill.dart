@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/canvas_card_model.dart';
@@ -826,16 +827,12 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
       ),
     );
 
-    if (blur > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(20.0),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: inner,
-        ),
-      );
-    }
-    return inner;
+    return inner.moscaroV2(
+      borderRadius: 20.0,
+      enableBlur: blur > 0,
+      padding: EdgeInsets.zero,
+      useOwnLayer: false,
+    );
   }
 
   Widget _buildSubPillModeOption({
@@ -1000,16 +997,12 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
       ),
     );
 
-    if (blur > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(20.0),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: inner,
-        ),
-      );
-    }
-    return inner;
+    return inner.moscaroV2(
+      borderRadius: 20.0,
+      enableBlur: blur > 0,
+      padding: EdgeInsets.zero,
+      useOwnLayer: false,
+    );
   }
 
   /// Builds the horizontal Search sub-pill with Moscaro liquid glass and backdrop blur.
@@ -1052,16 +1045,12 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
       ),
     );
 
-    if (blur > 0) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(20.0),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: inner,
-        ),
-      );
-    }
-    return inner;
+    return inner.moscaroV2(
+      borderRadius: 20.0,
+      enableBlur: blur > 0,
+      padding: EdgeInsets.zero,
+      useOwnLayer: false,
+    );
   }
 
   Widget _buildSubPillAiAction({

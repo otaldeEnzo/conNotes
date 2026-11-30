@@ -266,7 +266,7 @@ class _PdfPageSubcardWidgetState extends State<PdfPageSubcardWidget> {
           : null;
       if (cachedIndex != null) {
         final page = widget.document!.pages[widget.pageNumber - 1];
-        final loaded = await page.loadText();
+        final loaded = await page.loadStructuredText();
         if (mounted) {
           setState(() {
             _pageText = loaded;
@@ -277,7 +277,7 @@ class _PdfPageSubcardWidgetState extends State<PdfPageSubcardWidget> {
       }
 
       final page = widget.document!.pages[widget.pageNumber - 1];
-      final loaded = await page.loadText();
+      final loaded = await page.loadStructuredText();
       if (mounted) {
         setState(() {
           _pageText = loaded;

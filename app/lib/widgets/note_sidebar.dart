@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'moscaro_sleek_scrollbar.dart';
 import 'moscaro_window_title_bar.dart';
@@ -55,7 +57,7 @@ class NoteSidebar extends StatefulWidget {
   State<NoteSidebar> createState() => _NoteSidebarState();
 }
 
-class _NoteSidebarState extends State<NoteSidebar> {
+class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStateMixin {
   final Set<String> _expandedFolderIds = {};
   final Set<String> _expandedNoteIds = {};
   bool _isSelectionMode = false;
@@ -79,15 +81,27 @@ class _NoteSidebarState extends State<NoteSidebar> {
   // Overlay Menu à Direita da Sidebar
   OverlayEntry? _activeMenuOverlay;
   bool _keepMounted = false;
-  bool _animateOpen = false;
+  late final SingleSpringController _slideSpring;
 
   @override
   void initState() {
     super.initState();
     _keepMounted = widget.isOpen;
-    _animateOpen = widget.isOpen;
+    _slideSpring = SingleSpringController(
+      vsync: this,
+      spring: GlassSpring.snappy(duration: const Duration(milliseconds: 420)),
+      initialValue: widget.isOpen ? 1.0 : 0.0,
+    )..addListener(_onSlideSpringTick);
     _searchFocusNode.addListener(_syncEditingTextFocus);
     _inlineRenameFocusNode.addListener(_syncEditingTextFocus);
+  }
+
+  void _onSlideSpringTick() {
+    if (!widget.isOpen && _keepMounted && _slideSpring.value <= 0.01) {
+      if (mounted) {
+        setState(() => _keepMounted = false);
+      }
+    }
   }
 
   void _syncEditingTextFocus() {
@@ -106,16 +120,15 @@ class _NoteSidebarState extends State<NoteSidebar> {
   @override
   void didUpdateWidget(NoteSidebar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final economy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+    _slideSpring.spring = economy
+        ? GlassSpring.smooth(duration: const Duration(milliseconds: 280))
+        : GlassSpring.snappy(duration: const Duration(milliseconds: 420));
     if (!oldWidget.isOpen && widget.isOpen) {
       _keepMounted = true;
-      _animateOpen = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.isOpen) {
-          setState(() => _animateOpen = true);
-        }
-      });
+      _slideSpring.animateTo(1.0);
     } else if (oldWidget.isOpen && !widget.isOpen) {
-      _animateOpen = false;
+      _slideSpring.animateTo(0.0);
       _closeActiveMenu();
       if (_searchFocusNode.hasFocus) _searchFocusNode.unfocus();
       if (_inlineRenameFocusNode.hasFocus) _inlineRenameFocusNode.unfocus();
@@ -126,6 +139,8 @@ class _NoteSidebarState extends State<NoteSidebar> {
   @override
   void dispose() {
     _closeActiveMenu();
+    _slideSpring.removeListener(_onSlideSpringTick);
+    _slideSpring.dispose();
     if (_searchFocusNode.hasFocus || _inlineRenameFocusNode.hasFocus) {
       globalIsEditingText = false;
     }
@@ -209,18 +224,16 @@ class _NoteSidebarState extends State<NoteSidebar> {
             viewInsets.bottom +
             (isMobile && viewInsets.bottom == 0 ? padding.bottom : 0.0);
 
-        final content = AnimatedPositioned(
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeInOutCubic,
-          left: (widget.isOpen && _animateOpen) ? leftMargin : -(sidebarWidth + 60.0),
-          top: topMargin,
-          bottom: bottomMargin,
-          onEnd: () {
-            if (!widget.isOpen && mounted && _keepMounted) {
-              setState(() => _keepMounted = false);
-            }
-          },
-          child: RepaintBoundary(
+        final content = ListenableBuilder(
+          listenable: _slideSpring,
+          builder: (context, child) {
+            final double t = _slideSpring.value;
+            final double currentLeft = -(sidebarWidth + 60.0) + (leftMargin + sidebarWidth + 60.0) * t;
+            return Positioned(
+              left: currentLeft,
+              top: topMargin,
+              bottom: bottomMargin,
+              child: RepaintBoundary(
             child: TapRegion(
               groupId: 'note_sidebar_region',
               onTapOutside: (_) {
@@ -230,35 +243,7 @@ class _NoteSidebarState extends State<NoteSidebar> {
               },
               child: SizedBox(
                 width: sidebarWidth,
-                child: ClipRRect(
-              borderRadius: BorderRadius.circular(MoscaroTokens.radiusPanel),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(
-                  sigmaX: MoscaroTokens.enableSidebarBlur ? blur : 0.0,
-                  sigmaY: MoscaroTokens.enableSidebarBlur ? blur : 0.0,
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: isLight
-                        ? const Color(0xFFF8FAFC).withValues(alpha: 0.90)
-                        : glassTint,
-                    borderRadius: BorderRadius.circular(MoscaroTokens.radiusPanel),
-                    border: Border.all(
-                      color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-                      width: 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: isLight
-                            ? const Color(0x180F172A)
-                            : Colors.black.withValues(alpha: 0.4),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Column(
+                child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Header e Botões de Ação de Cadernos / Notas
@@ -345,23 +330,29 @@ class _NoteSidebarState extends State<NoteSidebar> {
                       Divider(height: 1, color: isLight ? Colors.black12 : Colors.white12),
                       const SizedBox(height: 10),
 
-                      // Lista de Cadernos e Notas
+                      // Lista de Cadernos e Notas com GlassScrollEdgeEffect
                       Expanded(
-                        child: _buildNotebooksAndNotesTree(storage),
+                        child: GlassScrollEdgeEffect(
+                          child: _buildNotebooksAndNotesTree(storage),
+                        ),
                       ),
                       const SizedBox(height: 8),
 
                       // Lixeira Local (.trash/) com Alvo de Soltura DragTarget
                       _buildTrashSection(storage),
                     ],
+                  ).moscaroV2(
+                    borderRadius: MoscaroTokens.radiusPanel,
+                    enableBlur: MoscaroTokens.enableSidebarBlur,
+                    padding: const EdgeInsets.all(18),
+                    visibility: _slideSpring.value.clamp(0.0, 1.0),
                   ),
-                ),
               ),
             ),
           ),
-        ),
-      ),
-    );
+          );
+          },
+        );
 
         if (isMobile && widget.isOpen) {
           return Positioned.fill(
@@ -1012,12 +1003,10 @@ class _NoteSidebarState extends State<NoteSidebar> {
           ? MoscaroTokens.blurSigma
           : 0.0;
       if (blur > 0) {
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-            child: pillContainer,
-          ),
+        return pillContainer.moscaroV2(
+          borderRadius: 10,
+          enableBlur: true,
+          padding: EdgeInsets.zero,
         );
       }
     }

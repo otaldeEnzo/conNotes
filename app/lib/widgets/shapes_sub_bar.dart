@@ -147,6 +147,7 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
       ).moscaroV2(
         borderRadius: MoscaroTokens.radiusPill,
         padding: EdgeInsets.zero,
+        useOwnLayer: false,
       ),
     );
   }

@@ -195,8 +195,10 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                         return currentChild ?? const SizedBox.shrink();
                       },
                       transitionBuilder: (child, animation) {
-                        return FadeTransition(
-                          opacity: animation,
+                        // Não usar FadeTransition (OpacityLayer) sobre cards LiquidGlass:
+                        // no Impeller, OpacityLayer quebra o backdrop durante a troca de aba.
+                        return ScaleTransition(
+                          scale: Tween<double>(begin: 0.985, end: 1.0).animate(animation),
                           child: child,
                         );
                       },
@@ -274,7 +276,7 @@ class _SettingsPageViewState extends State<SettingsPageView> {
         ),
         SettingsToggleTile(
           title: 'Estilo Liquid Glass (Refração GPU)',
-          description: 'Alterna entre Frosted Glass (blur clássico) e Liquid Glass com refração de lente via shader (fluid_glass).',
+          description: 'Alterna entre Frosted Glass (blur clássico) e Liquid Glass com refração de lente via shader (liquid_glass_widgets).',
           value: widget.settings.enableLiquidGlass,
           onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableLiquidGlass: val)),
         ),

@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../services/diagnostics_override_controller.dart';
 import '../services/vm_service_client.dart';
 import '../services/window_controls_service.dart';
@@ -53,28 +54,9 @@ class MoscaroWindowTitleBar extends StatelessWidget {
     final accent = theme.currentTheme.accentPrimary;
 
     return RepaintBoundary(
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma.clamp(10.0, 30.0),
-            sigmaY: MoscaroTokens.blurSigma.clamp(10.0, 30.0),
-          ),
-          child: Container(
-            height: 38.0,
-            decoration: BoxDecoration(
-              color: isLight
-                  ? Colors.white.withValues(alpha: 0.85)
-                  : const Color(0xFF0E1018).withValues(alpha: 0.92),
-              border: Border(
-                bottom: BorderSide(
-                  color: isLight
-                      ? Colors.black.withValues(alpha: 0.08)
-                      : accent.withValues(alpha: 0.20),
-                  width: 1.0,
-                ),
-              ),
-            ),
-            child: Row(
+      child: SizedBox(
+        height: 38.0,
+        child: Row(
               children: [
                 // 1. Logotipo e Título do Documento
                 Padding(
@@ -150,11 +132,16 @@ class MoscaroWindowTitleBar extends StatelessWidget {
                 // 4. Botões Nativos de Janela (Minimizar, Maximizar, Fechar)
                 _buildWindowCaptionButtons(context, isLight),
               ],
+            ).moscaroV2(
+              borderRadius: 0,
+              enableBlur: MoscaroTokens.enableToolbarBlur,
+              padding: EdgeInsets.zero,
+              borderColor: isLight
+                  ? Colors.black.withValues(alpha: 0.08)
+                  : accent.withValues(alpha: 0.20),
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 
   Widget _buildDevSuiteBar(BuildContext context, bool isLight, Color accent) {

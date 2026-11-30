@@ -216,6 +216,7 @@ class _TableCardContextualBarState extends State<TableCardContextualBar> {
       ).moscaroV2(
         borderRadius: MoscaroTokens.radiusPill,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        useOwnLayer: false,
       );
     }
 
@@ -256,6 +257,7 @@ class _TableCardContextualBarState extends State<TableCardContextualBar> {
       ).moscaroV2(
         borderRadius: MoscaroTokens.radiusPill,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        useOwnLayer: false,
       );
     }
 

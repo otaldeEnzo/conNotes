@@ -407,6 +407,7 @@ class _GraphCardContextualBarState extends State<GraphCardContextualBar> {
       borderRadius: MoscaroTokens.radiusPill,
       enableBlur: MoscaroTokens.enableSubBarsBlur,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      useOwnLayer: false,
     );
   }
 
@@ -524,6 +525,7 @@ class _GraphCardContextualBarState extends State<GraphCardContextualBar> {
       borderRadius: MoscaroTokens.radiusPill,
       enableBlur: MoscaroTokens.enableSubBarsBlur,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      useOwnLayer: false,
     );
   }
 }

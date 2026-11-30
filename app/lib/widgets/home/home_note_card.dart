@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
@@ -724,24 +725,11 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                         return AnimatedOpacity(
                           opacity: isHovered ? 1.0 : 0.0,
                           duration: const Duration(milliseconds: 200),
-                          child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: MoscaroTokens.blurSigma,
-                        sigmaY: MoscaroTokens.blurSigma,
-                      ),
-                      child: Container(
-                            decoration: BoxDecoration(
-                              color: theme.glassColor,
-                              borderRadius: BorderRadius.circular(16.0),
-                              border: Border.all(
-                                color: accent.withValues(alpha: 0.6),
-                                width: 1.0,
-                              ),
-                            ),
-                          ),
-                          ),
+                          child: const SizedBox.expand().moscaroV2(
+                            borderRadius: 16.0,
+                            enableBlur: MoscaroTokens.enableCardsBlur,
+                            borderColor: accent.withValues(alpha: 0.6),
+                            padding: EdgeInsets.zero,
                           ),
                         );
                       },

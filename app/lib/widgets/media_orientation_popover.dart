@@ -65,6 +65,7 @@ class MediaOrientationPopover extends StatelessWidget {
         ).moscaroV2(
           borderRadius: 24.0,
           padding: EdgeInsets.zero,
+          useOwnLayer: false,
         );
 
         return popoverContent;

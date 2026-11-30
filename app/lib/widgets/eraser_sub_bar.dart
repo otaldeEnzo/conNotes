@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:flutter/services.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -144,30 +145,27 @@ class EraserSubBar extends StatelessWidget {
                     // 4. Slider Contínuo com Snap Magnético (Horizontal)
                     SizedBox(
                       width: (MediaQuery.sizeOf(context).width * 0.20).clamp(70.0, 120.0),
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 3.5,
-                          activeTrackColor: MoscaroTokens.auroraBlue,
-                          inactiveTrackColor: idleBorderColor,
-                          thumbColor: MoscaroTokens.auroraBlue,
-                          overlayColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
-                          thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
-                        ),
-                        child: Slider(
-                          value: radius.clamp(6.0, 120.0),
-                          min: 6.0,
-                          max: 120.0,
-                          onChanged: (val) {
-                            double snapped = val;
-                            for (final p in sizePresets) {
-                              if ((val - p).abs() <= 4.0) {
-                                snapped = p;
-                                break;
-                              }
+                      child: GlassSlider(
+                        value: radius.clamp(6.0, 120.0),
+                        min: 6.0,
+                        max: 120.0,
+                        trackHeight: 4.0,
+                        thumbRadius: 6.5,
+                        activeColor: MoscaroTokens.auroraBlue,
+                        inactiveColor: MoscaroTokens.borderSubtle,
+                        thumbColor: MoscaroTokens.auroraBlue,
+                        quality: MoscaroGlassQuality.current,
+                        useOwnLayer: false,
+                        onChanged: (val) {
+                          double snapped = val;
+                          for (final p in sizePresets) {
+                            if ((val - p).abs() <= 4.0) {
+                              snapped = p;
+                              break;
                             }
-                            onChangeRadius(snapped);
-                          },
-                        ),
+                          }
+                          onChangeRadius(snapped);
+                        },
                       ),
                     ),
 
@@ -197,30 +195,27 @@ class EraserSubBar extends StatelessWidget {
                       height: 80,
                       child: RotatedBox(
                         quarterTurns: 3,
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 3.0,
-                            activeTrackColor: MoscaroTokens.auroraBlue,
-                            inactiveTrackColor: idleBorderColor,
-                            thumbColor: MoscaroTokens.auroraBlue,
-                            overlayColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
-                            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5.5),
-                          ),
-                          child: Slider(
-                            value: radius.clamp(6.0, 120.0),
-                            min: 6.0,
-                            max: 120.0,
-                            onChanged: (val) {
-                              double snapped = val;
-                              for (final p in sizePresets) {
-                                if ((val - p).abs() <= 4.0) {
-                                  snapped = p;
-                                  break;
-                                }
+                        child: GlassSlider(
+                          value: radius.clamp(6.0, 120.0),
+                          min: 6.0,
+                          max: 120.0,
+                          trackHeight: 3.5,
+                          thumbRadius: 6.0,
+                          activeColor: MoscaroTokens.auroraBlue,
+                          inactiveColor: MoscaroTokens.borderSubtle,
+                          thumbColor: MoscaroTokens.auroraBlue,
+                          quality: MoscaroGlassQuality.current,
+                          useOwnLayer: false,
+                          onChanged: (val) {
+                            double snapped = val;
+                            for (final p in sizePresets) {
+                              if ((val - p).abs() <= 4.0) {
+                                snapped = p;
+                                break;
                               }
-                              onChangeRadius(snapped);
-                            },
-                          ),
+                            }
+                            onChangeRadius(snapped);
+                          },
                         ),
                       ),
                     ),
@@ -301,6 +296,7 @@ class EraserSubBar extends StatelessWidget {
               borderRadius: MoscaroTokens.radiusPill,
               enableBlur: MoscaroTokens.enableSubBarsBlur,
               padding: EdgeInsets.zero,
+              useOwnLayer: false,
             ),
           ),
         );

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 
 /// Mini-Barra Flutuante de Seleção de Texto (Estilo Google Docs / Medium / Craft).
 class CardSelectionFloatingBubble extends StatefulWidget {
@@ -86,173 +87,70 @@ class _CardSelectionFloatingBubbleState extends State<CardSelectionFloatingBubbl
           ),
           const SizedBox(height: 4),
         ],
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: widget.blur > 0
-              ? BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: widget.blur,
-                    sigmaY: widget.blur,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: widget.isLight
-                          ? Colors.white.withValues(alpha: 0.94)
-                          : const Color(0xFF0D121E).withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: widget.themeAccent.withValues(alpha: 0.45),
-                        width: 1.1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildBubbleButton(
-                          icon: Icons.format_bold_rounded,
-                          tooltip: 'Negrito',
-                          onTap: widget.onToggleBold,
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.format_italic_rounded,
-                          tooltip: 'Itálico',
-                          onTap: widget.onToggleItalic,
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.format_underlined_rounded,
-                          tooltip: 'Sublinhado',
-                          onTap: widget.onToggleUnderline,
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.subscript_rounded,
-                          tooltip: 'Subscrito (x₂)',
-                          onTap: widget.onToggleSubscript,
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.superscript_rounded,
-                          tooltip: 'Sobrescrito (x²)',
-                          onTap: widget.onToggleSuperscript,
-                        ),
-                        Container(width: 1, height: 16, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 2)),
-                        _buildBubbleButton(
-                          icon: Icons.format_color_text_rounded,
-                          tooltip: 'Cor do Texto',
-                          isActive: _isColorPickerOpen,
-                          onTap: () => setState(() {
-                            _isColorPickerOpen = !_isColorPickerOpen;
-                            _isHighlightPickerOpen = false;
-                          }),
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.highlight_rounded,
-                          tooltip: 'Cor do Marca-Texto',
-                          isActive: _isHighlightPickerOpen,
-                          onTap: () => setState(() {
-                            _isHighlightPickerOpen = !_isHighlightPickerOpen;
-                            _isColorPickerOpen = false;
-                          }),
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.functions_rounded,
-                          tooltip: 'Fórmula Inline (\$...\$)',
-                          onTap: widget.onWrapLatexInline,
-                        ),
-                        _buildBubbleButton(
-                          icon: Icons.format_clear_rounded,
-                          tooltip: 'Limpar Formatação',
-                          onTap: widget.onClearFormatting,
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: widget.isLight
-                        ? Colors.white.withValues(alpha: 0.94)
-                        : const Color(0xFF0D121E).withValues(alpha: 0.94),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: widget.themeAccent.withValues(alpha: 0.45),
-                      width: 1.1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildBubbleButton(
-                        icon: Icons.format_bold_rounded,
-                        tooltip: 'Negrito',
-                        onTap: widget.onToggleBold,
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.format_italic_rounded,
-                        tooltip: 'Itálico',
-                        onTap: widget.onToggleItalic,
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.format_underlined_rounded,
-                        tooltip: 'Sublinhado',
-                        onTap: widget.onToggleUnderline,
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.subscript_rounded,
-                        tooltip: 'Subscrito (x₂)',
-                        onTap: widget.onToggleSubscript,
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.superscript_rounded,
-                        tooltip: 'Sobrescrito (x²)',
-                        onTap: widget.onToggleSuperscript,
-                      ),
-                      Container(width: 1, height: 16, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 2)),
-                      _buildBubbleButton(
-                        icon: Icons.format_color_text_rounded,
-                        tooltip: 'Cor do Texto',
-                        isActive: _isColorPickerOpen,
-                        onTap: () => setState(() {
-                          _isColorPickerOpen = !_isColorPickerOpen;
-                          _isHighlightPickerOpen = false;
-                        }),
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.highlight_rounded,
-                        tooltip: 'Cor do Marca-Texto',
-                        isActive: _isHighlightPickerOpen,
-                        onTap: () => setState(() {
-                          _isHighlightPickerOpen = !_isHighlightPickerOpen;
-                          _isColorPickerOpen = false;
-                        }),
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.functions_rounded,
-                        tooltip: 'Fórmula Inline (\$...\$)',
-                        onTap: widget.onWrapLatexInline,
-                      ),
-                      _buildBubbleButton(
-                        icon: Icons.format_clear_rounded,
-                        tooltip: 'Limpar Formatação',
-                        onTap: widget.onClearFormatting,
-                      ),
-                    ],
-                  ),
-                ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildBubbleButton(
+              icon: Icons.format_bold_rounded,
+              tooltip: 'Negrito',
+              onTap: widget.onToggleBold,
+            ),
+            _buildBubbleButton(
+              icon: Icons.format_italic_rounded,
+              tooltip: 'Itálico',
+              onTap: widget.onToggleItalic,
+            ),
+            _buildBubbleButton(
+              icon: Icons.format_underlined_rounded,
+              tooltip: 'Sublinhado',
+              onTap: widget.onToggleUnderline,
+            ),
+            _buildBubbleButton(
+              icon: Icons.subscript_rounded,
+              tooltip: 'Subscrito (x₂)',
+              onTap: widget.onToggleSubscript,
+            ),
+            _buildBubbleButton(
+              icon: Icons.superscript_rounded,
+              tooltip: 'Sobrescrito (x²)',
+              onTap: widget.onToggleSuperscript,
+            ),
+            Container(width: 1, height: 16, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 2)),
+            _buildBubbleButton(
+              icon: Icons.format_color_text_rounded,
+              tooltip: 'Cor do Texto',
+              isActive: _isColorPickerOpen,
+              onTap: () => setState(() {
+                _isColorPickerOpen = !_isColorPickerOpen;
+                _isHighlightPickerOpen = false;
+              }),
+            ),
+            _buildBubbleButton(
+              icon: Icons.highlight_rounded,
+              tooltip: 'Cor do Marca-Texto',
+              isActive: _isHighlightPickerOpen,
+              onTap: () => setState(() {
+                _isHighlightPickerOpen = !_isHighlightPickerOpen;
+                _isColorPickerOpen = false;
+              }),
+            ),
+            _buildBubbleButton(
+              icon: Icons.functions_rounded,
+              tooltip: 'Fórmula Inline (\$...\$)',
+              onTap: widget.onWrapLatexInline,
+            ),
+            _buildBubbleButton(
+              icon: Icons.format_clear_rounded,
+              tooltip: 'Limpar Formatação',
+              onTap: widget.onClearFormatting,
+            ),
+          ],
+        ).moscaroV2(
+          borderRadius: 20,
+          enableBlur: widget.blur > 0,
+          borderColor: widget.themeAccent.withValues(alpha: 0.45),
+          borderWidth: 1.1,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         ),
       ],
     );

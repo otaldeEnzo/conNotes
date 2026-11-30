@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -295,6 +296,24 @@ class _ToolbarPillState extends State<ToolbarPill> {
       );
     }
 
+    final double btnExtent = isMobile ? 36.0 : 44.0;
+    final int activeToolIdx = widget.isPenActive
+        ? 0
+        : (widget.isEraserActive
+            ? 1
+            : (widget.isShapesActive
+                ? 2
+                : (widget.isSelectActive ? 3 : (widget.isLaserActive ? 4 : -1))));
+    final Color activeToolColor = widget.isPenActive
+        ? displayPenColor
+        : (widget.isEraserActive
+            ? MoscaroTokens.auroraPink
+            : (widget.isShapesActive
+                ? MoscaroTokens.auroraAmber
+                : (widget.isSelectActive
+                    ? theme.accentPrimary
+                    : (widget.isLaserActive ? MoscaroTokens.auroraPink : theme.accentPrimary))));
+
     Widget penButton = _ToolbarActionButton(
       assetName: 'pen',
       tooltip: 'Caneta STEM (${widget.activePenPreset.name})',
@@ -302,6 +321,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
       iconSize: iconSize,
       customActiveColor: widget.isPenActive ? displayPenColor : null,
       badgeColor: displayPenColor,
+      showActiveCircle: false,
     );
 
     if (widget.onScrubPenWidth != null) {
@@ -322,6 +342,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
       onPressed: widget.onSelectEraser,
       iconSize: iconSize,
       customActiveColor: widget.isEraserActive ? MoscaroTokens.auroraPink : null,
+      showActiveCircle: false,
     );
 
     if (widget.onScrubEraserRadius != null) {
@@ -388,41 +409,120 @@ class _ToolbarPillState extends State<ToolbarPill> {
               buildDivider(),
               buildGap(6),
 
-              // 3. Caneta STEM com Scrubbing
-              penButton,
-              buildGap(4),
+              // 3 a 4.3: Ferramentas Principais com Lente Deslizante Liquid Glass
+              Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (activeToolIdx >= 0)
+                    Positioned.fill(
+                      child: Builder(
+                        builder: (context) {
+                          final double t = (activeToolIdx / 4.0) * 2.0 - 1.0;
+                          final Alignment align = isHorizontal
+                              ? Alignment(textDirection == TextDirection.rtl ? -t : t, 0.0)
+                              : Alignment(0.0, verticalDirection == VerticalDirection.up ? -t : t);
+                          return AnimatedAlign(
+                            duration: Duration(milliseconds: theme.liquidGlassEconomy ? 150 : 230),
+                            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                            alignment: align,
+                            child: SizedBox(
+                              width: btnExtent,
+                              height: btnExtent,
+                              child: Center(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: activeToolColor.withValues(alpha: 0.38),
+                                        blurRadius: 10,
+                                        spreadRadius: 0,
+                                      ),
+                                    ],
+                                  ),
+                                  child: SizedBox(
+                                    width: btnExtent - 4,
+                                    height: btnExtent - 4,
+                                    child: AdaptiveGlass(
+                                      shape: const LiquidOval(),
+                                      quality: MoscaroGlassQuality.current,
+                                      useOwnLayer: true,
+                                      settings: LiquidGlassSettings(
+                                        blur: 0.0,
+                                        thickness: 18.0,
+                                        refractiveIndex: 1.32,
+                                        ambientRim: 0.75,
+                                        lightIntensity: 1.0,
+                                        glassColor: activeToolColor.withValues(alpha: 0.22),
+                                        bodyMode: GlassBodyMode.clear,
+                                      ),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: activeToolColor.withValues(alpha: 0.72),
+                                            width: 1.15,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  Flex(
+                    direction: orientation.axis,
+                    textDirection: textDirection,
+                    verticalDirection: verticalDirection,
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // 3. Caneta STEM com Scrubbing
+                      penButton,
+                      buildGap(4),
 
-              // 4. Borracha Inteligente com Scrubbing
-              eraserButton,
-              buildGap(4),
+                      // 4. Borracha Inteligente com Scrubbing
+                      eraserButton,
+                      buildGap(4),
 
-              // 4.1 Formas Geométricas (SVG)
-              _ToolbarActionButton(
-                assetName: 'shapes',
-                tooltip: 'Formas Inteligentes',
-                onPressed: widget.onSelectShapes,
-                iconSize: iconSize,
-                customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
-              ),
-              buildGap(4),
+                      // 4.1 Formas Geométricas (SVG)
+                      _ToolbarActionButton(
+                        assetName: 'shapes',
+                        tooltip: 'Formas Inteligentes',
+                        onPressed: widget.onSelectShapes,
+                        iconSize: iconSize,
+                        customActiveColor: widget.isShapesActive ? MoscaroTokens.auroraAmber : null,
+                        showActiveCircle: false,
+                      ),
+                      buildGap(4),
 
-              // 4.2 Seleção e Transformação (SVG)
-              _ToolbarActionButton(
-                assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
-                tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
-                onPressed: widget.onSelectTool,
-                iconSize: iconSize,
-                customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
-              ),
-              buildGap(4),
+                      // 4.2 Seleção e Transformação (SVG)
+                      _ToolbarActionButton(
+                        assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
+                        tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
+                        onPressed: widget.onSelectTool,
+                        iconSize: iconSize,
+                        customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
+                        showActiveCircle: false,
+                      ),
+                      buildGap(4),
 
-              // 4.3 Ponteiro Laser STEM (SVG)
-              _ToolbarActionButton(
-                assetName: 'laser',
-                tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
-                onPressed: widget.onSelectLaser,
-                iconSize: iconSize,
-                customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
+                      // 4.3 Ponteiro Laser STEM (SVG)
+                      _ToolbarActionButton(
+                        assetName: 'laser',
+                        tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
+                        onPressed: widget.onSelectLaser,
+                        iconSize: iconSize,
+                        customActiveColor: widget.isLaserActive ? MoscaroTokens.auroraPink : null,
+                        showActiveCircle: false,
+                      ),
+                    ],
+                  ),
+                ],
               ),
               buildGap(4),
 
@@ -488,21 +588,27 @@ class _ToolbarPillState extends State<ToolbarPill> {
       ),
     );
 
-    return Flex(
-      direction: orientation.axis,
-      textDirection: textDirection,
-      verticalDirection: verticalDirection,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        dragGrip,
-        buildGap(3),
-        buildDivider(),
-        buildGap(3),
-        actionPod,
-      ],
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      alignment: Alignment.center,
+      child: Flex(
+        direction: orientation.axis,
+        textDirection: textDirection,
+        verticalDirection: verticalDirection,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          dragGrip,
+          buildGap(3),
+          buildDivider(),
+          buildGap(3),
+          actionPod,
+        ],
+      ),
     ).moscaroV2(
       borderRadius: MoscaroTokens.radiusPill,
+      useOwnLayer: false,
       padding: EdgeInsets.symmetric(
         horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0),
         vertical: isMobile ? 2.0 : (3.0 * barScaleFactor).clamp(2.0, 3.0),
@@ -520,6 +626,7 @@ class _ToolbarActionButton extends StatefulWidget {
   final bool isEnabled;
   final Color? badgeColor;
   final bool rotateWhenActive;
+  final bool showActiveCircle;
 
   const _ToolbarActionButton({
     required this.assetName,
@@ -530,15 +637,47 @@ class _ToolbarActionButton extends StatefulWidget {
     this.isEnabled = true,
     this.badgeColor,
     this.rotateWhenActive = false,
+    this.showActiveCircle = true,
   });
 
   @override
   State<_ToolbarActionButton> createState() => _ToolbarActionButtonState();
 }
 
-class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
+class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleTickerProviderStateMixin {
   bool _isHovered = false;
   bool _isPressed = false;
+  late final SingleSpringController _activeSpring;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeSpring = SingleSpringController(
+      vsync: this,
+      spring: GlassSpring.snappy(duration: const Duration(milliseconds: 210)),
+      initialValue: widget.customActiveColor != null ? 1.0 : 0.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _ToolbarActionButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final wasActive = oldWidget.customActiveColor != null;
+    final isNowActive = widget.customActiveColor != null;
+    if (wasActive != isNowActive) {
+      final economy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+      _activeSpring.spring = economy
+          ? GlassSpring.smooth(duration: const Duration(milliseconds: 140))
+          : GlassSpring.snappy(duration: const Duration(milliseconds: 210));
+      _activeSpring.animateTo(isNowActive ? 1.0 : 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _activeSpring.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -600,28 +739,56 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
                 minHeight: isMobile ? 36.0 : 44.0,
               ),
               alignment: Alignment.center,
-              child: AnimatedScale(
-              scale: currentScale,
-              duration: const Duration(milliseconds: 60),
-              curve: Curves.easeOutCubic,
-              child: AnimatedContainer(
+              child: GlassGlow(
+                glowColor: activeColor.withValues(alpha: 0.35),
+                glowRadius: 1.2,
+                child: ListenableBuilder(
+                  listenable: _activeSpring,
+                  builder: (context, child) {
+                    final double pop = 1.0 + (_activeSpring.value * (1.0 - _activeSpring.value)).clamp(0.0, 0.25) * 0.28;
+                    Widget scaled = AnimatedScale(
+                      scale: currentScale * pop,
+                      duration: const Duration(milliseconds: 60),
+                      curve: Curves.easeOutCubic,
+                      child: child,
+                    );
+                    if (isActive && widget.showActiveCircle && MoscaroGlassQuality.current != GlassQuality.minimal) {
+                      scaled = AdaptiveGlass(
+                        shape: const LiquidOval(),
+                        quality: MoscaroGlassQuality.current,
+                        useOwnLayer: false,
+                        settings: LiquidGlassSettings(
+                          blur: 0.0,
+                          thickness: 14.0,
+                          refractiveIndex: 1.25,
+                          ambientRim: 0.35,
+                          lightIntensity: 0.8,
+                          glassColor: activeColor.withValues(alpha: 0.16),
+                          bodyMode: GlassBodyMode.clear,
+                        ),
+                        child: scaled,
+                      );
+                    }
+                    return scaled;
+                  },
+                  child: AnimatedContainer(
                 duration: const Duration(milliseconds: 80),
                 curve: Curves.easeOutCubic,
                 padding: EdgeInsets.all(isMobile ? 3.0 : (6.5 * (widget.iconSize / 20.0)).clamp(3.5, 7.0)),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: isActive
+                  color: (isActive && widget.showActiveCircle)
                       ? activeColor.withValues(alpha: 0.18)
                       : (_isHovered && widget.isEnabled
                           ? (isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.08))
                           : Colors.transparent),
                   border: Border.all(
-                    color: isActive
+                    color: (isActive && widget.showActiveCircle)
                         ? activeColor.withValues(alpha: 0.45)
                         : Colors.transparent,
                     width: 1,
                   ),
-                  boxShadow: isActive
+                  boxShadow: (isActive && widget.showActiveCircle)
                       ? [
                           BoxShadow(
                             color: activeColor.withValues(alpha: 0.35),
@@ -674,6 +841,7 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> {
           ),
         ),
       ),
+    ),
     ),
   );
   }

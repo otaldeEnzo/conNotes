@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -774,49 +775,8 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                         final theme = MoscaroThemeController.instance.currentTheme;
                         final isLight = MoscaroTokens.isLight;
 
-                        return ClipRRect(
-                          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(
-                              sigmaX: MoscaroTokens.blurSigma,
-                              sigmaY: MoscaroTokens.blurSigma,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: isLight
-                                    ? Color.alphaBlend(
-                                        theme.accentPrimary.withValues(alpha: 0.08),
-                                        const Color(0xFFF8FAFC).withValues(alpha: 0.85),
-                                      )
-                                    : Color.alphaBlend(
-                                        theme.accentPrimary.withValues(alpha: 0.12),
-                                        theme.glassColor,
-                                      ),
-                                borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-                                border: Border.all(
-                                  color: isLight
-                                      ? MoscaroTokens.borderSubtle
-                                      : theme.borderGlowColor,
-                                  width: 1.0,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: isLight ? 0.08 : 0.45),
-                                    blurRadius: 24,
-                                    spreadRadius: -2,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                  if (!isLight)
-                                    BoxShadow(
-                                      color: theme.accentPrimary.withValues(alpha: 0.15),
-                                      blurRadius: 16,
-                                      spreadRadius: 0,
-                                    ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
                                 children: [
                                   // 1. Modo Navegação (Pan / Zoom)
                                   _LightboxToolButton(
@@ -900,10 +860,13 @@ class _MediaLightboxModalState extends State<MediaLightboxModal> {
                                     customColor: const Color(0xFFFF5252),
                                   ),
                                 ],
-                              ),
-                            ),
-                          ),
-                        );
+                              ).moscaroV2(
+                                borderRadius: MoscaroTokens.radiusPill,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                borderColor: isLight
+                                    ? MoscaroTokens.borderSubtle
+                                    : theme.borderGlowColor,
+                              );
                       },
                     ),
                   ],

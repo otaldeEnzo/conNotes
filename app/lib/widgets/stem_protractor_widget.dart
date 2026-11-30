@@ -146,7 +146,6 @@ class _StemProtractorWidgetState extends State<StemProtractorWidget> {
               ).moscaroV2(
                 blurSigma: 25.0,
                 enableBlur: MoscaroTokens.enableInstrumentsBlur,
-                backgroundColor: const Color(0xFF0A0E18).withValues(alpha: 0.42),
                 borderRadius: scaledRadius,
                 borderWidth: 0,
                 borderColor: Colors.transparent,

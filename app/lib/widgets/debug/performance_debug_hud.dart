@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/diagnostics_override_controller.dart';
 import '../../services/performance_telemetry_controller.dart';
+import '../../theme/moscaro_v2_extension.dart';
 import '../svg_icon.dart';
 
 /// Mini HUD Flutuante de Performance no Padrão Moscaro (Zero Emojis, Vidro Escuro & SVG)
@@ -42,24 +43,7 @@ class PerformanceDebugHud extends StatelessWidget {
           child: RepaintBoundary(
             child: Material(
               color: Colors.transparent,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xF20A0E17),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isJanky ? const Color(0xFFFF2A6D) : const Color(0x5500E1FF),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isJanky ? const Color(0x33FF2A6D) : const Color(0x2200E1FF),
-                      blurRadius: 10,
-                      spreadRadius: -1,
-                    ),
-                  ],
-                ),
-                child: Row(
+              child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // Ponto pulsante / indicador de saúde
@@ -154,8 +138,12 @@ class PerformanceDebugHud extends StatelessWidget {
                       ),
                     ),
                   ],
+                ).moscaroV2(
+                  borderRadius: 12,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  borderColor: isJanky ? const Color(0xFFFF2A6D) : const Color(0x5500E1FF),
+                  borderWidth: 1.2,
                 ),
-              ),
             ),
           ),
         );

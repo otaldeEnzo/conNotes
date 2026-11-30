@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'moscaro_sleek_scrollbar.dart';
@@ -173,17 +174,11 @@ class CardsSubBar extends StatelessWidget {
           ),
             );
 
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-          child: blur > 0
-              ? BackdropFilter(
-                  filter: ImageFilter.blur(
-                    sigmaX: blur,
-                    sigmaY: blur,
-                  ),
-                  child: content,
-                )
-              : content,
+        return content.moscaroV2(
+          borderRadius: MoscaroTokens.radiusPill,
+          enableBlur: MoscaroTokens.enableSubBarsBlur,
+          useOwnLayer: false,
+          padding: EdgeInsets.zero,
         );
       },
     );

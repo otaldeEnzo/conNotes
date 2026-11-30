@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../theme/moscaro_v2_extension.dart';
 import 'package:pdfrx/pdfrx.dart';
 import '../models/canvas_card_model.dart';
 import '../services/pdf_document_service.dart';
@@ -199,14 +200,10 @@ class _PdfPageOrganizerModalState extends State<PdfPageOrganizerModal> {
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 40.0, vertical: 30.0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPanel),
-        child: blurSigma > 0
-            ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-                child: dialogContent,
-              )
-            : dialogContent,
+      child: dialogContent.moscaroV2(
+        borderRadius: MoscaroTokens.radiusPanel,
+        enableBlur: blurSigma > 0,
+        padding: EdgeInsets.zero,
       ),
     );
   }

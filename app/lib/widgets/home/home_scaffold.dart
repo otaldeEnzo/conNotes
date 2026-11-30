@@ -195,15 +195,12 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
                         transitionBuilder: (child, animation) {
-                          return FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0.02, 0.0),
-                                end: Offset.zero,
-                              ).animate(animation),
-                              child: child,
-                            ),
+                          return SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0.02, 0.0),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
                           );
                         },
                         child: _selectedTabIndex == 0
@@ -237,12 +234,9 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
                   transitionBuilder: (child, animation) {
-                    return FadeTransition(
-                      opacity: animation,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.98, end: 1.0).animate(animation),
-                        child: child,
-                      ),
+                    return ScaleTransition(
+                      scale: Tween<double>(begin: 0.98, end: 1.0).animate(animation),
+                      child: child,
                     );
                   },
                   child: _isSettingsOpen

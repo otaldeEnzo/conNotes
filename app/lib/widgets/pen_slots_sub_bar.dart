@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
@@ -44,13 +45,19 @@ class PenSlotsSubBar extends StatefulWidget {
   State<PenSlotsSubBar> createState() => _PenSlotsSubBarState();
 }
 
-class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
+class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProviderStateMixin {
   final ScrollController _scrollController = ScrollController();
   OverlayEntry? _editorOverlay;
+  late final SingleSpringController _visibilitySpring;
 
   @override
   void initState() {
     super.initState();
+    _visibilitySpring = SingleSpringController(
+      vsync: this,
+      spring: GlassSpring.snappy(duration: const Duration(milliseconds: 340)),
+      initialValue: widget.isVisible ? 1.0 : 0.0,
+    );
     FloatingToolbarDockController.instance.addListener(_handleToolbarStateChange);
   }
 
@@ -63,6 +70,13 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
   @override
   void didUpdateWidget(covariant PenSlotsSubBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.isVisible != oldWidget.isVisible) {
+      final economy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+      _visibilitySpring.spring = economy
+          ? GlassSpring.smooth(duration: const Duration(milliseconds: 220))
+          : GlassSpring.snappy(duration: const Duration(milliseconds: 340));
+      _visibilitySpring.animateTo(widget.isVisible ? 1.0 : 0.0);
+    }
     if ((!widget.isVisible && oldWidget.isVisible) || oldWidget.direction != widget.direction) {
       _closeEditor();
     }
@@ -72,6 +86,7 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
   void dispose() {
     FloatingToolbarDockController.instance.removeListener(_handleToolbarStateChange);
     _closeEditor();
+    _visibilitySpring.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -316,6 +331,7 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
             ).moscaroV2(
               borderRadius: MoscaroTokens.radiusPill,
               enableBlur: MoscaroTokens.enableSubBarsBlur,
+              useOwnLayer: false,
               padding: EdgeInsets.zero,
             ),
           ),
@@ -341,7 +357,10 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
               widget.onSelectPreset(preset);
             }
           },
-          child: Container(
+          child: GlassGlow(
+            glowColor: displayColor.withValues(alpha: 0.35),
+            glowRadius: 1.1,
+            child: Container(
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             alignment: Alignment.center,
             margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
@@ -402,6 +421,7 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> {
                       ),
                     ],
                   ),
+          ),
           ),
         );
       },

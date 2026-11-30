@@ -1,9 +1,23 @@
 import 'dart:ui' as ui;
-import 'package:fluid_glass/fluid_glass.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/diagnostics_override_controller.dart';
+import '../services/settings_service.dart';
 import 'moscaro_theme_controller.dart';
 import 'moscaro_v2_tokens.dart';
+
+/// Helper centralizado para determinar a qualidade de vidro ativa (`GlassQuality`)
+/// respeitando a escolha do usuário entre Frosted (`minimal`), Economia (`standard`) e Liquid (`premium`).
+abstract final class MoscaroGlassQuality {
+  static GlassQuality get current {
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final bool useLiquid = activeTheme.enableLiquidGlass;
+    if (!useLiquid) return GlassQuality.minimal;
+    return activeTheme.liquidGlassEconomy
+        ? GlassQuality.standard
+        : GlassQuality.premium;
+  }
+}
 
 /// Gerenciador Singleton de Shaders GLSL de Alta Performance (Dual Kawase Blur).
 /// Shader Manager Singleton para carregar o Dual Kawase Shader em GPUs suportadas.
@@ -40,7 +54,10 @@ extension MoscaroV2Extension on Widget {
     EdgeInsetsGeometry? padding,
     List<BoxShadow>? customShadows,
     BackdropKey? backdropGroupKey,
+    double visibility = 1.0,
+    bool useOwnLayer = true,
   }) {
+    final double clampedVisibility = visibility.clamp(0.0, 1.0);
     final bool bypass = DiagnosticsOverrideController.instance.bypassBackdropFilter;
     final effectiveBlurSigma = blurSigma ?? MoscaroTokens.blurSigma;
     final double computedBlur = (!bypass && enableBlur && effectiveBlurSigma > 0) ? effectiveBlurSigma : 0.0;
@@ -70,13 +87,15 @@ extension MoscaroV2Extension on Widget {
     Widget styledBox = Container(
       padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: effectiveBgColor,
+        color: useLiquidGlass ? Colors.transparent : effectiveBgColor,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: effectiveBorderColor,
-          width: borderWidth,
-        ),
-        boxShadow: customShadows ?? defaultShadows,
+        border: useLiquidGlass && borderColor == null
+            ? null
+            : Border.all(
+                color: effectiveBorderColor,
+                width: borderWidth,
+              ),
+        boxShadow: useLiquidGlass ? null : (customShadows ?? defaultShadows),
       ),
       child: this,
     );
@@ -86,33 +105,50 @@ extension MoscaroV2Extension on Widget {
         final double lgBlur = activeTheme.liquidGlassBlur.clamp(0.0, 25.0);
         final double lgLens = activeTheme.liquidGlassLens.clamp(0.0, 30.0);
         final double lgLight = activeTheme.liquidGlassLightStrength.clamp(0.0, 1.0);
+        final bool hasShaderBackdrop = ui.ImageFilter.isShaderFilterSupported;
+        final bool hasShadow = customShadows != null || isLight;
+        final Widget glass = AdaptiveGlass(
+              useOwnLayer: useOwnLayer,
+              quality: activeTheme.liquidGlassEconomy
+                  ? GlassQuality.standard
+                  : GlassQuality.premium,
+              allowElevation: false,
+              shape: LiquidRoundedSuperellipse(
+                borderRadius: borderRadius,
+              ),
+              settings: LiquidGlassSettings(
+                visibility: clampedVisibility,
+                blur: hasShaderBackdrop
+                    ? (lgBlur * 0.3).clamp(2.0, 5.5)
+                    : (lgBlur * 0.6).clamp(4.0, 12.0),
+                thickness: activeTheme.liquidGlassEconomy
+                    ? 12.0
+                    : lgLens.clamp(18.0, 32.0),
+                glassColor: effectiveBgColor,
+                lightIntensity: lgLight.clamp(0.55, 1.0),
+                ambientStrength: activeTheme.liquidGlassEconomy ? 0.15 : 0.35,
+                ambientRim: activeTheme.liquidGlassEconomy ? 0.15 : 0.35,
+                chromaticAberration: activeTheme.liquidGlassEconomy ? 0.0 : 0.025,
+                refractiveIndex: activeTheme.liquidGlassEconomy ? 1.15 : 1.35,
+                saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
+                bodyMode: GlassBodyMode.clear,
+              ),
+              child: styledBox,
+            );
         return RepaintBoundary(
-          child: DrawBackdrop(
-            backdrop: nativeBackdrop,
-            shape: () => RoundedRectangle(borderRadius),
-            quality: activeTheme.liquidGlassEconomy
-                ? GlassQuality.plain
-                : GlassQuality.liquid,
-            highlight: lgLight > 0.01
-                ? () => Highlight(alpha: lgLight, width: 0.7)
-                : null,
-            effects: (scope) {
-              if (activeTheme.liquidGlassVibrancy) {
-                scope.vibrancy();
-              }
-              if (lgBlur > 0) {
-                scope.blur(lgBlur);
-              }
-              if (lgLens > 0) {
-                scope.lens(lgLens, lgLens * 2.5);
-              }
-            },
-            child: styledBox,
-          ),
+          child: hasShadow
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(borderRadius),
+                    boxShadow: customShadows ?? defaultShadows,
+                  ),
+                  child: glass,
+                )
+              : glass,
         );
       }
       final filter = getCachedBlurFilter(computedBlur);
-      return RepaintBoundary(
+      Widget frosted = RepaintBoundary(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(borderRadius),
           child: BackdropFilter.grouped(
@@ -121,6 +157,10 @@ extension MoscaroV2Extension on Widget {
           ),
         ),
       );
+      if (clampedVisibility < 1.0) {
+        frosted = Opacity(opacity: clampedVisibility, child: frosted);
+      }
+      return frosted;
     }
 
     return ClipRRect(

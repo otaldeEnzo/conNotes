@@ -534,7 +534,9 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
         onPointerSignal: (event) {
           if (event is PointerScrollEvent) {
             _lastPointerLocalPosition = event.localPosition;
-            if (globalIsHoveringFloatingPill || widget.isHoveringGraphPlotArea) {
+            if ((globalIsHoveringFloatingPill &&
+                    FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.localPosition)) ||
+                widget.isHoveringGraphPlotArea) {
               return;
             }
             _panZoomHandler.handlePointerScroll(event);
@@ -897,7 +899,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             }
 
             // 1. Verifica se o ponto está sobre alguma barra flutuante visível em tela (Toolbar, pílula de card, popover ou sub-barra)
-            final bool isOverFloatingBar = globalIsHoveringFloatingPill ||
+            final bool isOverFloatingBar =
                 FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.position) ||
                 FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.localPosition);
 

@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/bar_orientation.dart';
@@ -287,10 +289,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
 
         Widget? subBarWidget;
         if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
-          subBarWidget = KeyedSubtree(
-            key: const ValueKey('cluster_sub_bar'),
-            child: widget.subBarBuilder!(context, dockState.axis, dockState.orientation),
-          );
+          subBarWidget = widget.subBarBuilder!(context, dockState.axis, dockState.orientation);
         }
 
         Widget? gridWidget;
@@ -304,12 +303,20 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         final Widget? subBarOrGrid = subBarWidget ?? gridWidget;
         final bool isGrid = gridWidget != null;
 
+        final bool showSubBarOrGrid = subBarOrGrid != null && !isEdgeTab;
+        final Offset morphOffset = isHorizontal
+            ? Offset(0.0, flipSubBar ? 58.0 : -58.0)
+            : Offset(flipSubBar ? 58.0 : -58.0, 0.0);
+        final Alignment morphAlign = isHorizontal
+            ? (flipSubBar ? Alignment.bottomCenter : Alignment.topCenter)
+            : (flipSubBar ? Alignment.centerRight : Alignment.centerLeft);
+
         final Duration animDuration = (_isDragging || widget.isSidebarResizing || !isDockPositionChanged)
             ? Duration.zero
             : const Duration(milliseconds: 220);
         const animCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
-        return Stack(
+        final Widget stackContent = Stack(
           children: [
             // 1. Ghost Snap Preview composto nas bordas magnéticas (Esquerda, Direita, Base)
             if (dockState.activeSnapPreviewZone != null)
@@ -335,47 +342,90 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                       duration: const Duration(milliseconds: 140),
                       scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                       curve: Curves.easeOutCubic,
-                      child: toolbarWidget,
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey('recoil_${showSubBarOrGrid}_${subBarOrGrid?.key}'),
+                        tween: Tween<double>(begin: 0.0, end: 1.0),
+                        duration: Duration(
+                          milliseconds: MoscaroThemeController.instance.currentTheme.liquidGlassEconomy
+                              ? 120
+                              : 280,
+                        ),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, t, child) {
+                          final double recoil = 1.0 - 0.03 * (t * (1.0 - t) * 4.0);
+                          return Transform.scale(scale: recoil, child: child);
+                        },
+                        child: toolbarWidget,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
 
-            // 3. Sub-Barra Ativa / Grid Menu Acoplado com Hit-Test Independente
-            if (subBarOrGrid != null && !isEdgeTab)
-              AnimatedPositioned(
-                duration: animDuration,
-                curve: animCurve,
-                left: isHorizontal
-                    ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
-                    : (flipSubBar ? null : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
-                right: (!isHorizontal && flipSubBar)
-                    ? (widget.viewportSize.width - clampedPillPos.dx + 6.0)
-                    : null,
-                top: isHorizontal
-                    ? (flipSubBar ? null : (clampedPillPos.dy + _mainPillSize.height + 6.0))
-                    : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0))),
-                bottom: (isHorizontal && flipSubBar)
-                    ? (widget.viewportSize.height - clampedPillPos.dy + 6.0)
-                    : null,
-                child: FractionalTranslation(
-                  translation: isHorizontal
-                      ? const Offset(-0.5, 0.0)
-                      : Offset(0.0, isGrid ? 0.0 : -0.5),
-                  child: RepaintBoundary(
-                    child: IgnorePointer(
-                      ignoring: dockState.isEvadingStroke,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 120),
-                        opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
-                        child: AnimatedScale(
-                          duration: const Duration(milliseconds: 140),
-                          scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
-                          curve: Curves.easeOutCubic,
-                          child: Container(
-                            key: _clusterKey,
-                            child: subBarOrGrid,
+            // 3. Sub-Barra Ativa / Grid Menu Acoplado com Morph Líquido e Hit-Test Independente
+            AnimatedPositioned(
+              duration: animDuration,
+              curve: animCurve,
+              left: isHorizontal
+                  ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                  : (flipSubBar ? null : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
+              right: (!isHorizontal && flipSubBar)
+                  ? (widget.viewportSize.width - clampedPillPos.dx + 6.0)
+                  : null,
+              top: isHorizontal
+                  ? (flipSubBar ? null : (clampedPillPos.dy + _mainPillSize.height + 6.0))
+                  : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0))),
+              bottom: (isHorizontal && flipSubBar)
+                  ? (widget.viewportSize.height - clampedPillPos.dy + 6.0)
+                  : null,
+              child: FractionalTranslation(
+                translation: isHorizontal
+                    ? const Offset(-0.5, 0.0)
+                    : Offset(0.0, isGrid ? 0.0 : -0.5),
+                child: RepaintBoundary(
+                  child: IgnorePointer(
+                    ignoring: !showSubBarOrGrid || dockState.isEvadingStroke,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 120),
+                      opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
+                      child: AnimatedScale(
+                        duration: const Duration(milliseconds: 140),
+                        scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
+                        curve: Curves.easeOutCubic,
+                        child: Container(
+                          key: _clusterKey,
+                          child: AnimatedSwitcher(
+                            duration: Duration(
+                              milliseconds: MoscaroThemeController.instance.currentTheme.liquidGlassEconomy
+                                  ? 140
+                                  : 420,
+                            ),
+                            switchInCurve: Curves.easeOutBack,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              return AnimatedBuilder(
+                                animation: animation,
+                                builder: (context, innerChild) {
+                                  final double v = animation.value;
+                                  return Transform.translate(
+                                    offset: morphOffset * (1.0 - v),
+                                    child: Transform.scale(
+                                      scale: 0.35 + 0.65 * v,
+                                      alignment: morphAlign,
+                                      child: Opacity(
+                                        opacity: v.clamp(0.0, 1.0),
+                                        child: innerChild,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: child,
+                              );
+                            },
+                            child: showSubBarOrGrid
+                                ? subBarOrGrid
+                                : const SizedBox.shrink(key: ValueKey('sub_bar_empty')),
                           ),
                         ),
                       ),
@@ -383,8 +433,35 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                   ),
                 ),
               ),
+            ),
           ],
         );
+
+        final activeTheme = MoscaroThemeController.instance.currentTheme;
+        if (MoscaroGlassQuality.current == GlassQuality.premium) {
+          return LiquidGlassLayer(
+            settings: LiquidGlassSettings(
+              blur: (activeTheme.liquidGlassBlur * 0.3).clamp(2.0, 5.5),
+              thickness: activeTheme.liquidGlassLens.clamp(18.0, 32.0),
+              glassColor: MoscaroTokens.glassTint.withValues(
+                alpha: (MoscaroTokens.glassTint.a * (activeTheme.liquidGlassOpacity / 0.24))
+                    .clamp(0.02, 0.85),
+              ),
+              lightIntensity: activeTheme.liquidGlassLightStrength.clamp(0.55, 1.0),
+              ambientStrength: 0.35,
+              ambientRim: 0.35,
+              chromaticAberration: 0.025,
+              refractiveIndex: 1.35,
+              saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
+              bodyMode: GlassBodyMode.clear,
+            ),
+            child: LiquidGlassBlendGroup(
+              blend: 22.0,
+              child: stackContent,
+            ),
+          );
+        }
+        return stackContent;
       },
     );
   }
