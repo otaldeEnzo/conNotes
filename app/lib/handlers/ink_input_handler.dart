@@ -17,6 +17,11 @@ typedef _GetAsyncKeyStateDart = int Function(int vKey);
 class InkInputHandler {
   static _GetAsyncKeyStateDart? _win32GetAsyncKeyState;
   static bool _win32InitAttempted = false;
+  static final Stopwatch _modifierClock = Stopwatch()..start();
+  static int _lastShiftCheckUs = -10000;
+  static bool _cachedShift = false;
+  static int _lastCtrlCheckUs = -10000;
+  static bool _cachedCtrl = false;
 
   static bool _isWin32VirtualKeyPressed(int vKey) {
     if (!Platform.isWindows) return false;
@@ -36,13 +41,21 @@ class InkInputHandler {
   /// Verifica se Shift está pressionado (compatível com teclado físico e ExpressKeys/Stylus em mesas digitalizadoras)
   static bool isShiftModifierPressed() {
     if (HardwareKeyboard.instance.isShiftPressed) return true;
-    return _isWin32VirtualKeyPressed(0x10);
+    final nowUs = _modifierClock.elapsedMicroseconds;
+    if (nowUs - _lastShiftCheckUs < 8000) return _cachedShift;
+    _lastShiftCheckUs = nowUs;
+    _cachedShift = _isWin32VirtualKeyPressed(0x10);
+    return _cachedShift;
   }
 
   /// Verifica se Ctrl está pressionado (compatível com teclado físico e ExpressKeys/Stylus em mesas digitalizadoras)
   static bool isCtrlModifierPressed() {
     if (HardwareKeyboard.instance.isControlPressed) return true;
-    return _isWin32VirtualKeyPressed(0x11);
+    final nowUs = _modifierClock.elapsedMicroseconds;
+    if (nowUs - _lastCtrlCheckUs < 8000) return _cachedCtrl;
+    _lastCtrlCheckUs = nowUs;
+    _cachedCtrl = _isWin32VirtualKeyPressed(0x11);
+    return _cachedCtrl;
   }
 
   final ValueNotifier<int> activeStrokeUpdateNotifier;

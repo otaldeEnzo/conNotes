@@ -188,9 +188,9 @@ class PerformanceTelemetryController extends ChangeNotifier {
       }
     }
 
-    // Atualização de métricas agregadas a cada ~120ms (para não onerar a UI)
+    // Atualização de métricas agregadas a cada ~250ms (reduz spam de frames em Idle)
     final elapsedMs = now.difference(_lastMetricsUpdate).inMilliseconds;
-    if (elapsedMs >= 120 && _rollingTotalTimes.isNotEmpty) {
+    if (elapsedMs >= 250 && _rollingTotalTimes.isNotEmpty) {
       if (!hasListeners) {
         _lastMetricsUpdate = now;
         return;

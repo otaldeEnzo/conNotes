@@ -274,11 +274,19 @@ class _SettingsPageViewState extends State<SettingsPageView> {
           formatValue: (val) => '${val.round()} px',
           onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(blurSigma: val)),
         ),
-        SettingsToggleTile(
-          title: 'Estilo Liquid Glass (Refração GPU)',
-          description: 'Alterna entre Frosted Glass (blur clássico) e Liquid Glass com refração de lente via shader (liquid_glass_widgets).',
-          value: widget.settings.enableLiquidGlass,
-          onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableLiquidGlass: val)),
+        ListenableBuilder(
+          listenable: MoscaroThemeController.instance,
+          builder: (context, _) {
+            final activeTheme = MoscaroThemeController.instance.currentTheme;
+            return SettingsToggleTile(
+              title: 'Estilo Liquid Glass (Refração GPU)',
+              description: 'Alterna entre Frosted Glass (blur clássico) e Liquid Glass com refração de lente via shader no tema ativo.',
+              value: activeTheme.enableLiquidGlass,
+              onChanged: (val) {
+                MoscaroThemeController.instance.setActiveThemeLiquidGlass(val);
+              },
+            );
+          },
         ),
         SettingsToggleTile(
           title: 'Bordas Aurora Dinâmicas',

@@ -75,6 +75,13 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   BarOrientation? _lastOrientation;
   double? _lastLeftSafeInset;
   double? _lastRightSafeInset;
+  Listenable? _dockAndThemeListenable;
+
+  Listenable get _effectiveDockAndThemeListenable =>
+      _dockAndThemeListenable ??= Listenable.merge([
+        widget.dockController.stateNotifier,
+        MoscaroThemeController.instance,
+      ]);
 
   @override
   void initState() {
@@ -82,16 +89,35 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureCluster());
   }
 
+  @override
+  void didUpdateWidget(covariant MovableToolbarContainer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dockController != widget.dockController) {
+      _dockAndThemeListenable = Listenable.merge([
+        widget.dockController.stateNotifier,
+        MoscaroThemeController.instance,
+      ]);
+    }
+  }
+
   void _measureCluster() {
     if (!mounted || _isDragging) return;
     bool changed = false;
+    final dockState = widget.dockController.state;
+    final bool expectHorizontal = dockState.axis == Axis.horizontal;
     final mainBox = _mainPillKey.currentContext?.findRenderObject() as RenderBox?;
     if (mainBox != null && mainBox.hasSize) {
-      if ((mainBox.size.width - _mainPillSize.width).abs() > 1.0 ||
-          (mainBox.size.height - _mainPillSize.height).abs() > 1.0) {
-        _mainPillSize = mainBox.size;
+      final measured = mainBox.size;
+      // Ignora medições transitórias com aspect ratio da orientação anterior logo após rotacionar
+      final bool aspectMatches = dockState.isMinimized ||
+          (expectHorizontal ? measured.width >= measured.height : measured.height >= measured.width);
+      if (aspectMatches &&
+          ((measured.width - _mainPillSize.width).abs() > 1.0 ||
+              (measured.height - _mainPillSize.height).abs() > 1.0)) {
+        _mainPillSize = measured;
         changed = true;
       }
+      _lastMeasuredClusterRect = Offset.zero & measured;
     }
 
     final clusterBox = _clusterKey.currentContext?.findRenderObject() as RenderBox?;
@@ -129,15 +155,22 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<FloatingBarDockState>(
-      valueListenable: widget.dockController.stateNotifier,
-      builder: (context, dockState, _) {
-        final bool shouldMeasure = _lastMeasuredViewportSize != widget.viewportSize ||
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final Size effectiveViewport = Size(
+          constraints.maxWidth.isFinite ? constraints.maxWidth : widget.viewportSize.width,
+          constraints.maxHeight.isFinite ? constraints.maxHeight : widget.viewportSize.height,
+        );
+        return ListenableBuilder(
+      listenable: _effectiveDockAndThemeListenable,
+      builder: (context, _) {
+        final dockState = widget.dockController.state;
+        final bool shouldMeasure = _lastMeasuredViewportSize != effectiveViewport ||
             _lastOrientation != dockState.orientation ||
             _lastZone != dockState.zone ||
             _lastMeasuredClusterRect == null;
         if (shouldMeasure) {
-          _lastMeasuredViewportSize = widget.viewportSize;
+          _lastMeasuredViewportSize = effectiveViewport;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             _measureCluster();
           });
@@ -156,8 +189,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
                 MediaQuery.viewInsetsOf(context).bottom);
 
-        final usableW = math.max(1.0, widget.viewportSize.width - widget.leftSafeInset - widget.rightSafeInset - _mainPillSize.width);
-        final usableH = math.max(1.0, widget.viewportSize.height - topSafeInset - bottomSafeInset - _mainPillSize.height);
+        final usableW = math.max(1.0, effectiveViewport.width - widget.leftSafeInset - widget.rightSafeInset - _mainPillSize.width);
+        final usableH = math.max(1.0, effectiveViewport.height - topSafeInset - bottomSafeInset - _mainPillSize.height);
 
         double pillX;
         double pillY;
@@ -179,21 +212,21 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             break;
           case ToolbarDockZone.rightCenter:
             if (isEdgeTab) {
-              pillX = widget.viewportSize.width - _mainPillSize.width;
+              pillX = effectiveViewport.width - _mainPillSize.width;
             } else if (isHorizontal) {
               final vertThickness = _mainPillSize.height;
               final horizGripX = FloatingToolbarDockController.getGripOffsetForOrientation(dockState.orientation, _mainPillSize).dx;
-              pillX = (widget.viewportSize.width - widget.rightSafeInset - vertThickness / 2.0) - horizGripX;
+              pillX = (effectiveViewport.width - widget.rightSafeInset - vertThickness / 2.0) - horizGripX;
             } else {
-              pillX = widget.viewportSize.width - widget.rightSafeInset - _mainPillSize.width;
+              pillX = effectiveViewport.width - widget.rightSafeInset - _mainPillSize.width;
             }
             pillY = (topSafeInset + (dockState.normalizedPosition.dy * usableH)).clamp(topSafeInset, topSafeInset + usableH);
             break;
           case ToolbarDockZone.bottomCenter:
             pillX = widget.leftSafeInset + (dockState.normalizedPosition.dx * usableW);
             pillY = isEdgeTab
-                ? (widget.viewportSize.height - _mainPillSize.height)
-                : (widget.viewportSize.height - bottomSafeInset - _mainPillSize.height);
+                ? (effectiveViewport.height - _mainPillSize.height)
+                : (effectiveViewport.height - bottomSafeInset - _mainPillSize.height);
             break;
           case ToolbarDockZone.floating:
             pillX = widget.leftSafeInset + (dockState.normalizedPosition.dx * usableW);
@@ -243,7 +276,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                     setState(() => _isDragging = true);
                     widget.dockController.startDrag(
                       _currentPillPos,
-                      widget.viewportSize,
+                      effectiveViewport,
                       _mainPillSize,
                       leftSafeInset: widget.leftSafeInset,
                       rightSafeInset: widget.rightSafeInset,
@@ -252,7 +285,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                   (details) {
                     widget.dockController.updateDrag(
                       details.delta,
-                      widget.viewportSize,
+                      effectiveViewport,
                       _mainPillSize,
                       leftSafeInset: widget.leftSafeInset,
                       rightSafeInset: widget.rightSafeInset,
@@ -265,7 +298,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                   ([gripCenter]) {
                     widget.dockController.toggleAxis(
                       gripCenterGlobal: gripCenter,
-                      viewportSize: widget.viewportSize,
+                      viewportSize: effectiveViewport,
                       currentBarSize: _mainPillSize,
                       leftSafeInset: widget.leftSafeInset,
                       rightSafeInset: widget.rightSafeInset,
@@ -277,7 +310,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                     widget.dockController.rotate(
                       clockwise: clockwise,
                       gripCenterGlobal: gripCenter,
-                      viewportSize: widget.viewportSize,
+                      viewportSize: effectiveViewport,
                       currentBarSize: _mainPillSize,
                       leftSafeInset: widget.leftSafeInset,
                       rightSafeInset: widget.rightSafeInset,
@@ -311,7 +344,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             ? (flipSubBar ? Alignment.bottomCenter : Alignment.topCenter)
             : (flipSubBar ? Alignment.centerRight : Alignment.centerLeft);
 
-        final Duration animDuration = (_isDragging || widget.isSidebarResizing || !isDockPositionChanged)
+        final Duration animDuration = (_isDragging || isRotating || widget.isSidebarResizing || !isDockPositionChanged)
             ? Duration.zero
             : const Duration(milliseconds: 220);
         const animCurve = Cubic(0.22, 1.0, 0.36, 1.0);
@@ -364,25 +397,25 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             ),
 
             // 3. Sub-Barra Ativa / Grid Menu Acoplado com Morph Líquido e Hit-Test Independente
+            // Usa exclusivamente `left` + `top` + `FractionalTranslation` (nunca alterna `right`/`bottom`
+            // entre null e valor no AnimatedPositioned, evitando sobreposição ao alternar eixo).
             AnimatedPositioned(
               duration: animDuration,
               curve: animCurve,
               left: isHorizontal
                   ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
-                  : (flipSubBar ? null : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
-              right: (!isHorizontal && flipSubBar)
-                  ? (widget.viewportSize.width - clampedPillPos.dx + 6.0)
-                  : null,
+                  : (flipSubBar
+                      ? (clampedPillPos.dx - 6.0)
+                      : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
               top: isHorizontal
-                  ? (flipSubBar ? null : (clampedPillPos.dy + _mainPillSize.height + 6.0))
+                  ? (flipSubBar
+                      ? (clampedPillPos.dy - 6.0)
+                      : (clampedPillPos.dy + _mainPillSize.height + 6.0))
                   : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0))),
-              bottom: (isHorizontal && flipSubBar)
-                  ? (widget.viewportSize.height - clampedPillPos.dy + 6.0)
-                  : null,
               child: FractionalTranslation(
                 translation: isHorizontal
-                    ? const Offset(-0.5, 0.0)
-                    : Offset(0.0, isGrid ? 0.0 : -0.5),
+                    ? Offset(-0.5, flipSubBar ? -1.0 : 0.0)
+                    : Offset(flipSubBar ? -1.0 : 0.0, isGrid ? 0.0 : -0.5),
                 child: RepaintBoundary(
                   child: IgnorePointer(
                     ignoring: !showSubBarOrGrid || dockState.isEvadingStroke,
@@ -408,13 +441,17 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                                 animation: animation,
                                 builder: (context, innerChild) {
                                   final double v = animation.value;
+                                  // Mantém a sub-barra invisível enquanto ainda sobrepõe a barra principal
+                                  // (v <= 0.32) e aplica fade-in/out quadrático suave ao emergir/recolher.
+                                  final double fadeT = ((v - 0.32) / 0.68).clamp(0.0, 1.0);
+                                  final double easedOpacity = fadeT * fadeT;
                                   return Transform.translate(
                                     offset: morphOffset * (1.0 - v),
                                     child: Transform.scale(
                                       scale: 0.35 + 0.65 * v,
                                       alignment: morphAlign,
                                       child: Opacity(
-                                        opacity: v.clamp(0.0, 1.0),
+                                        opacity: easedOpacity,
                                         child: innerChild,
                                       ),
                                     ),
@@ -462,6 +499,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
           );
         }
         return stackContent;
+      },
+    );
       },
     );
   }

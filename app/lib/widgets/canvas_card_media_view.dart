@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/canvas_card_model.dart';
@@ -79,7 +81,67 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
   }
 
   static final Map<String, Uint8List> _globalMediaCache = {};
+  static final Map<String, ui.Image> _invertedImageCache = {};
+  static final Set<String> _inFlightInvertKeys = {};
   String? _asyncLoadingKey;
+
+  Future<void> _buildInvertedImageAsync(
+    String cacheKey,
+    Uint8List bytes,
+    int targetWidth,
+  ) async {
+    if (_invertedImageCache.containsKey(cacheKey) ||
+        _inFlightInvertKeys.contains(cacheKey)) {
+      return;
+    }
+    _inFlightInvertKeys.add(cacheKey);
+    try {
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: targetWidth,
+      );
+      final frame = await codec.getNextFrame();
+      final srcImage = frame.image;
+      final byteData = await srcImage.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      final w = srcImage.width;
+      final h = srcImage.height;
+      srcImage.dispose();
+      codec.dispose();
+      if (byteData == null) return;
+
+      final pixels = byteData.buffer.asUint8List();
+      for (int i = 0; i < pixels.length; i += 4) {
+        pixels[i] = 255 - pixels[i];
+        pixels[i + 1] = 255 - pixels[i + 1];
+        pixels[i + 2] = 255 - pixels[i + 2];
+      }
+
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        pixels,
+        w,
+        h,
+        ui.PixelFormat.rgba8888,
+        completer.complete,
+      );
+      final inverted = await completer.future;
+
+      _invertedImageCache.remove(cacheKey);
+      _invertedImageCache[cacheKey] = inverted;
+      if (_invertedImageCache.length > 32) {
+        _invertedImageCache.remove(_invertedImageCache.keys.first);
+      }
+      if (mounted) {
+        setState(() {});
+      }
+    } catch (_) {
+      // Fallback para ColorFiltered permanece ativo se a decodificação falhar
+    } finally {
+      _inFlightInvertKeys.remove(cacheKey);
+    }
+  }
 
   void _cacheBytes(String cacheKey, Uint8List bytes) {
     _globalMediaCache.remove(cacheKey);
@@ -313,29 +375,51 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
         child: svgWidget,
       );
     } else if (_cachedBytes != null) {
-      Widget img = SizedBox.expand(
-        child: Image.memory(
-          _cachedBytes!,
-          width: double.infinity,
-          height: double.infinity,
-          fit: BoxFit.fill,
-          gaplessPlayback: true,
-          filterQuality: FilterQuality.medium,
-          cacheWidth: (card.width * 2.0).round().clamp(256, 2048),
-          errorBuilder: (context, error, stackTrace) {
-            return _buildPlaceholder(
-              'Erro ao carregar midia',
-              isError: true,
-            );
-          },
-        ),
-      );
+      final int targetW = (card.width * 2.0).round().clamp(256, 2048);
+      final String invKey =
+          'inv:${card.casBlobHash ?? card.id}:${_cachedBytes!.length}:$targetW';
+      final ui.Image? preInverted =
+          card.invertLuminance ? _invertedImageCache[invKey] : null;
 
-      if (card.invertLuminance) {
-        img = ColorFiltered(
-          colorFilter: _invertLuminanceFilter,
-          child: img,
+      Widget img;
+      if (card.invertLuminance && preInverted != null) {
+        // Textura já invertida em memória: ZERO ColorFilterLayer / saveLayer na GPU!
+        img = SizedBox.expand(
+          child: RawImage(
+            image: preInverted,
+            width: double.infinity,
+            height: double.infinity,
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.medium,
+          ),
         );
+      } else {
+        if (card.invertLuminance) {
+          _buildInvertedImageAsync(invKey, _cachedBytes!, targetW);
+        }
+        img = SizedBox.expand(
+          child: Image.memory(
+            _cachedBytes!,
+            width: double.infinity,
+            height: double.infinity,
+            fit: BoxFit.fill,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            cacheWidth: targetW,
+            errorBuilder: (context, error, stackTrace) {
+              return _buildPlaceholder(
+                'Erro ao carregar midia',
+                isError: true,
+              );
+            },
+          ),
+        );
+        if (card.invertLuminance) {
+          img = ColorFiltered(
+            colorFilter: _invertLuminanceFilter,
+            child: img,
+          );
+        }
       }
 
       if (card.imageRotationQuarterTurns != 0) {

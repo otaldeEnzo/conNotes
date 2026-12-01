@@ -93,6 +93,21 @@ class MoscaroThemeController extends ChangeNotifier {
     _updateCurrentThemeDefinition();
   }
 
+  /// Alterna o estilo de vidro (Frosted vs Liquid Glass) apenas para o tema ativo e persiste.
+  void setActiveThemeLiquidGlass(bool enabled) {
+    if (_activePreset == AppThemePreset.custom) {
+      final index = _customThemes.indexWhere((t) => t.id == _activeThemeId);
+      if (index != -1) {
+        final updated = _customThemes[index].copyWith(enableLiquidGlass: enabled);
+        updateCustomTheme(updated);
+        return;
+      }
+    }
+    _currentTheme = _currentTheme.copyWith(enableLiquidGlass: enabled);
+    MoscaroTokens.applyTheme(_currentTheme);
+    notifyListeners();
+  }
+
   /// Seleciona um preset oficial
   void selectPreset(AppThemePreset preset) {
     _activePreset = preset;

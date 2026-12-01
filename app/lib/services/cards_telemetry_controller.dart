@@ -362,16 +362,44 @@ class CardsTelemetryController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _scheduleCoalescedFlush(CardsTelemetryData nextData) {
+    _pendingTelemetryData = nextData;
+    if (!_telemetryFlushScheduled) {
+      _telemetryFlushScheduled = true;
+      SchedulerBinding.instance.scheduleFrameCallback((_) {
+        _telemetryFlushScheduled = false;
+        final pending = _pendingTelemetryData;
+        if (pending != null) {
+          _pendingTelemetryData = null;
+          telemetryNotifier.value = pending;
+          notifyListeners();
+        }
+      });
+    }
+  }
+
   void updateCardDragDelta(Offset delta) {
-    telemetryNotifier.value = current.copyWith(
-      dragDelta: delta,
-      isDraggingCard: true,
-      isInteractingWithCard: true,
+    final bool overlayActive = isOverlayActive || hasListeners || telemetryNotifier.hasListeners;
+    if (!overlayActive) {
+      if (current.isDraggingCard && current.isInteractingWithCard) return;
+      telemetryNotifier.value = current.copyWith(
+        dragDelta: delta,
+        isDraggingCard: true,
+        isInteractingWithCard: true,
+      );
+      return;
+    }
+    _scheduleCoalescedFlush(
+      (_pendingTelemetryData ?? current).copyWith(
+        dragDelta: delta,
+        isDraggingCard: true,
+        isInteractingWithCard: true,
+      ),
     );
-    notifyListeners();
   }
 
   void endCardDrag() {
+    _pendingTelemetryData = null;
     telemetryNotifier.value = current.copyWith(
       isDraggingCard: false,
       isInteractingWithCard: current.isResizingCard,
@@ -382,6 +410,7 @@ class CardsTelemetryController extends ChangeNotifier {
   }
 
   void startCardResize({required String cardId, required CardHoverZone handle}) {
+    _pendingTelemetryData = null;
     telemetryNotifier.value = current.copyWith(
       isResizingCard: true,
       isInteractingWithCard: true,
@@ -393,16 +422,29 @@ class CardsTelemetryController extends ChangeNotifier {
   }
 
   void updateCardResize({required Offset delta, Size? currentSize}) {
-    telemetryNotifier.value = current.copyWith(
-      resizeDelta: delta,
-      currentResizeSize: currentSize,
-      isResizingCard: true,
-      isInteractingWithCard: true,
+    final bool overlayActive = isOverlayActive || hasListeners || telemetryNotifier.hasListeners;
+    if (!overlayActive) {
+      if (current.isResizingCard && current.isInteractingWithCard) return;
+      telemetryNotifier.value = current.copyWith(
+        resizeDelta: delta,
+        currentResizeSize: currentSize,
+        isResizingCard: true,
+        isInteractingWithCard: true,
+      );
+      return;
+    }
+    _scheduleCoalescedFlush(
+      (_pendingTelemetryData ?? current).copyWith(
+        resizeDelta: delta,
+        currentResizeSize: currentSize,
+        isResizingCard: true,
+        isInteractingWithCard: true,
+      ),
     );
-    notifyListeners();
   }
 
   void endCardResize() {
+    _pendingTelemetryData = null;
     telemetryNotifier.value = current.copyWith(
       isResizingCard: false,
       isInteractingWithCard: current.isDraggingCard,

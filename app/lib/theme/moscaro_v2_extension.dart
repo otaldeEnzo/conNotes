@@ -2,7 +2,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/diagnostics_override_controller.dart';
-import '../services/settings_service.dart';
 import 'moscaro_theme_controller.dart';
 import 'moscaro_v2_tokens.dart';
 
@@ -135,17 +134,18 @@ extension MoscaroV2Extension on Widget {
               ),
               child: styledBox,
             );
-        return RepaintBoundary(
-          child: hasShadow
-              ? DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(borderRadius),
-                    boxShadow: customShadows ?? defaultShadows,
-                  ),
-                  child: glass,
-                )
-              : glass,
-        );
+        if (hasShadow) {
+          return RepaintBoundary(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(borderRadius),
+                boxShadow: customShadows ?? defaultShadows,
+              ),
+              child: glass,
+            ),
+          );
+        }
+        return glass;
       }
       final filter = getCachedBlurFilter(computedBlur);
       Widget frosted = RepaintBoundary(

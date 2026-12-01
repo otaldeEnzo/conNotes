@@ -2947,7 +2947,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   final isEvadingStroke = FloatingToolbarDockController.instance.state.isEvadingStroke;
 
                   return AnimatedPositioned(
-                    duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
+                    duration: (isCategoryDragging || _isInteractingNotifier.value)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
                     curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                     top: placement.screenOffset.dy,
                     left: placement.screenOffset.dx,
@@ -3208,7 +3210,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   final graphData = card.graphData ?? GraphCardData.initial();
 
                   return AnimatedPositioned(
-                    duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
+                    duration: (isCategoryDragging || _isInteractingNotifier.value)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
                     curve: const Cubic(0.22, 1.0, 0.36, 1.0),
                     left: placement.screenOffset.dx,
                     top: placement.screenOffset.dy,

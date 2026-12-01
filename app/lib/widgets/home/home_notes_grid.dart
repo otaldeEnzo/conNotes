@@ -413,6 +413,7 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
               );
             },
             childCount: notes.length,
+            addAutomaticKeepAlives: false,
           ),
         );
       },
@@ -445,6 +446,7 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
           );
         },
         childCount: notes.length,
+        addAutomaticKeepAlives: false,
       ),
     );
   }

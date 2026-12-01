@@ -22,7 +22,7 @@ class CanvasDotGridPainter extends CustomPainter {
   static final Path _evenRectsPath = Path();
   static final Path _oddRectsPath = Path();
   static ui.Shader? _cachedBgShader;
-  static String? _cachedBgShaderKey;
+  static int? _cachedBgShaderHash;
 
   static void _ensureRawPointsBufferSize(int requiredFloats) {
     if (_rawPointsBuffer.length < requiredFloats) {
@@ -122,8 +122,17 @@ class CanvasDotGridPainter extends CustomPainter {
     } else if (effectiveBgMode == CanvasBackgroundMode.gradient ||
         (effTheme.gradientColors != null && effTheme.gradientColors!.length >= 2 && effTheme.isCustom) ||
         effTheme.bgMode == CanvasBackgroundMode.gradient) {
-      final key = '${size.width}x${size.height}_${effTheme.isCustom ? effTheme.customId : effTheme.preset.name}_${effectiveBgMode.name}_${effGradStart.toARGB32()}_${effGradEnd.toARGB32()}_${effTheme.gradientColors?.map((c) => c.toARGB32()).join(',')}';
-      if (_cachedBgShaderKey != key || _cachedBgShader == null) {
+      final colorsHash = effTheme.gradientColors != null ? Object.hashAll(effTheme.gradientColors!) : 0;
+      final hash = Object.hash(
+        size.width,
+        size.height,
+        effTheme.isCustom ? effTheme.customId : effTheme.preset,
+        effectiveBgMode,
+        effGradStart.toARGB32(),
+        effGradEnd.toARGB32(),
+        colorsHash,
+      );
+      if (_cachedBgShaderHash != hash || _cachedBgShader == null) {
         final List<Color> colors = (effTheme.gradientColors != null && effTheme.gradientColors!.length >= 2)
             ? effTheme.gradientColors!
             : (effTheme.effectiveGradientColors.length >= 2
@@ -144,20 +153,27 @@ class CanvasDotGridPainter extends CustomPainter {
           colors: colors,
           stops: stops,
         ).createShader(rect);
-        _cachedBgShaderKey = key;
+        _cachedBgShaderHash = hash;
       }
       _bgPaint.shader = _cachedBgShader;
       canvas.drawRect(rect, _bgPaint);
     } else {
-      final key = '${size.width}x${size.height}_${effTheme.isCustom ? effTheme.customId : effTheme.preset.name}_radial_${effTheme.backgroundDeep.toARGB32()}_${effTheme.backgroundSurface.toARGB32()}';
-      if (_cachedBgShaderKey != key || _cachedBgShader == null) {
+      final hash = Object.hash(
+        size.width,
+        size.height,
+        effTheme.isCustom ? effTheme.customId : effTheme.preset,
+        effTheme.backgroundDeep.toARGB32(),
+        effTheme.backgroundSurface.toARGB32(),
+        'radial',
+      );
+      if (_cachedBgShaderHash != hash || _cachedBgShader == null) {
         _cachedBgShader = RadialGradient(
           center: Alignment.center,
           radius: 1.4,
           colors: [effTheme.backgroundDeep, effTheme.backgroundSurface],
           stops: const [0.0, 1.0],
         ).createShader(rect);
-        _cachedBgShaderKey = key;
+        _cachedBgShaderHash = hash;
       }
       _bgPaint.shader = _cachedBgShader;
       canvas.drawRect(rect, _bgPaint);

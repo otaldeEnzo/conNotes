@@ -1,7 +1,7 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 class PanZoomInputHandler {
@@ -10,7 +10,9 @@ class PanZoomInputHandler {
   final VoidCallback onInteracting;
   final VoidCallback onScheduleBounceCheck;
 
-  Timer? _inertiaTimer;
+  bool _isInertiaActive = false;
+  bool _inertiaFrameScheduled = false;
+  Duration? _lastInertiaTimestamp;
   Offset _currentVelocity = Offset.zero;
 
   PanZoomInputHandler({
@@ -21,28 +23,62 @@ class PanZoomInputHandler {
   });
 
   void stopInertia() {
-    _inertiaTimer?.cancel();
-    _inertiaTimer = null;
+    _isInertiaActive = false;
+    _lastInertiaTimestamp = null;
     _currentVelocity = Offset.zero;
   }
 
   void startInertia([Offset? initialVelocity]) {
-    stopInertia();
     final vel = initialVelocity ?? _currentVelocity;
+    stopInertia();
     if (vel.distance < 1.2) {
       _currentVelocity = Offset.zero;
       return;
     }
     _currentVelocity = vel;
-    _inertiaTimer = Timer.periodic(const Duration(milliseconds: 16), (timer) {
-      _currentVelocity *= 0.92;
+    _isInertiaActive = true;
+    _scheduleNextInertiaFrame();
+  }
+
+  void _scheduleNextInertiaFrame() {
+    if (!_isInertiaActive || _inertiaFrameScheduled) return;
+    _inertiaFrameScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((Duration timestamp) {
+      _inertiaFrameScheduled = false;
+      if (!_isInertiaActive) return;
+
+      final double dtMs = _lastInertiaTimestamp == null
+          ? 16.6667
+          : ((timestamp - _lastInertiaTimestamp!).inMicroseconds / 1000.0).clamp(1.0, 50.0);
+      _lastInertiaTimestamp = timestamp;
+      final double frameFactor = dtMs / 16.6667;
+
+      _applyPanDeltaRaw(_currentVelocity * frameFactor);
+      _currentVelocity *= math.pow(0.92, frameFactor).toDouble();
+
       if (_currentVelocity.distance < 0.25) {
         stopInertia();
         onScheduleBounceCheck();
         return;
       }
-      handlePanDelta(_currentVelocity);
+      _scheduleNextInertiaFrame();
     });
+  }
+
+  void _applyPanDeltaRaw(Offset delta) {
+    onInteracting();
+    final current = panNotifier.value;
+    final double rawX = current.dx + delta.dx;
+    final double rawY = current.dy + delta.dy;
+    double newX = rawX;
+    double newY = rawY;
+    if (rawX > 0) {
+      newX = 30.0 * math.log(1.0 + rawX / 30.0);
+    }
+    if (rawY > 0) {
+      newY = 30.0 * math.log(1.0 + rawY / 30.0);
+    }
+    panNotifier.value = Offset(newX, newY);
   }
 
   void dispose() {

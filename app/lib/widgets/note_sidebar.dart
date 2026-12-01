@@ -82,6 +82,10 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
   OverlayEntry? _activeMenuOverlay;
   bool _keepMounted = false;
   late final SingleSpringController _slideSpring;
+  late final Listenable _sidebarMergedListenable = Listenable.merge([
+    WorkspaceStorageService.instance,
+    MoscaroThemeController.instance,
+  ]);
 
   @override
   void initState() {
@@ -197,10 +201,7 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
     }
 
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        WorkspaceStorageService.instance,
-        MoscaroThemeController.instance,
-      ]),
+      listenable: _sidebarMergedListenable,
       builder: (context, _) {
         final storage = WorkspaceStorageService.instance;
         final isLight = MoscaroTokens.isLight;
@@ -208,8 +209,6 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
         final textSecondary = MoscaroTokens.textSecondary;
         final iconColor = MoscaroTokens.iconInactive;
         final themeAccent = MoscaroTokens.auroraBlue;
-        final glassTint = MoscaroTokens.glassTint;
-        final blur = MoscaroTokens.blurSigma;
 
         final sidebarWidth = _calculateSidebarWidth(context);
         final media = MediaQuery.sizeOf(context);
@@ -224,134 +223,139 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
             viewInsets.bottom +
             (isMobile && viewInsets.bottom == 0 ? padding.bottom : 0.0);
 
-        final content = ListenableBuilder(
-          listenable: _slideSpring,
-          builder: (context, child) {
-            final double t = _slideSpring.value;
-            final double currentLeft = -(sidebarWidth + 60.0) + (leftMargin + sidebarWidth + 60.0) * t;
-            return Positioned(
-              left: currentLeft,
-              top: topMargin,
-              bottom: bottomMargin,
-              child: RepaintBoundary(
-            child: TapRegion(
-              groupId: 'note_sidebar_region',
-              onTapOutside: (_) {
-                if (widget.isOpen && _activeMenuOverlay == null) {
-                  widget.onClose?.call();
-                }
-              },
-              child: SizedBox(
-                width: sidebarWidth,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        final sidebarPanel = RepaintBoundary(
+          child: TapRegion(
+            groupId: 'note_sidebar_region',
+            onTapOutside: (_) {
+              if (widget.isOpen && _activeMenuOverlay == null) {
+                widget.onClose?.call();
+              }
+            },
+            child: SizedBox(
+              width: sidebarWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header e Botões de Ação de Cadernos / Notas
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Header e Botões de Ação de Cadernos / Notas
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                SvgIcon(name: 'book', size: 19, color: themeAccent),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Cadernos & Notas',
-                                    style: TextStyle(
-                                      color: textPrimary,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15.5,
-                                      letterSpacing: 0.2,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            SvgIcon(name: 'book', size: 19, color: themeAccent),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Cadernos & Notas',
+                                style: TextStyle(
+                                  color: textPrimary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15.5,
+                                  letterSpacing: 0.2,
                                 ),
-                              ],
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
+                          ],
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Botão Novo Caderno
+                          _buildHeaderIconButton(
+                            icon: 'folder',
+                            color: themeAccent,
+                            tooltip: 'Novo Caderno / Disciplina',
+                            onPressed: _showCreateNotebookDialog,
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              // Botão Novo Caderno
-                              _buildHeaderIconButton(
-                                icon: 'folder',
-                                color: themeAccent,
-                                tooltip: 'Novo Caderno / Disciplina',
-                                onPressed: _showCreateNotebookDialog,
-                              ),
-                              const SizedBox(width: 6),
-                              // Botão Nova Nota
-                              _buildHeaderIconButton(
-                                icon: 'plus',
-                                color: textPrimary,
-                                tooltip: 'Nova Nota .cncanvas',
-                                onPressed: () async {
-                                  _closeActiveMenu();
-                                  final note = await storage.createNote(
-                                    title: 'Nota ${storage.rootNotes.length + 1}',
-                                  );
-                                  widget.onSelectNote(note);
-                                },
-                              ),
-                            ],
+                          const SizedBox(width: 6),
+                          // Botão Nova Nota
+                          _buildHeaderIconButton(
+                            icon: 'plus',
+                            color: textPrimary,
+                            tooltip: 'Nova Nota .cncanvas',
+                            onPressed: () async {
+                              _closeActiveMenu();
+                              final note = await storage.createNote(
+                                title: 'Nota ${storage.rootNotes.length + 1}',
+                              );
+                              widget.onSelectNote(note);
+                            },
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-
-                      // Barra de Busca com Moscaro
-                      TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
-                        style: TextStyle(color: textPrimary, fontSize: 12.5),
-                        decoration: InputDecoration(
-                          hintText: 'Buscar cadernos ou notas...',
-                          hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6), fontSize: 12),
-                          prefixIcon: Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: SvgIcon(name: 'search', size: 14, color: iconColor),
-                          ),
-                          filled: true,
-                          fillColor: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: isLight ? Colors.black12 : Colors.white12),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: themeAccent, width: 1.3),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Divider(height: 1, color: isLight ? Colors.black12 : Colors.white12),
-                      const SizedBox(height: 10),
-
-                      // Lista de Cadernos e Notas com GlassScrollEdgeEffect
-                      Expanded(
-                        child: GlassScrollEdgeEffect(
-                          child: _buildNotebooksAndNotesTree(storage),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Lixeira Local (.trash/) com Alvo de Soltura DragTarget
-                      _buildTrashSection(storage),
                     ],
-                  ).moscaroV2(
-                    borderRadius: MoscaroTokens.radiusPanel,
-                    enableBlur: MoscaroTokens.enableSidebarBlur,
-                    padding: const EdgeInsets.all(18),
-                    visibility: _slideSpring.value.clamp(0.0, 1.0),
                   ),
+                  const SizedBox(height: 10),
+
+                  // Barra de Busca com Moscaro
+                  TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocusNode,
+                    onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
+                    style: TextStyle(color: textPrimary, fontSize: 12.5),
+                    decoration: InputDecoration(
+                      hintText: 'Buscar cadernos ou notas...',
+                      hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.6), fontSize: 12),
+                      prefixIcon: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: SvgIcon(name: 'search', size: 14, color: iconColor),
+                      ),
+                      filled: true,
+                      fillColor: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: isLight ? Colors.black12 : Colors.white12),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: themeAccent, width: 1.3),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: isLight ? Colors.black12 : Colors.white12),
+                  const SizedBox(height: 10),
+
+                  // Lista de Cadernos e Notas com GlassScrollEdgeEffect
+                  Expanded(
+                    child: GlassScrollEdgeEffect(
+                      child: _buildNotebooksAndNotesTree(storage),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // Lixeira Local (.trash/) com Alvo de Soltura DragTarget
+                  _buildTrashSection(storage),
+                ],
+              ).moscaroV2(
+                borderRadius: MoscaroTokens.radiusPanel,
+                enableBlur: MoscaroTokens.enableSidebarBlur,
+                padding: const EdgeInsets.all(18),
               ),
             ),
           ),
-          );
-          },
+        );
+
+        final content = Positioned(
+          left: leftMargin,
+          top: topMargin,
+          bottom: bottomMargin,
+          child: ListenableBuilder(
+            listenable: _slideSpring,
+            child: sidebarPanel,
+            builder: (context, child) {
+              final double t = _slideSpring.value;
+              final double dx = -(leftMargin + sidebarWidth + 60.0) * (1.0 - t);
+              return Transform.translate(
+                offset: Offset(dx, 0.0),
+                child: child,
+              );
+            },
+          ),
         );
 
         if (isMobile && widget.isOpen) {

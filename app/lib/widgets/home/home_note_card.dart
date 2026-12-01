@@ -3,7 +3,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_theme_controller.dart';
-import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../services/note_ai_summary_service.dart';
 import '../note_models.dart';
@@ -265,42 +264,51 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
     return 'Caderno de estudos em $tagText preparado para anotações, deduções e resolução de problemas.';
   }
 
+  String? _cachedSummary;
+  String? _cachedSummaryKey;
+
+  String _getCachedSummary() {
+    final n = widget.note;
+    final key = '${n.id}|${n.updatedAt.millisecondsSinceEpoch}|${n.aiSummary}|${n.cards.length}|${n.strokes.length}';
+    if (_cachedSummary != null && _cachedSummaryKey == key) {
+      return _cachedSummary!;
+    }
+    _cachedSummaryKey = key;
+    _cachedSummary = _buildSmartSummary();
+    return _cachedSummary!;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: MoscaroThemeController.instance,
-      builder: (context, _) {
-        final theme = MoscaroThemeController.instance.currentTheme;
-        final accent = theme.accentPrimary;
-        final isLight = MoscaroTokens.isLight;
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final accent = theme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
 
-        final tagText = widget.note.tags.isNotEmpty ? widget.note.tags.first : 'Geral';
-        final totalStrokes = widget.note.strokes.length;
-        final totalCards = widget.note.cards.length;
+    final tagText = widget.note.tags.isNotEmpty ? widget.note.tags.first : 'Geral';
+    final totalStrokes = widget.note.strokes.length;
+    final totalCards = widget.note.cards.length;
 
-        final estimatedSize = 4096 + (totalStrokes * 240) + (totalCards * 512);
-        final summary = _buildSmartSummary();
+    final estimatedSize = 4096 + (totalStrokes * 240) + (totalCards * 512);
+    final summary = _getCachedSummary();
 
-        final cardInner = CompositedTransformTarget(
-          link: _layerLink,
-          child: MouseRegion(
-            onEnter: (_) {
-              _isHoveredNotifier.value = true;
-              if (totalStrokes > 0 || totalCards > 0) {
-                _scheduleOverlay();
-              }
-            },
-            onExit: (_) {
-              _isHoveredNotifier.value = false;
-              _cancelOverlay();
-            },
-            cursor: SystemMouseCursors.click,
-            child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                padding: widget.isListMode
-                    ? const EdgeInsets.symmetric(horizontal: 18, vertical: 12)
-                    : const EdgeInsets.all(18),
+    final cardInner = CompositedTransformTarget(
+      link: _layerLink,
+      child: MouseRegion(
+        onEnter: (_) {
+          _isHoveredNotifier.value = true;
+          if (totalStrokes > 0 || totalCards > 0) {
+            _scheduleOverlay();
+          }
+        },
+        onExit: (_) {
+          _isHoveredNotifier.value = false;
+          _cancelOverlay();
+        },
+        cursor: SystemMouseCursors.click,
+        child: Container(
+            padding: widget.isListMode
+                ? const EdgeInsets.symmetric(horizontal: 18, vertical: 12)
+                : const EdgeInsets.all(18),
                 child: widget.isListMode
                     // Visualização em Lista Horizontal Elegante e Compacta (Sem Overflow)
                     ? Row(
@@ -591,7 +599,7 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                                   child: Text(
                                     summary,
                                     maxLines: 5,
-                                    overflow: TextOverflow.fade,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
                                       height: 1.45,
@@ -674,7 +682,11 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
         );
 
         return RepaintBoundary(
-          child: GestureDetector(
+          child: Semantics(
+            button: true,
+            label: widget.note.title,
+            child: ExcludeSemantics(
+              child: GestureDetector(
             onSecondaryTapUp: (details) {
               _cancelOverlay();
               final pos = details.globalPosition;
@@ -710,29 +722,43 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
                   Positioned.fill(
                     child: const SizedBox.shrink().moscaroV2(
                       borderRadius: 16.0,
-                      blurSigma: 35.0,
-                      enableBlur: true,
-                      backgroundColor: theme.glassColor.withValues(alpha: 0.1),
-                      borderColor: const Color(0x2E3B5278),
+                      blurSigma: 0.0,
+                      enableBlur: false,
+                      customShadows: isLight
+                          ? const [
+                              BoxShadow(
+                                color: Color(0x120F172A),
+                                blurRadius: 8,
+                                offset: Offset(0, 4),
+                              ),
+                            ]
+                          : const [],
+                      backgroundColor: theme.glassColor.withValues(
+                        alpha: isLight ? 0.58 : (theme.enableLiquidGlass ? 0.24 : 0.34),
+                      ),
+                      borderColor: theme.enableLiquidGlass
+                          ? (isLight ? Colors.white.withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.14))
+                          : const Color(0x2E3B5278),
                       borderWidth: 1.0,
                       padding: EdgeInsets.zero,
                     ),
                   ),
                   Positioned.fill(
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _isHoveredNotifier,
-                      builder: (context, isHovered, _) {
-                        return AnimatedOpacity(
-                          opacity: isHovered ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 200),
-                          child: const SizedBox.expand().moscaroV2(
-                            borderRadius: 16.0,
-                            enableBlur: MoscaroTokens.enableCardsBlur,
-                            borderColor: accent.withValues(alpha: 0.6),
-                            padding: EdgeInsets.zero,
-                          ),
-                        );
-                      },
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _isHoveredNotifier,
+                        builder: (context, isHovered, _) {
+                          return DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16.0),
+                              border: Border.all(
+                                color: isHovered ? accent.withValues(alpha: 0.6) : Colors.transparent,
+                                width: 1.2,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                   cardInner,
@@ -741,9 +767,9 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
             ),
           ),
           ),
+          ),
+          ),
         );
-      },
-    );
   }
 
   Widget _buildBadge({

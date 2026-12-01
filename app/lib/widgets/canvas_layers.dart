@@ -182,6 +182,8 @@ class CanvasTile {
   bool hasRenderedPictures = false;
   bool isDirty = true;
   bool _needsTextureBake = false;
+  bool _isBaking = false;
+  int _bakeGeneration = 0;
   int lastUsedFrame = 0;
 
   CanvasTile(this.tileX, this.tileY);
@@ -284,6 +286,7 @@ class CanvasTile {
     }
 
     if (anyChunkChanged) {
+      _bakeGeneration++;
       StrokePictureCache.safeDisposePicture(_combinedPicture);
       _combinedPicture = null;
       StrokePictureCache.safeDisposeImage(image);
@@ -304,7 +307,23 @@ class CanvasTile {
 
     hasRenderedPictures = _chunks.isNotEmpty;
     isDirty = false;
-    _needsTextureBake = false;
+    // Habilita baking assíncrono em textura GPU apenas para tiles densos (>= 12 traços)
+    // sem traços translúcidos (marca-texto), evitando perda de cor por premultiplied alpha
+    // e derrubando centenas de tesselations Bezier para 1 única drawImage GPU durante pan/drag.
+    _needsTextureBake = image == null && totalStrokes >= 12 && !_hasTranslucentStrokes();
+  }
+
+  bool _hasTranslucentStrokes() {
+    for (var i = 0; i < _chunks.length; i++) {
+      final list = _chunks[i].strokes;
+      for (var j = 0; j < list.length; j++) {
+        final s = list[j];
+        if (s.color.a < 0.99) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /// Desenha o tile iterando diretamente pelos sub-chunks congelados em Picture GPU.
@@ -335,23 +354,49 @@ class CanvasTile {
     }
   }
 
-  /// Desativado para evitar perda de cor por premultiplied alpha em toImageSync
-  bool tryBake() => false;
+  /// Baking assíncrono não-bloqueante (Picture → Textura GPU 1024x1024) para tiles densos opacos.
+  bool tryBake() {
+    if (!_needsTextureBake || _isBaking || image != null) return false;
+    final ui.Picture? srcPic =
+        _combinedPicture ?? (_chunks.length == 1 ? _chunks.first.picture : null);
+    if (srcPic == null) {
+      _needsTextureBake = false;
+      return false;
+    }
+    _isBaking = true;
+    _needsTextureBake = false;
+    final int gen = _bakeGeneration;
+    final int px = StrokePictureCache.tileSize.toInt();
+    srcPic.toImage(px, px).then((baked) {
+      _isBaking = false;
+      if (gen != _bakeGeneration || !hasRenderedPictures) {
+        StrokePictureCache.safeDisposeImage(baked);
+        return;
+      }
+      StrokePictureCache.safeDisposeImage(image);
+      image = baked;
+    }).catchError((_) {
+      _isBaking = false;
+    });
+    return true;
+  }
 
   void invalidatePictures() {
+    _bakeGeneration++;
     StrokePictureCache.safeDisposePicture(_combinedPicture);
     _combinedPicture = null;
     StrokePictureCache.safeDisposeImage(image);
     image = null;
     hasRenderedPictures = false;
     isDirty = true;
-    _needsTextureBake = true;
+    _needsTextureBake = false;
     for (var i = 0; i < _chunks.length; i++) {
       _chunks[i].invalidatePicture();
     }
   }
 
   void dispose() {
+    _bakeGeneration++;
     StrokePictureCache.safeDisposePicture(_combinedPicture);
     _combinedPicture = null;
     StrokePictureCache.safeDisposeImage(image);

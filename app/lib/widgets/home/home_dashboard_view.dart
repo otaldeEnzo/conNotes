@@ -49,6 +49,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
 
         return CustomScrollView(
           physics: const BouncingScrollPhysics(),
+          cacheExtent: 500.0,
           slivers: [
             // 0. Banner de Continuidade Cross-Device ("Continuar de onde parei")
             SliverPadding(

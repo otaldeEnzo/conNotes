@@ -44,7 +44,9 @@ impl TileManager {
         let min_tile = TileCoord::from_world_pos(min.x, min.y);
         let max_tile = TileCoord::from_world_pos(max.x, max.y);
 
-        let mut occupied = HashSet::new();
+        let est_tiles = ((max_tile.x - min_tile.x + 1).max(1) as usize)
+            .saturating_mul((max_tile.y - min_tile.y + 1).max(1) as usize);
+        let mut occupied = HashSet::with_capacity(est_tiles);
 
         for tx in min_tile.x..=max_tile.x {
             for ty in min_tile.y..=max_tile.y {
@@ -76,7 +78,7 @@ impl TileManager {
         let min_tile = TileCoord::from_world_pos(min_x, min_y);
         let max_tile = TileCoord::from_world_pos(max_x, max_y);
 
-        let mut visible_strokes = HashSet::new();
+        let mut visible_strokes = HashSet::with_capacity(64);
 
         for tx in min_tile.x..=max_tile.x {
             for ty in min_tile.y..=max_tile.y {

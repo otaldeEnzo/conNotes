@@ -19,7 +19,7 @@ import '../models/theme_models.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'interactive_dot_grid_glow_painter.dart';
 
-class CanvasLayerStack extends StatelessWidget {
+class CanvasLayerStack extends StatefulWidget {
   final NoteDocument? note;
   final CanvasBackgroundType backgroundType;
   final bool isSettingsOpen;
@@ -111,8 +111,97 @@ class CanvasLayerStack extends StatelessWidget {
   });
 
   @override
+  State<CanvasLayerStack> createState() => _CanvasLayerStackState();
+}
+
+class _CanvasLayerStackState extends State<CanvasLayerStack> {
+  late Listenable _dotGridRepaint;
+  late Listenable _glowRepaint;
+  late Listenable _transientRepaint;
+  late Listenable _selectionRepaint;
+  late Listenable _laserRepaint;
+  late Listenable _rulerRepaint;
+  late Listenable _activeStrokeRepaint;
+
+  String? _lastCheckedBgPath;
+  bool _lastBgFileExists = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildListenables();
+  }
+
+  void _rebuildListenables() {
+    _dotGridRepaint = Listenable.merge([
+      widget.panNotifier,
+      widget.zoomNotifier,
+      MoscaroThemeController.instance,
+    ]);
+    _glowRepaint = Listenable.merge([
+      widget.mousePosNotifier,
+      widget.panNotifier,
+      widget.zoomNotifier,
+    ]);
+    _transientRepaint = Listenable.merge([
+      widget.panNotifier,
+      widget.zoomNotifier,
+      widget.transientUpdateNotifier,
+    ]);
+    _selectionRepaint = Listenable.merge([
+      widget.panNotifier,
+      widget.zoomNotifier,
+      widget.selectionUpdateNotifier,
+    ]);
+    _laserRepaint = Listenable.merge([
+      widget.laserEngine.repaintNotifier,
+      widget.panNotifier,
+      widget.zoomNotifier,
+    ]);
+    _rulerRepaint = Listenable.merge([
+      widget.panNotifier,
+      widget.zoomNotifier,
+      widget.rulerUpdateNotifier,
+    ]);
+    _activeStrokeRepaint = Listenable.merge([
+      widget.panNotifier,
+      widget.zoomNotifier,
+      widget.activeStrokeUpdateNotifier,
+    ]);
+  }
+
+  @override
+  void didUpdateWidget(covariant CanvasLayerStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.panNotifier != widget.panNotifier ||
+        oldWidget.zoomNotifier != widget.zoomNotifier ||
+        oldWidget.mousePosNotifier != widget.mousePosNotifier ||
+        oldWidget.transientUpdateNotifier != widget.transientUpdateNotifier ||
+        oldWidget.selectionUpdateNotifier != widget.selectionUpdateNotifier ||
+        oldWidget.laserEngine != widget.laserEngine ||
+        oldWidget.rulerUpdateNotifier != widget.rulerUpdateNotifier ||
+        oldWidget.activeStrokeUpdateNotifier != widget.activeStrokeUpdateNotifier) {
+      _rebuildListenables();
+    }
+  }
+
+  bool _checkBgFileExists(String? path) {
+    if (path == null || path.isEmpty) {
+      _lastCheckedBgPath = path;
+      _lastBgFileExists = false;
+      return false;
+    }
+    if (_lastCheckedBgPath != path) {
+      _lastCheckedBgPath = path;
+      _lastBgFileExists = File(path).existsSync();
+    }
+    return _lastBgFileExists;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Stack(
+    return ExcludeSemantics(
+      child: Stack(
       children: [
         // Camada 0: Imagem de Fundo do Disco (Hardware Accelerated)
         ListenableBuilder(
@@ -124,10 +213,10 @@ class CanvasLayerStack extends StatelessWidget {
               final path = themeCtrl.customImagePath ?? themeCtrl.currentTheme.bgImagePath;
               final opacity = themeCtrl.customImageOpacity;
 
-              if (isImageMode && path != null && path.isNotEmpty && File(path).existsSync()) {
+              if (isImageMode && _checkBgFileExists(path)) {
                 return Positioned.fill(
                   child: Image.file(
-                    File(path),
+                    File(path!),
                     fit: BoxFit.cover,
                     opacity: AlwaysStoppedAnimation(opacity),
                   ),
@@ -142,43 +231,43 @@ class CanvasLayerStack extends StatelessWidget {
           child: CustomPaint(
             size: Size.infinite,
             painter: CanvasDotGridPainter(
-              panOffset: panNotifier.value,
-              zoomScale: zoomNotifier.value,
-              panNotifier: panNotifier,
-              zoomNotifier: zoomNotifier,
+              panOffset: widget.panNotifier.value,
+              zoomScale: widget.zoomNotifier.value,
+              panNotifier: widget.panNotifier,
+              zoomNotifier: widget.zoomNotifier,
               themeController: MoscaroThemeController.instance,
               mousePosition: null, // Passado null para desativar o CPU loop lento
-              backgroundType: backgroundType,
-              gridSpacing: settings?.gridSpacing ?? 28.0,
+              backgroundType: widget.backgroundType,
+              gridSpacing: widget.settings?.gridSpacing ?? 28.0,
               enableMouseGlow: false,
-              mouseGlowRadius: settings?.mouseGlowRadius ?? 120.0,
+              mouseGlowRadius: widget.settings?.mouseGlowRadius ?? 120.0,
               theme: MoscaroThemeController.instance.currentTheme,
               backgroundMode: MoscaroThemeController.instance.backgroundMode,
               customSolidColor: MoscaroThemeController.instance.customSolidColor,
               customGradientStart: MoscaroThemeController.instance.customGradientStart,
               customGradientEnd: MoscaroThemeController.instance.customGradientEnd,
               textureType: MoscaroThemeController.instance.textureType,
-              repaint: Listenable.merge([panNotifier, zoomNotifier, MoscaroThemeController.instance]),
+              repaint: _dotGridRepaint,
             ),
           ),
         ),
 
         // Camada 1.5: Efeito de Brilho Orgânico e Vivo dos Pontos do Dot Grid (O(K) acelerado)
-        if ((settings?.enableMouseGlow ?? true) && backgroundType == CanvasBackgroundType.dotGrid)
+        if ((widget.settings?.enableMouseGlow ?? true) && widget.backgroundType == CanvasBackgroundType.dotGrid)
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
                   painter: InteractiveDotGridGlowPainter(
-                    mousePosNotifier: mousePosNotifier,
-                    panNotifier: panNotifier,
-                    zoomNotifier: zoomNotifier,
-                    gridSpacing: settings?.gridSpacing ?? 28.0,
-                    glowRadius: settings?.mouseGlowRadius ?? 140.0,
+                    mousePosNotifier: widget.mousePosNotifier,
+                    panNotifier: widget.panNotifier,
+                    zoomNotifier: widget.zoomNotifier,
+                    gridSpacing: widget.settings?.gridSpacing ?? 28.0,
+                    glowRadius: widget.settings?.mouseGlowRadius ?? 140.0,
                     glowColor: MoscaroThemeController.instance.currentTheme.mouseGlowColor,
-                    backgroundType: backgroundType,
+                    backgroundType: widget.backgroundType,
                     isDark: !MoscaroTokens.isLight,
-                    repaint: Listenable.merge([mousePosNotifier, panNotifier, zoomNotifier]),
+                    repaint: _glowRepaint,
                   ),
                 ),
               ),
@@ -187,16 +276,16 @@ class CanvasLayerStack extends StatelessWidget {
 
 
         // Camada 2: Traços Confirmados (Otimizada para 144 FPS constante com isolamento de drag)
-        if (note != null)
+        if (widget.note != null)
           _OptimizedCommittedStrokesLayer(
-            note: note!,
-            panNotifier: panNotifier,
-            zoomNotifier: zoomNotifier,
-            committedStrokesNotifier: committedStrokesNotifier,
-            isInteractingNotifier: isInteractingNotifier,
-            selectionUpdateNotifier: selectionUpdateNotifier,
-            getSelectionState: getSelectionState,
-            selectionState: selectionState,
+            note: widget.note!,
+            panNotifier: widget.panNotifier,
+            zoomNotifier: widget.zoomNotifier,
+            committedStrokesNotifier: widget.committedStrokesNotifier,
+            isInteractingNotifier: widget.isInteractingNotifier,
+            selectionUpdateNotifier: widget.selectionUpdateNotifier,
+            getSelectionState: widget.getSelectionState,
+            selectionState: widget.selectionState,
           ),
 
         // Camada 2.5: Traços Transitórios
@@ -205,13 +294,13 @@ class CanvasLayerStack extends StatelessWidget {
             child: CustomPaint(
               size: Size.infinite,
               painter: TransientStrokesPainter(
-                cache: transientPictureCache,
-                panOffset: panNotifier.value,
-                zoomScale: zoomNotifier.value,
-                panNotifier: panNotifier,
-                zoomNotifier: zoomNotifier,
-                updateNotifier: transientUpdateNotifier,
-                repaint: Listenable.merge([panNotifier, zoomNotifier, transientUpdateNotifier]),
+                cache: widget.transientPictureCache,
+                panOffset: widget.panNotifier.value,
+                zoomScale: widget.zoomNotifier.value,
+                panNotifier: widget.panNotifier,
+                zoomNotifier: widget.zoomNotifier,
+                updateNotifier: widget.transientUpdateNotifier,
+                repaint: _transientRepaint,
               ),
             ),
           ),
@@ -219,37 +308,37 @@ class CanvasLayerStack extends StatelessWidget {
 
 
         // Camada 4: Overlay de Seleção
-        if (!isSettingsOpen && note != null)
+        if (!widget.isSettingsOpen && widget.note != null)
           IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
                 size: Size.infinite,
                 painter: SelectionOverlayPainter(
-                  selectionState: selectionState,
-                  getSelectionState: getSelectionState ?? (() => selectionState),
-                  note: note!,
-                  panOffset: panNotifier.value,
-                  zoomScale: zoomNotifier.value,
-                  panNotifier: panNotifier,
-                  zoomNotifier: zoomNotifier,
-                  repaintNotifier: selectionUpdateNotifier,
-                  dragCache: dragPictureCache,
-                  repaint: Listenable.merge([panNotifier, zoomNotifier, selectionUpdateNotifier]),
+                  selectionState: widget.selectionState,
+                  getSelectionState: widget.getSelectionState ?? (() => widget.selectionState),
+                  note: widget.note!,
+                  panOffset: widget.panNotifier.value,
+                  zoomScale: widget.zoomNotifier.value,
+                  panNotifier: widget.panNotifier,
+                  zoomNotifier: widget.zoomNotifier,
+                  repaintNotifier: widget.selectionUpdateNotifier,
+                  dragCache: widget.dragPictureCache,
+                  repaint: _selectionRepaint,
                 ),
               ),
             ),
           ),
 
         // Camada 5: Cursor Halo da Borracha (Sub-camada isolada ultra-fluida sem widget rebuilds)
-        if (!isSettingsOpen && activeTool == 'eraser')
+        if (!widget.isSettingsOpen && widget.activeTool == 'eraser')
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
                 child: CustomPaint(
                   size: Size.infinite,
                   painter: _EraserHaloPainter(
-                    mousePosNotifier: mousePosNotifier,
-                    radius: eraserRadius,
+                    mousePosNotifier: widget.mousePosNotifier,
+                    radius: widget.eraserRadius,
                   ),
                 ),
               ),
@@ -257,102 +346,102 @@ class CanvasLayerStack extends StatelessWidget {
           ),
 
         // Camada 6: Laser Pointer
-        if (!isSettingsOpen)
+        if (!widget.isSettingsOpen)
           IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
                 size: Size.infinite,
                 painter: LaserPointerPainter(
-                  engine: laserEngine,
-                  panNotifier: panNotifier,
-                  zoomNotifier: zoomNotifier,
-                  repaint: Listenable.merge([laserEngine.repaintNotifier, panNotifier, zoomNotifier]),
+                  engine: widget.laserEngine,
+                  panNotifier: widget.panNotifier,
+                  zoomNotifier: widget.zoomNotifier,
+                  repaint: _laserRepaint,
                 ),
               ),
             ),
           ),
 
         // Camada 7: Régua STEM
-        if (!isSettingsOpen && rulerState.isVisible)
+        if (!widget.isSettingsOpen && widget.rulerState.isVisible)
           ListenableBuilder(
-            listenable: Listenable.merge([panNotifier, zoomNotifier, rulerUpdateNotifier]),
+            listenable: _rulerRepaint,
             builder: (context, _) {
-              final pan = panNotifier.value;
-              final zoom = zoomNotifier.value;
+              final pan = widget.panNotifier.value;
+              final zoom = widget.zoomNotifier.value;
               return TweenAnimationBuilder<double>(
                 key: const ValueKey('ruler_fade_entrance'),
                 tween: Tween<double>(begin: 0.0, end: 1.0),
                 duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                builder: (context, opacity, child) => Opacity(
-                  opacity: opacity,
+                curve: Curves.easeOutBack,
+                builder: (context, t, child) => Transform.scale(
+                  scale: 0.94 + (0.06 * t),
                   child: child,
                 ),
                 child: StemRulerWidget(
-                  state: rulerState,
+                  state: widget.rulerState,
                   panOffset: pan,
                   zoomScale: zoom,
-                  onStateChanged: onRulerStateChanged,
-                  onClose: onCloseRuler,
+                  onStateChanged: widget.onRulerStateChanged,
+                  onClose: widget.onCloseRuler,
                 ),
               );
             },
           ),
 
         // Camada 7.1: Transferidor STEM
-        if (protractorState.isVisible)
+        if (widget.protractorState.isVisible)
           ListenableBuilder(
-            listenable: Listenable.merge([panNotifier, zoomNotifier, rulerUpdateNotifier]),
+            listenable: _rulerRepaint,
             builder: (context, _) {
-              final pan = panNotifier.value;
-              final zoom = zoomNotifier.value;
+              final pan = widget.panNotifier.value;
+              final zoom = widget.zoomNotifier.value;
               return TweenAnimationBuilder<double>(
                 key: const ValueKey('protractor_fade_entrance'),
                 tween: Tween<double>(begin: 0.0, end: 1.0),
                 duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                builder: (context, opacity, child) => Opacity(
-                  opacity: opacity,
+                curve: Curves.easeOutBack,
+                builder: (context, t, child) => Transform.scale(
+                  scale: 0.94 + (0.06 * t),
                   child: child,
                 ),
                 child: StemProtractorWidget(
-                  state: protractorState,
+                  state: widget.protractorState,
                   panOffset: pan,
                   zoomScale: zoom,
-                  onStateChanged: onProtractorStateChanged,
-                  onClose: onCloseProtractor,
+                  onStateChanged: widget.onProtractorStateChanged,
+                  onClose: widget.onCloseProtractor,
                 ),
               );
             },
           ),
 
-        if (note != null)
+        if (widget.note != null)
           CanvasCardsLayer(
-            cards: note?.cards ?? const [],
-            getAttachedStrokes: (ids) => ids.map((id) => note?.getStroke(id)).whereType<InkStroke>().toList(),
-            activeTool: activeTool,
-            selectedCardId: selectedCardId,
-            selectionState: selectionState,
-            getSelectionState: getSelectionState ?? (() => selectionState),
-            selectionUpdateNotifier: selectionUpdateNotifier,
-            panNotifier: panNotifier,
-            zoomNotifier: zoomNotifier,
-            onUpdateCard: onUpdateCard,
-            onSelectCard: onSelectCard,
-            onDeleteCard: onDeleteCard,
-            onDuplicateCard: onDuplicateCard,
-            onAddCard: onAddCard,
-            onSolveWithAi: onSolveWithAi,
-            onAskAiText: onAskAiText,
-            onExtractLatex: onExtractLatex,
-            onSyncCardStrokes: onSyncCardStrokes,
-            onJumpToPdfSource: onJumpToPdfSource,
-            onHoverGraphPlotAreaChanged: onHoverGraphPlotAreaChanged,
-        onDragPositionPreview: onDragPositionPreview,
+            cards: widget.note?.cards ?? const [],
+            getAttachedStrokes: (ids) => ids.map((id) => widget.note?.getStroke(id)).whereType<InkStroke>().toList(),
+            activeTool: widget.activeTool,
+            selectedCardId: widget.selectedCardId,
+            selectionState: widget.selectionState,
+            getSelectionState: widget.getSelectionState ?? (() => widget.selectionState),
+            selectionUpdateNotifier: widget.selectionUpdateNotifier,
+            panNotifier: widget.panNotifier,
+            zoomNotifier: widget.zoomNotifier,
+            onUpdateCard: widget.onUpdateCard,
+            onSelectCard: widget.onSelectCard,
+            onDeleteCard: widget.onDeleteCard,
+            onDuplicateCard: widget.onDuplicateCard,
+            onAddCard: widget.onAddCard,
+            onSolveWithAi: widget.onSolveWithAi,
+            onAskAiText: widget.onAskAiText,
+            onExtractLatex: widget.onExtractLatex,
+            onSyncCardStrokes: widget.onSyncCardStrokes,
+            onJumpToPdfSource: widget.onJumpToPdfSource,
+            onHoverGraphPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
+            onDragPositionPreview: widget.onDragPositionPreview,
           ),
 
         // Camada 8.5: Traço Ativo da Caneta (Zero Widget Rebuild — repinta direto no RenderObject a 180+ FPS)
-        if (!isSettingsOpen && note != null)
+        if (!widget.isSettingsOpen && widget.note != null)
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -360,20 +449,21 @@ class CanvasLayerStack extends StatelessWidget {
                   size: Size.infinite,
                   willChange: true,
                   painter: ActiveStrokePainter(
-                    activeStroke: activeStroke,
-                    getActiveStroke: getActiveStroke,
-                    updateNotifier: activeStrokeUpdateNotifier,
-                    panOffset: panNotifier.value,
-                    zoomScale: zoomNotifier.value,
-                    panNotifier: panNotifier,
-                    zoomNotifier: zoomNotifier,
-                    repaint: Listenable.merge([panNotifier, zoomNotifier, activeStrokeUpdateNotifier]),
+                    activeStroke: widget.activeStroke,
+                    getActiveStroke: widget.getActiveStroke,
+                    updateNotifier: widget.activeStrokeUpdateNotifier,
+                    panOffset: widget.panNotifier.value,
+                    zoomScale: widget.zoomNotifier.value,
+                    panNotifier: widget.panNotifier,
+                    zoomNotifier: widget.zoomNotifier,
+                    repaint: _activeStrokeRepaint,
                   ),
                 ),
               ),
             ),
           ),
       ],
+      ),
     );
   }
 }

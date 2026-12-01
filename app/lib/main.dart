@@ -372,8 +372,9 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
               ),
             );
           },
-          home: BackdropGroup(
-            child: TickerMode(
+          home: GlassBackdropGroup(
+            child: BackdropGroup(
+              child: TickerMode(
               enabled: _isAppInForeground,
               child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
@@ -400,6 +401,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
                     onOpenNote: _openNoteInCanvas,
                     onCreateNote: _createAndOpenNewNote,
                   ),
+            ),
             ),
             ),
           ),

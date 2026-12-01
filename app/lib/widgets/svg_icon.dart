@@ -614,6 +614,19 @@ class SvgIcon extends StatelessWidget {
   });
 
   static final Map<String, SvgLoader> _loaderCache = {};
+  static const int _maxLoaderCacheEntries = 512;
+
+  static SvgLoader _getOrPutLoader(String cacheKey, SvgLoader Function() create) {
+    final existing = _loaderCache[cacheKey];
+    if (existing != null) return existing;
+    if (_loaderCache.length >= _maxLoaderCacheEntries) {
+      _loaderCache.clear();
+    }
+    final created = create();
+    _loaderCache[cacheKey] = created;
+    return created;
+  }
+
   static const Set<String> _physicalIconAssets = {
     'add', 'ai', 'app_icon', 'aurora_nib', 'duplicate', 'eraser', 'grid', 'home', 'laser', 'palette', 'pen',
     'select_lasso', 'select_rect', 'shapes', 'shape_arrow', 'shape_circle', 'shape_diamond',
@@ -625,36 +638,49 @@ class SvgIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final key = iconKey;
     final normalized = key.replaceAll('-', '_');
-    final filter = preserveOriginalColors
+    final Color effectiveColor = color ?? Colors.white;
+    final String colorSuffix = preserveOriginalColors
+        ? 'orig'
+        : effectiveColor.toARGB32().toRadixString(16);
+    final SvgTheme? svgTheme = preserveOriginalColors
         ? null
-        : ColorFilter.mode(color ?? Colors.white, BlendMode.srcIn);
+        : SvgTheme(currentColor: effectiveColor);
+    final ColorMapper? colorMapper = preserveOriginalColors
+        ? null
+        : _SvgTintColorMapper(effectiveColor);
 
     final inlineSvg = _builtinSvgStrings[key] ?? _builtinSvgStrings[normalized];
     if (inlineSvg != null) {
-      final loader = _loaderCache.putIfAbsent(
-        'str:$key',
-        () => SvgStringLoader(inlineSvg),
+      final loader = _getOrPutLoader(
+        'str:$key:$colorSuffix',
+        () => SvgStringLoader(
+          inlineSvg,
+          theme: svgTheme,
+          colorMapper: colorMapper,
+        ),
       );
       return SvgPicture(
         loader,
         width: size,
         height: size,
-        colorFilter: filter,
       );
     }
 
     if (_physicalIconAssets.contains(key) || _physicalIconAssets.contains(normalized)) {
       final assetKey = _physicalIconAssets.contains(key) ? key : normalized;
-      final assetLoader = _loaderCache.putIfAbsent(
-        'asset:$assetKey',
-        () => SvgAssetLoader('assets/icons/$assetKey.svg'),
+      final assetLoader = _getOrPutLoader(
+        'asset:$assetKey:$colorSuffix',
+        () => SvgAssetLoader(
+          'assets/icons/$assetKey.svg',
+          theme: svgTheme,
+          colorMapper: colorMapper,
+        ),
       );
 
       return SvgPicture(
         assetLoader,
         width: size,
         height: size,
-        colorFilter: filter,
         errorBuilder: (context, error, stackTrace) => _buildFallback(),
       );
     }
@@ -664,18 +690,53 @@ class SvgIcon extends StatelessWidget {
 
   Widget _buildFallback() {
     final fallbackSvg = _builtinSvgStrings['file'] ?? '<svg viewBox="0 0 24 24"></svg>';
-    final fallbackLoader = _loaderCache.putIfAbsent(
-      'str:file_fallback',
-      () => SvgStringLoader(fallbackSvg),
+    final Color effectiveColor = color ?? Colors.white;
+    final String colorSuffix = preserveOriginalColors
+        ? 'orig'
+        : effectiveColor.toARGB32().toRadixString(16);
+    final fallbackLoader = _getOrPutLoader(
+      'str:file_fallback:$colorSuffix',
+      () => SvgStringLoader(
+        fallbackSvg,
+        theme: preserveOriginalColors ? null : SvgTheme(currentColor: effectiveColor),
+        colorMapper: preserveOriginalColors ? null : _SvgTintColorMapper(effectiveColor),
+      ),
     );
-    final filter = preserveOriginalColors
-        ? null
-        : ColorFilter.mode(color ?? Colors.white, BlendMode.srcIn);
     return SvgPicture(
       fallbackLoader,
       width: size,
       height: size,
-      colorFilter: filter,
     );
   }
+}
+
+/// Aplica a cor diretamente durante a compilação do vetor SVG, eliminando
+/// `ColorFilter.mode(..., BlendMode.srcIn)` que força `Canvas.saveLayer` +
+/// FBO offscreen + `RenderPassGLES` separado por ícone no Impeller.
+class _SvgTintColorMapper extends ColorMapper {
+  final Color targetColor;
+
+  const _SvgTintColorMapper(this.targetColor);
+
+  @override
+  Color substitute(
+    String? id,
+    String elementName,
+    String attributeName,
+    Color color,
+  ) {
+    if (color.a == 0) return color;
+    if (color.a < 1.0) {
+      return targetColor.withValues(alpha: targetColor.a * color.a);
+    }
+    return targetColor;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _SvgTintColorMapper && other.targetColor == targetColor;
+
+  @override
+  int get hashCode => targetColor.hashCode;
 }

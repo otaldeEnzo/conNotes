@@ -40,7 +40,7 @@ impl SpatialHashGrid {
         }
 
         let radius = (stroke.stroke_width / 2.0).max(1.0);
-        let mut occupied_cells = HashSet::new();
+        let mut occupied_cells = HashSet::with_capacity(stroke.points.len().saturating_mul(2));
 
         for i in 0..stroke.points.len() {
             let p1 = &stroke.points[i];
@@ -99,7 +99,9 @@ impl SpatialHashGrid {
         let min_cell = self.world_to_cell(x - radius, y - radius);
         let max_cell = self.world_to_cell(x + radius, y + radius);
 
-        let mut results = HashSet::new();
+        let cells_x = (max_cell.0 - min_cell.0 + 1).max(1) as usize;
+        let cells_y = (max_cell.1 - min_cell.1 + 1).max(1) as usize;
+        let mut results = HashSet::with_capacity(cells_x.saturating_mul(cells_y).saturating_mul(4));
 
         for cx in min_cell.0..=max_cell.0 {
             for cy in min_cell.1..=max_cell.1 {

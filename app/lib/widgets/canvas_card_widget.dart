@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import '../services/diagnostics_override_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -130,6 +130,8 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
   final ValueNotifier<Offset> _dragOffsetNotifier = ValueNotifier<Offset>(Offset.zero);
   final ValueNotifier<double?> _measuredMinHeightNotifier = ValueNotifier<double?>(null);
+  Offset? _lastOverlayPan;
+  double? _lastOverlayZoom;
   bool _measureCallbackScheduled = false;
   double? _lastRequestedMeasureWidth;
   String? _lastRequestedMeasureContent;
@@ -525,15 +527,61 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     });
   }
 
+  static final RegExp _pdfPageSuffixRegex =
+      RegExp(r'\s*\((Pág|Pag)\.?\s*\d+\)', caseSensitive: false);
+
   String get _displayPdfTitle {
     final raw = widget.card.title.isNotEmpty ? widget.card.title : 'Documento PDF';
-    final cleaned = raw.replaceAll(RegExp(r'\s*\((Pág|Pag)\.?\s*\d+\)', caseSensitive: false), '').trim();
+    final cleaned = raw.replaceAll(_pdfPageSuffixRegex, '').trim();
     return cleaned.isNotEmpty ? cleaned : raw;
   }
 
   Offset? _currentDelta;
 
   int? _activeDragPointerId;
+  bool _dragFlushScheduled = false;
+  Listenable? _cachedOverlayStructuralListenable;
+  Listenable? _cachedOverlayTransformListenable;
+  ValueNotifier<double>? _cachedTransformZoom;
+  ValueNotifier<Offset>? _cachedTransformPan;
+
+  Listenable get _overlayStructuralListenable =>
+      _cachedOverlayStructuralListenable ??= Listenable.merge([
+        _showFloatingPillNotifier,
+        FloatingBarsSpatialCoordinator.instance,
+        FloatingToolbarDockController.instance,
+      ]);
+
+  Listenable get _overlayTransformListenable {
+    if (_cachedOverlayTransformListenable == null ||
+        _cachedTransformZoom != widget.zoomNotifier ||
+        _cachedTransformPan != widget.panNotifier) {
+      _cachedTransformZoom = widget.zoomNotifier;
+      _cachedTransformPan = widget.panNotifier;
+      _cachedOverlayTransformListenable = Listenable.merge([
+        _dragOffsetNotifier,
+        if (widget.zoomNotifier != null) widget.zoomNotifier!,
+        if (widget.panNotifier != null) widget.panNotifier!,
+      ]);
+    }
+    return _cachedOverlayTransformListenable!;
+  }
+
+  String get _cardBarCategoryKey => widget.card.cardType == CardType.pdf
+      ? 'pdf_card'
+      : (widget.card.cardType == CardType.media ? 'media_card' : 'card_format');
+
+  Rect _computeCardScreenAABB(double cardX, double cardY) {
+    final pan = widget.panNotifier?.value ?? Offset.zero;
+    final zoom = _currentZoom;
+    final h = CanvasCardWidget.actualHeights[widget.card.id] ?? widget.card.height;
+    return Rect.fromLTWH(
+      cardX * zoom + pan.dx,
+      cardY * zoom + pan.dy,
+      widget.card.width * zoom,
+      h * zoom,
+    );
+  }
 
   void _startDragAt(Offset globalPosition) {
     if (_isEditingTitle) return;
@@ -551,6 +599,12 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     _dragOffsetNotifier.value = Offset.zero;
     _currentDelta = Offset.zero;
 
+    // Se a barra contextual do card estiver próxima (floating), trava sua posição relativa ao card
+    FloatingBarsSpatialCoordinator.instance.beginOwnerCardDrag(
+      categoryKey: _cardBarCategoryKey,
+      cardScreenAABB: _computeCardScreenAABB(widget.card.x, widget.card.y),
+    );
+
     CardsTelemetryController.instance.startCardDrag(cardId: widget.card.id);
     widget.panNotifier?.addListener(_onCanvasTransformDuringDrag);
     widget.zoomNotifier?.addListener(_onCanvasTransformDuringDrag);
@@ -561,17 +615,27 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     }
   }
 
+  void _scheduleCardDragFlush() {
+    if (_dragFlushScheduled) return;
+    _dragFlushScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _dragFlushScheduled = false;
+      if (!mounted || _dragStartPos == null) return;
+      _updateCardDragPosition();
+      if (_initialCardX != null && _initialCardY != null && _currentDelta != null) {
+        widget.onDragPositionPreview?.call(
+          widget.card,
+          _initialCardX! + _currentDelta!.dx,
+          _initialCardY! + _currentDelta!.dy,
+        );
+      }
+    });
+  }
+
   void _updateDragAt(Offset globalPosition) {
     if (_isEditingTitle || widget.card.isPinned || _dragStartPos == null) return;
     _currentMouseGlobalPos = globalPosition;
-    _updateCardDragPosition();
-    if (_initialCardX != null && _initialCardY != null && _currentDelta != null) {
-      widget.onDragPositionPreview?.call(
-        widget.card,
-        _initialCardX! + _currentDelta!.dx,
-        _initialCardY! + _currentDelta!.dy,
-      );
-    }
+    _scheduleCardDragFlush();
   }
 
   void _onHeaderPointerDown(PointerDownEvent event) {
@@ -608,9 +672,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
   void _onHeaderPanUpdate(DragUpdateDetails details) {
     if (_dragStartPos == null) return;
-    if (_showFloatingPillNotifier.value) {
-      _showFloatingPillNotifier.value = false;
-    }
     _updateDragAt(details.globalPosition);
   }
 
@@ -674,6 +735,15 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
     try {
       final finalDelta = _currentDelta ?? Offset.zero;
+      if (_initialCardX != null && _initialCardY != null) {
+        FloatingBarsSpatialCoordinator.instance.endOwnerCardDrag(
+          categoryKey: _cardBarCategoryKey,
+          finalCardScreenAABB: _computeCardScreenAABB(
+            _initialCardX! + finalDelta.dx,
+            _initialCardY! + finalDelta.dy,
+          ),
+        );
+      }
       if (finalDelta != Offset.zero && _initialCardX != null && _initialCardY != null) {
         if (widget.card.cardType == CardType.pdf && widget.allCards != null) {
           final masterId = widget.card.sourceMasterCardId ?? widget.card.id;
@@ -978,7 +1048,20 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                     }
                   },
                   child: isPdfCard
-                      ? RepaintBoundary(
+                      ? _buildCardContainer(
+                          isSelected: isSelected,
+                          themeAccent: themeAccent,
+                          isLight: isLight,
+                          glassTint: glassTint,
+                          textPrimary: textPrimary,
+                          textSecondary: textSecondary,
+                          isCollapsed: isCollapsed,
+                          currentSize: currentSize,
+                          child: cardBody,
+                          resizeHandle: resizeHandle,
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
                           child: _buildCardContainer(
                             isSelected: isSelected,
                             themeAccent: themeAccent,
@@ -987,25 +1070,8 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                             textPrimary: textPrimary,
                             textSecondary: textSecondary,
                             isCollapsed: isCollapsed,
-                            currentSize: currentSize,
+                            currentSize: effectiveContainerSize,
                             child: cardBody,
-                            resizeHandle: resizeHandle,
-                          ),
-                        )
-                      : RepaintBoundary(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: _buildCardContainer(
-                              isSelected: isSelected,
-                              themeAccent: themeAccent,
-                              isLight: isLight,
-                              glassTint: glassTint,
-                              textPrimary: textPrimary,
-                              textSecondary: textSecondary,
-                              isCollapsed: isCollapsed,
-                              currentSize: effectiveContainerSize,
-                              child: cardBody,
-                            ),
                           ),
                         ),
                 ),
@@ -1032,14 +1098,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                           controller: _floatingBarPortalController,
                           overlayChildBuilder: (context) {
                             return ListenableBuilder(
-                              listenable: Listenable.merge([
-                                _showFloatingPillNotifier,
-                                FloatingBarsSpatialCoordinator.instance,
-                                FloatingToolbarDockController.instance,
-                                _dragOffsetNotifier,
-                                if (widget.zoomNotifier != null) widget.zoomNotifier!,
-                                if (widget.panNotifier != null) widget.panNotifier!,
-                              ]),
+                              listenable: _overlayStructuralListenable,
                               builder: (context, _) {
                                 if (!_showFloatingPillNotifier.value || isTableCard) {
                                   return const SizedBox.shrink();
@@ -1068,10 +1127,6 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                     contextualBarSize: barSize,
                                     ownerCardId: widget.card.id,
                                   );
-
-                                  if (placement.isHiddenOffscreen) {
-                                    return const SizedBox.shrink();
-                                  }
 
                                     Widget pillBody = isMediaCard
                                         ? ValueListenableBuilder<double>(
@@ -1289,31 +1344,67 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
                                   final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
 
-                                   return InfiniteHitTestStack(
-                                     clipBehavior: Clip.none,
-                                     children: [
-                                       AnimatedPositioned(
-                                         duration: isCategoryDragging ? Duration.zero : const Duration(milliseconds: 220),
-                                         curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                                         left: placement.screenOffset.dx,
-                                         top: placement.screenOffset.dy,
-                                         child: MoscaroMorphContainer(
-                                           isVisible: true,
-                                           originOffset: placement.effectiveAxis == Axis.horizontal
-                                               ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
-                                               : Offset(placement.screenOffset.dx < cardScreenAABB.left ? 36 : -36, 0),
-                                           scaleAlignment: placement.effectiveAxis == Axis.horizontal
-                                               ? (placement.screenOffset.dy < cardScreenAABB.top
-                                                   ? Alignment.bottomCenter
-                                                   : Alignment.topCenter)
-                                               : (placement.screenOffset.dx < cardScreenAABB.left
-                                                   ? Alignment.centerRight
-                                                   : Alignment.centerLeft),
-                                           builder: (context, v) => pillBody,
-                                         ),
-                                       ),
-                                     ],
-                                   );
+                                  return ListenableBuilder(
+                                    listenable: _overlayTransformListenable,
+                                    child: pillBody,
+                                    builder: (context, staticPillBody) {
+                                      final liveZoom = widget.zoomNotifier?.value ?? widget.zoomScale;
+                                      final livePan = widget.panNotifier?.value ?? Offset.zero;
+                                      final liveDragOffset = _dragOffsetNotifier.value;
+                                      final bool isTransformTick =
+                                          _lastOverlayPan != livePan || _lastOverlayZoom != liveZoom;
+                                      _lastOverlayPan = livePan;
+                                      _lastOverlayZoom = liveZoom;
+                                      final bool isInstantMove =
+                                          _dragStartPos != null || isTransformTick;
+
+                                      final liveCardScreenAABB = Rect.fromLTWH(
+                                        (widget.card.x + liveDragOffset.dx) * liveZoom + livePan.dx,
+                                        (widget.card.y + liveDragOffset.dy) * liveZoom + livePan.dy,
+                                        currentSize.width * liveZoom,
+                                        cardBodyHeight * liveZoom,
+                                      );
+
+                                      final livePlacement = coordinator.resolveContextualBar(
+                                        categoryKey: categoryKey,
+                                        targetElementScreenAABB: liveCardScreenAABB,
+                                        contextualBarSize: barSize,
+                                        ownerCardId: widget.card.id,
+                                      );
+
+                                      if (livePlacement.isHiddenOffscreen) {
+                                        return const SizedBox.shrink();
+                                      }
+
+                                      return InfiniteHitTestStack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          AnimatedPositioned(
+                                            duration: (isCategoryDragging || isInstantMove)
+                                                ? Duration.zero
+                                                : const Duration(milliseconds: 220),
+                                            curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                            left: livePlacement.screenOffset.dx,
+                                            top: livePlacement.screenOffset.dy,
+                                            child: MoscaroMorphContainer(
+                                              isVisible: true,
+                                              originOffset: livePlacement.effectiveAxis == Axis.horizontal
+                                                  ? Offset(0, livePlacement.screenOffset.dy < liveCardScreenAABB.top ? 36 : -36)
+                                                  : Offset(livePlacement.screenOffset.dx < liveCardScreenAABB.left ? 36 : -36, 0),
+                                              scaleAlignment: livePlacement.effectiveAxis == Axis.horizontal
+                                                  ? (livePlacement.screenOffset.dy < liveCardScreenAABB.top
+                                                      ? Alignment.bottomCenter
+                                                      : Alignment.topCenter)
+                                                  : (livePlacement.screenOffset.dx < liveCardScreenAABB.left
+                                                      ? Alignment.centerRight
+                                                      : Alignment.centerLeft),
+                                              builder: (context, v) => staticPillBody!,
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  );
                                 },
                               );
                             },
@@ -1510,14 +1601,12 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                   child: Builder(
                     builder: (context) {
                       final bool bypass = DiagnosticsOverrideController.instance.bypassBackdropFilter;
-                      final double headerBlur = (!bypass && MoscaroTokens.enableCardsBlur && MoscaroTokens.blurSigma > 0)
-                          ? MoscaroTokens.blurSigma
-                          : 0.0;
-                      final headerChild = Container(
+                      final bool enableHeaderBlur = !bypass && MoscaroTokens.enableCardsBlur && MoscaroTokens.blurSigma > 0;
+                      final bool useLiquid = MoscaroThemeController.instance.currentTheme.enableLiquidGlass;
+                      final headerRow = Container(
                         height: 28,
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: glassTint,
                           border: Border(
                             top: BorderSide(color: borderColor, width: isSelected ? 1.5 : 1.0),
                             left: BorderSide(color: borderColor, width: isSelected ? 1.5 : 1.0),
@@ -1592,10 +1681,18 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                     ),
                   );
 
-                  return headerChild.moscaroV2(
-                    borderRadius: 14,
-                    enableBlur: headerBlur > 0,
-                    padding: EdgeInsets.zero,
+                  return ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                    child: headerRow.moscaroV2(
+                      borderRadius: 0,
+                      backgroundColor: useLiquid ? null : glassTint,
+                      borderWidth: 0,
+                      borderColor: Colors.transparent,
+                      customShadows: const [],
+                      padding: EdgeInsets.zero,
+                      enableBlur: enableHeaderBlur,
+                      blurSigma: MoscaroTokens.blurSigma,
+                    ),
                   );
                 },
               ),
@@ -1643,14 +1740,15 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                   },
                   child: MouseRegion(
                   cursor: SystemMouseCursors.move,
-                  child: Container(
-                    height: 28,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                    ),
-                    child: Row(
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
+                    child: Container(
+                      height: 28,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05),
+                      ),
+                      child: Row(
                       children: [
                         SvgIcon(
                           name: widget.card.isGraph ? 'activity' : 'image',
@@ -1780,6 +1878,18 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                         ),
                       ],
                     ),
+                    ).moscaroV2(
+                      borderRadius: 0,
+                      backgroundColor: MoscaroThemeController.instance.currentTheme.enableLiquidGlass
+                          ? null
+                          : glassTint,
+                      borderWidth: 0,
+                      borderColor: Colors.transparent,
+                      customShadows: const [],
+                      padding: EdgeInsets.zero,
+                      enableBlur: MoscaroTokens.enableCardsBlur && MoscaroTokens.blurSigma > 0,
+                      blurSigma: MoscaroTokens.blurSigma,
+                    ),
                   ),
                 ),
               ),
@@ -1787,7 +1897,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
 
               // Corpo da Mídia: NUNCA seleciona o card ao clicar na imagem (seleção exclusiva pelo cabeçalho)
               Expanded(
-                child: child,
+                child: ExcludeSemantics(child: child),
               ),
             ],
           ).moscaroV2(
@@ -1797,8 +1907,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
             borderWidth: isSelected ? 1.5 : 1.0,
             customShadows: cardShadows,
             padding: EdgeInsets.zero,
-            enableBlur: MoscaroTokens.enableCardsBlur && MoscaroTokens.blurSigma > 0,
-            blurSigma: MoscaroTokens.blurSigma,
+            // O corpo da mídia é opaco (imagem/gráfico cobre quase 100% do card),
+            // portanto BackdropFilter aqui desperdiçava 1 pass de blur GPU por card
+            // sem benefício visual perceptível.
+            enableBlur: false,
+            blurSigma: 0,
           ),
         ),
       );
@@ -1898,11 +2011,23 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
           ),
 
             // Corpo do Card (Blocos de Conteúdo passado como child para evitar rebuild no resize)
-            if (!isCollapsed) Expanded(child: child),
+            // ExcludeSemantics fora do modo edição evita 4ms/frame de Semantics.ensureGeometry
+            // em fórmulas LaTeX/Markdown durante pan/zoom/escrita.
+            if (!isCollapsed)
+              Expanded(
+                child: ExcludeSemantics(
+                  excluding: !_isEditingBlock,
+                  child: child,
+                ),
+              ),
           ],
         ).moscaroV2(
           borderRadius: 14,
-          backgroundColor: glassTint,
+          // No modo Liquid Glass, delega o backgroundColor ao moscaroV2 para
+          // garantir exatamente a mesma transparência/refração das barras e abas.
+          backgroundColor: MoscaroThemeController.instance.currentTheme.enableLiquidGlass
+              ? null
+              : glassTint,
           borderColor: borderColor,
           borderWidth: isElevated ? 1.8 : (isSelected ? 1.5 : 1.0),
           customShadows: cardShadows,

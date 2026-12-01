@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import '../widgets/ink_models.dart';
 
 
 // Definições de tipos C-ABI
@@ -172,6 +173,21 @@ class ConnotesNativeBridge {
   ConnotesSyncNostrSignEventDart? _syncNostrSignEvent;
   ConnotesCasSolveDart? _casSolve;
   ConnotesHwrRecognizeStrokesDart? _hwrRecognizeStrokes;
+
+  ffi.Pointer<NativeStrokePoint> _scratchPointsPtr = ffi.nullptr;
+  int _scratchPointsCapacity = 0;
+
+  ffi.Pointer<NativeStrokePoint> _ensureScratchPointsCapacity(int count) {
+    if (_scratchPointsCapacity < count) {
+      if (_scratchPointsPtr != ffi.nullptr) {
+        calloc.free(_scratchPointsPtr);
+      }
+      final nextCap = count < 256 ? 256 : count;
+      _scratchPointsPtr = calloc<NativeStrokePoint>(nextCap);
+      _scratchPointsCapacity = nextCap;
+    }
+    return _scratchPointsPtr;
+  }
 
   ConnotesNativeBridge._() {
     _init();
@@ -370,21 +386,38 @@ class ConnotesNativeBridge {
   String? addStroke(String docId, List<dynamic> points, {required double r, required double g, required double b, required double a, required double strokeWidth}) {
     if (!_isAvailable || points.isEmpty) return null;
     final docIdPtr = docId.toNativeUtf8();
-    final pointsPtr = calloc<NativeStrokePoint>(points.length);
+    final pointsPtr = _ensureScratchPointsCapacity(points.length);
     ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
     try {
       int validCount = 0;
-      for (int i = 0; i < points.length; i++) {
-        final p = points[i];
-        final dx = (p.point.dx as num).toDouble();
-        final dy = (p.point.dy as num).toDouble();
-        if (!dx.isFinite || !dy.isFinite) continue;
-        final rawPressure = (p.pressure as num).toDouble();
-        pointsPtr[validCount].x = dx;
-        pointsPtr[validCount].y = dy;
-        pointsPtr[validCount].pressure = rawPressure.isFinite ? rawPressure.clamp(0.0, 1.0) : 0.5;
-        pointsPtr[validCount].timestamp = 0;
-        validCount++;
+      if (points is List<StrokePoint>) {
+        for (int i = 0; i < points.length; i++) {
+          final p = points[i];
+          final dx = p.point.dx;
+          final dy = p.point.dy;
+          if (!dx.isFinite || !dy.isFinite) continue;
+          final rawPressure = p.pressure;
+          final slot = pointsPtr[validCount];
+          slot.x = dx;
+          slot.y = dy;
+          slot.pressure = rawPressure.isFinite ? rawPressure.clamp(0.0, 1.0) : 0.5;
+          slot.timestamp = 0;
+          validCount++;
+        }
+      } else {
+        for (int i = 0; i < points.length; i++) {
+          final p = points[i];
+          final dx = (p.point.dx as num).toDouble();
+          final dy = (p.point.dy as num).toDouble();
+          if (!dx.isFinite || !dy.isFinite) continue;
+          final rawPressure = (p.pressure as num).toDouble();
+          final slot = pointsPtr[validCount];
+          slot.x = dx;
+          slot.y = dy;
+          slot.pressure = rawPressure.isFinite ? rawPressure.clamp(0.0, 1.0) : 0.5;
+          slot.timestamp = 0;
+          validCount++;
+        }
       }
 
       if (validCount == 0) return null;
@@ -393,7 +426,6 @@ class ConnotesNativeBridge {
       return resultPtr.toDartString();
     } finally {
       calloc.free(docIdPtr);
-      calloc.free(pointsPtr);
       if (resultPtr != ffi.nullptr) {
         _freeString(resultPtr);
       }

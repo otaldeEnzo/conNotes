@@ -72,6 +72,67 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   final Map<String, Offset> _categoryGrabOffsets = {};
   String? _activeDraggingCategory;
   ContextualSnapPreviewInfo? _activeSnapPreviewInfo;
+  String? _dragLockedBarCategory;
+  Offset? _dragLockedBarRelativeOffset;
+
+  /// Inicia o arraste do card hospedeiro: se a barra contextual estiver solta (`floating`)
+  /// e próxima ao card (<= 140px), trava seu deslocamento relativo para acompanhá-lo 1:1.
+  void beginOwnerCardDrag({
+    required String categoryKey,
+    required Rect cardScreenAABB,
+    double proximityThreshold = 140.0,
+  }) {
+    _dragLockedBarCategory = null;
+    _dragLockedBarRelativeOffset = null;
+    if (getCategoryDockZone(categoryKey) != ContextualDockZone.floating) return;
+    final barRect = _activeBarScreenRects[categoryKey];
+    if (barRect == null) return;
+    if (cardScreenAABB.inflate(proximityThreshold).overlaps(barRect)) {
+      _dragLockedBarCategory = categoryKey;
+      _dragLockedBarRelativeOffset = barRect.topLeft - cardScreenAABB.topLeft;
+    }
+  }
+
+  /// Finaliza o arraste do card hospedeiro e persiste a nova posição relativa da barra próxima.
+  void endOwnerCardDrag({
+    required String categoryKey,
+    required Rect finalCardScreenAABB,
+  }) {
+    if (_dragLockedBarCategory != categoryKey || _dragLockedBarRelativeOffset == null) {
+      _dragLockedBarCategory = null;
+      _dragLockedBarRelativeOffset = null;
+      return;
+    }
+    final relOffset = _dragLockedBarRelativeOffset!;
+    _dragLockedBarCategory = null;
+    _dragLockedBarRelativeOffset = null;
+
+    final visibleCanvasRect = Rect.fromLTRB(
+      _leftSafeInset,
+      topSafeInset,
+      math.max(_leftSafeInset + 100, _viewportSize.width - _rightSafeInset),
+      math.max(topSafeInset + 100, _viewportSize.height - _bottomSafeInset),
+    );
+    final effectiveAxis = getCategoryOrientation(categoryKey).axis;
+    final effectiveBarSize = getBarSize(categoryKey, effectiveAxis);
+    final usableW = math.max(1.0, visibleCanvasRect.width - effectiveBarSize.width);
+    final usableH = math.max(1.0, visibleCanvasRect.height - effectiveBarSize.height);
+
+    final finalBarX = (finalCardScreenAABB.left + relOffset.dx).clamp(
+      visibleCanvasRect.left,
+      math.max(visibleCanvasRect.left, visibleCanvasRect.right - effectiveBarSize.width),
+    );
+    final finalBarY = (finalCardScreenAABB.top + relOffset.dy).clamp(
+      visibleCanvasRect.top,
+      math.max(visibleCanvasRect.top, visibleCanvasRect.bottom - effectiveBarSize.height),
+    );
+
+    _detachedNormalizedPositions[categoryKey] = Offset(
+      ((finalBarX - visibleCanvasRect.left) / usableW).clamp(0.0, 1.0),
+      ((finalBarY - visibleCanvasRect.top) / usableH).clamp(0.0, 1.0),
+    );
+    notifyListeners();
+  }
 
   Rect get primaryToolbarClusterRect => _primaryToolbarClusterRect;
   Size get viewportSize => _viewportSize;
@@ -763,8 +824,13 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         break;
 
       case ContextualDockZone.floating:
-        desiredX = visibleCanvasRect.left + (norm.dx.clamp(0.0, 1.0) * usableW);
-        desiredY = visibleCanvasRect.top + (norm.dy.clamp(0.0, 1.0) * usableH);
+        if (_dragLockedBarCategory == categoryKey && _dragLockedBarRelativeOffset != null) {
+          desiredX = targetElementScreenAABB.left + _dragLockedBarRelativeOffset!.dx;
+          desiredY = targetElementScreenAABB.top + _dragLockedBarRelativeOffset!.dy;
+        } else {
+          desiredX = visibleCanvasRect.left + (norm.dx.clamp(0.0, 1.0) * usableW);
+          desiredY = visibleCanvasRect.top + (norm.dy.clamp(0.0, 1.0) * usableH);
+        }
         break;
 
       case ContextualDockZone.pinned:
