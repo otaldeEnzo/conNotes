@@ -285,8 +285,8 @@ class _HomeNoteCardState extends State<HomeNoteCard> {
     final isLight = MoscaroTokens.isLight;
 
     final tagText = widget.note.tags.isNotEmpty ? widget.note.tags.first : 'Geral';
-    final totalStrokes = widget.note.strokes.length;
-    final totalCards = widget.note.cards.length;
+    final totalStrokes = widget.note.displayStrokeCount;
+    final totalCards = widget.note.displayCardCount;
 
     final estimatedSize = 4096 + (totalStrokes * 240) + (totalCards * 512);
     final summary = _getCachedSummary();

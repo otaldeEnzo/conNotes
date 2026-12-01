@@ -21,6 +21,7 @@ import 'interactive_dot_grid_glow_painter.dart';
 
 class CanvasLayerStack extends StatefulWidget {
   final NoteDocument? note;
+  final Set<String>? openNoteIds;
   final CanvasBackgroundType backgroundType;
   final bool isSettingsOpen;
   final AppSettingsState? settings;
@@ -67,6 +68,7 @@ class CanvasLayerStack extends StatefulWidget {
   const CanvasLayerStack({
     super.key,
     required this.note,
+    this.openNoteIds,
     required this.backgroundType,
     this.isSettingsOpen = false,
     this.settings,
@@ -126,10 +128,88 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
   String? _lastCheckedBgPath;
   bool _lastBgFileExists = false;
 
+  // Cache LRU da árvore de Cards das abas visitadas (até 5 abas) em um IndexedStack:
+  // trocar entre abas já visitadas muda apenas 1 inteiro (`index`) sem destruir nem
+  // remontar CanvasCardWidgets, LaTeX (flutter_math_fork), imagens ou PDFs (< 1ms).
+  static const int _maxCachedCardTabs = 5;
+  final List<NoteDocument> _cachedCardNotes = [];
+  final List<String> _lruTabOrder = [];
+  final Map<String, ({ValueNotifier<Offset> pan, ValueNotifier<double> zoom})> _frozenTabCameras = {};
+
+  ({ValueNotifier<Offset> pan, ValueNotifier<double> zoom}) _ensureFrozenCamera(NoteDocument note) {
+    return _frozenTabCameras.putIfAbsent(
+      note.id,
+      () => (
+        pan: ValueNotifier<Offset>(Offset(note.panX, note.panY)),
+        zoom: ValueNotifier<double>(note.zoomScale),
+      ),
+    );
+  }
+
+  void _disposeFrozenCamera(String noteId) {
+    final entry = _frozenTabCameras.remove(noteId);
+    if (entry != null) {
+      entry.pan.dispose();
+      entry.zoom.dispose();
+    }
+  }
+
+  void _syncCachedCardTabs({NoteDocument? previousNote}) {
+    final activeNote = widget.note;
+    if (previousNote != null && previousNote.id != activeNote?.id) {
+      final frozen = _ensureFrozenCamera(previousNote);
+      frozen.pan.value = Offset(previousNote.panX, previousNote.panY);
+      frozen.zoom.value = previousNote.zoomScale;
+    }
+
+    final openIds = widget.openNoteIds;
+    if (openIds != null) {
+      _cachedCardNotes.removeWhere((n) {
+        final keep = openIds.contains(n.id) || n.id == activeNote?.id;
+        if (!keep) {
+          _lruTabOrder.remove(n.id);
+          _disposeFrozenCamera(n.id);
+        }
+        return !keep;
+      });
+    }
+
+    if (activeNote == null) return;
+
+    final existingIdx = _cachedCardNotes.indexWhere((n) => n.id == activeNote.id);
+    if (existingIdx == -1) {
+      _cachedCardNotes.add(activeNote);
+    } else if (!identical(_cachedCardNotes[existingIdx], activeNote)) {
+      _cachedCardNotes[existingIdx] = activeNote;
+    }
+
+    _lruTabOrder.remove(activeNote.id);
+    _lruTabOrder.add(activeNote.id);
+
+    while (_cachedCardNotes.length > _maxCachedCardTabs && _lruTabOrder.isNotEmpty) {
+      final evictId = _lruTabOrder.first;
+      if (evictId == activeNote.id) break;
+      _lruTabOrder.removeAt(0);
+      _cachedCardNotes.removeWhere((n) => n.id == evictId);
+      _disposeFrozenCamera(evictId);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _rebuildListenables();
+    _syncCachedCardTabs();
+  }
+
+  @override
+  void dispose() {
+    for (final entry in _frozenTabCameras.values) {
+      entry.pan.dispose();
+      entry.zoom.dispose();
+    }
+    _frozenTabCameras.clear();
+    super.dispose();
   }
 
   void _rebuildListenables() {
@@ -183,6 +263,11 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
         oldWidget.activeStrokeUpdateNotifier != widget.activeStrokeUpdateNotifier) {
       _rebuildListenables();
     }
+    if (!identical(oldWidget.note, widget.note) ||
+        oldWidget.note?.id != widget.note?.id ||
+        oldWidget.openNoteIds != widget.openNoteIds) {
+      _syncCachedCardTabs(previousNote: oldWidget.note);
+    }
   }
 
   bool _checkBgFileExists(String? path) {
@@ -200,6 +285,9 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.note != null && !_cachedCardNotes.any((n) => n.id == widget.note!.id)) {
+      _syncCachedCardTabs();
+    }
     return ExcludeSemantics(
       child: Stack(
       children: [
@@ -415,29 +503,46 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
             },
           ),
 
-        if (widget.note != null)
-          CanvasCardsLayer(
-            cards: widget.note?.cards ?? const [],
-            getAttachedStrokes: (ids) => ids.map((id) => widget.note?.getStroke(id)).whereType<InkStroke>().toList(),
-            activeTool: widget.activeTool,
-            selectedCardId: widget.selectedCardId,
-            selectionState: widget.selectionState,
-            getSelectionState: widget.getSelectionState ?? (() => widget.selectionState),
-            selectionUpdateNotifier: widget.selectionUpdateNotifier,
-            panNotifier: widget.panNotifier,
-            zoomNotifier: widget.zoomNotifier,
-            onUpdateCard: widget.onUpdateCard,
-            onSelectCard: widget.onSelectCard,
-            onDeleteCard: widget.onDeleteCard,
-            onDuplicateCard: widget.onDuplicateCard,
-            onAddCard: widget.onAddCard,
-            onSolveWithAi: widget.onSolveWithAi,
-            onAskAiText: widget.onAskAiText,
-            onExtractLatex: widget.onExtractLatex,
-            onSyncCardStrokes: widget.onSyncCardStrokes,
-            onJumpToPdfSource: widget.onJumpToPdfSource,
-            onHoverGraphPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
-            onDragPositionPreview: widget.onDragPositionPreview,
+        if (widget.note != null && _cachedCardNotes.isNotEmpty)
+          IndexedStack(
+            index: _cachedCardNotes
+                .indexWhere((n) => n.id == widget.note!.id)
+                .clamp(0, _cachedCardNotes.length - 1),
+            sizing: StackFit.expand,
+            children: _cachedCardNotes.map((tabNote) {
+              final isCurrent = tabNote.id == widget.note!.id;
+              final frozen = _ensureFrozenCamera(tabNote);
+              return KeyedSubtree(
+                key: ValueKey('cards_layer_tab_${tabNote.id}'),
+                child: TickerMode(
+                  enabled: isCurrent,
+                  child: CanvasCardsLayer(
+                    isActive: isCurrent,
+                    cards: tabNote.cards,
+                    getAttachedStrokes: (ids) => ids.map((id) => tabNote.getStroke(id)).whereType<InkStroke>().toList(),
+                    activeTool: isCurrent ? widget.activeTool : 'pen',
+                    selectedCardId: isCurrent ? widget.selectedCardId : null,
+                    selectionState: isCurrent ? widget.selectionState : const SelectionState(),
+                    getSelectionState: isCurrent ? (widget.getSelectionState ?? (() => widget.selectionState)) : null,
+                    selectionUpdateNotifier: isCurrent ? widget.selectionUpdateNotifier : null,
+                    panNotifier: isCurrent ? widget.panNotifier : frozen.pan,
+                    zoomNotifier: isCurrent ? widget.zoomNotifier : frozen.zoom,
+                    onUpdateCard: widget.onUpdateCard,
+                    onSelectCard: widget.onSelectCard,
+                    onDeleteCard: widget.onDeleteCard,
+                    onDuplicateCard: widget.onDuplicateCard,
+                    onAddCard: widget.onAddCard,
+                    onSolveWithAi: widget.onSolveWithAi,
+                    onAskAiText: widget.onAskAiText,
+                    onExtractLatex: widget.onExtractLatex,
+                    onSyncCardStrokes: widget.onSyncCardStrokes,
+                    onJumpToPdfSource: widget.onJumpToPdfSource,
+                    onHoverGraphPlotAreaChanged: widget.onHoverGraphPlotAreaChanged,
+                    onDragPositionPreview: widget.onDragPositionPreview,
+                  ),
+                ),
+              );
+            }).toList(),
           ),
 
         // Camada 8.5: Traço Ativo da Caneta (Zero Widget Rebuild — repinta direto no RenderObject a 180+ FPS)

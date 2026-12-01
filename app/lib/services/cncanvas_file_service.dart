@@ -4,7 +4,184 @@ import 'dart:isolate';
 import 'package:flutter/painting.dart';
 import '../widgets/note_models.dart';
 import '../widgets/ink_models.dart';
+import '../widgets/selection_models.dart';
+import '../widgets/canvas_dot_grid_painter.dart';
+import '../widgets/undo_commands.dart';
 import '../models/canvas_card_model.dart';
+import '../models/ai_message_model.dart';
+
+/// Estrutura pura Dart (100% sendable entre Isolates, sem handles nativos de dart:ui)
+/// contendo o documento já parseado fora da UI thread.
+class _ParsedNotePayload {
+  final String id;
+  final String title;
+  final NoteType noteType;
+  final String? filePath;
+  final bool isFavorite;
+  final List<String> tags;
+  final String? themeId;
+  final CanvasBackgroundType backgroundType;
+  final double panX;
+  final double panY;
+  final double zoomScale;
+  final List<InkStroke> strokes;
+  final List<CanvasCardModel> cards;
+  final List<AiMessage> aiChatHistory;
+  final List<_ParsedNotePayload> children;
+  final String? aiSummary;
+  final DateTime? summaryUpdatedAt;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final Map<String, dynamic>? historyData;
+
+  const _ParsedNotePayload({
+    required this.id,
+    required this.title,
+    required this.noteType,
+    required this.filePath,
+    required this.isFavorite,
+    required this.tags,
+    required this.themeId,
+    required this.backgroundType,
+    required this.panX,
+    required this.panY,
+    required this.zoomScale,
+    required this.strokes,
+    required this.cards,
+    required this.aiChatHistory,
+    required this.children,
+    required this.aiSummary,
+    required this.summaryUpdatedAt,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.historyData,
+  });
+
+  static _ParsedNotePayload fromMap(Map<String, dynamic> map, {String? filePath}) {
+    final header = map['connotesHeader'] as Map<String, dynamic>? ?? const {};
+    final docTypeStr = header['docType'] as String? ?? 'canvas';
+    final noteType = NoteType.fromExtensionOrName(docTypeStr);
+
+    final metadata = map['metadata'] as Map<String, dynamic>? ?? const {};
+    final canvasData = map['canvasData'] as Map<String, dynamic>? ?? const {};
+
+    final id = metadata['noteId'] as String? ??
+        (map['id'] as String? ?? 'note_${DateTime.now().millisecondsSinceEpoch}');
+    final title = metadata['title'] as String? ?? (map['title'] as String? ?? 'Sem Título');
+    final tags = (metadata['tags'] as List<dynamic>?)?.map((t) => t.toString()).toList() ?? <String>[];
+    final isFavorite = metadata['isFavorite'] as bool? ?? false;
+    final themeId = metadata['themeId'] as String?;
+
+    final panX = (canvasData['panX'] as num?)?.toDouble() ?? (map['panX'] as num?)?.toDouble() ?? 0.0;
+    final panY = (canvasData['panY'] as num?)?.toDouble() ?? (map['panY'] as num?)?.toDouble() ?? 0.0;
+    final zoomScale = (canvasData['zoomScale'] as num?)?.toDouble() ?? 1.0;
+
+    CanvasBackgroundType parsedBg = CanvasBackgroundType.dotGrid;
+    final bgStr = (canvasData['backgroundType'] as String?) ?? (metadata['backgroundType'] as String?);
+    if (bgStr != null) {
+      for (final b in CanvasBackgroundType.values) {
+        if (b.name == bgStr) {
+          parsedBg = b;
+          break;
+        }
+      }
+    }
+
+    final rawStrokes = (canvasData['strokes'] as List<dynamic>?) ?? (map['strokes'] as List<dynamic>?) ?? const [];
+    final strokes = List<InkStroke>.generate(rawStrokes.length, (i) {
+      final stroke = InkStroke.fromJson(rawStrokes[i] as Map<String, dynamic>);
+      stroke.boundingBox ??= SelectionGeometry.computeStrokeBounds(stroke);
+      return stroke;
+    }, growable: true);
+
+    final rawCards = (canvasData['cards'] as List<dynamic>?) ?? (map['cards'] as List<dynamic>?) ?? const [];
+    final cards = List<CanvasCardModel>.generate(
+      rawCards.length,
+      (i) => CanvasCardModel.fromMap(rawCards[i] as Map<String, dynamic>),
+      growable: true,
+    );
+
+    final rawAiChat = (map['aiChatHistory'] as List<dynamic>?) ??
+        (metadata['aiChatHistory'] as List<dynamic>?) ??
+        const [];
+    final aiChatHistory = List<AiMessage>.generate(
+      rawAiChat.length,
+      (i) => AiMessage.fromJson(Map<String, dynamic>.from(rawAiChat[i] as Map)),
+      growable: true,
+    );
+
+    final rawChildren = (map['childrenSubnotes'] as List<dynamic>?) ?? (map['children'] as List<dynamic>?) ?? const [];
+    final children = List<_ParsedNotePayload>.generate(
+      rawChildren.length,
+      (i) => _ParsedNotePayload.fromMap(rawChildren[i] as Map<String, dynamic>),
+      growable: true,
+    );
+
+    final historyData = (canvasData['historyData'] as Map<String, dynamic>?) ??
+        (map['historyData'] as Map<String, dynamic>?);
+
+    DateTime parseDate(dynamic val) {
+      if (val is String) {
+        try {
+          return DateTime.parse(val);
+        } catch (_) {}
+      }
+      return DateTime.now();
+    }
+
+    return _ParsedNotePayload(
+      id: id,
+      title: title,
+      noteType: noteType,
+      filePath: filePath ?? (map['filePath'] as String?),
+      isFavorite: isFavorite,
+      tags: tags,
+      themeId: themeId,
+      backgroundType: parsedBg,
+      panX: panX,
+      panY: panY,
+      zoomScale: zoomScale,
+      strokes: strokes,
+      cards: cards,
+      aiChatHistory: aiChatHistory,
+      children: children,
+      aiSummary: metadata['aiSummary'] as String?,
+      summaryUpdatedAt: metadata['summaryUpdatedAt'] is String
+          ? DateTime.tryParse(metadata['summaryUpdatedAt'] as String)
+          : null,
+      createdAt: parseDate(header['createdAt'] ?? map['createdAt']),
+      updatedAt: parseDate(header['updatedAt'] ?? map['updatedAt']),
+      historyData: historyData,
+    );
+  }
+
+  NoteDocument toNoteDocument() {
+    if (historyData != null) {
+      AppUndoManager.instance.restoreHistory(id, historyData!);
+    }
+    return NoteDocument(
+      id: id,
+      title: title,
+      noteType: noteType,
+      filePath: filePath,
+      isFavorite: isFavorite,
+      tags: tags,
+      themeId: themeId,
+      backgroundType: backgroundType,
+      panX: panX,
+      panY: panY,
+      zoomScale: zoomScale,
+      strokes: strokes,
+      cards: cards,
+      aiChatHistory: aiChatHistory,
+      children: children.map((c) => c.toNoteDocument()).toList(),
+      aiSummary: aiSummary,
+      summaryUpdatedAt: summaryUpdatedAt,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+    );
+  }
+}
 
 /// Motor Especializado no Formato Autônomo e Híbrido .cncanvas (conNotes Infinite Canvas)
 class CncanvasFileService {
@@ -77,53 +254,85 @@ class CncanvasFileService {
     doc.filePath = targetPath;
   }
 
-  /// Carrega um NoteDocument a partir de um arquivo .cncanvas do disco
-  static Future<NoteDocument?> loadFromCnCanvasFile(String filePath) async {
-    final file = File(filePath);
-    if (!await file.exists()) return null;
-
-    final content = await file.readAsString();
-
-    final jsonMap = await Isolate.run<Map<String, dynamic>?>(() {
-      // 1. Extração robusta do bloco <script id="connotes-data" type="application/json">
-      const startTag = '<script id="connotes-data" type="application/json">';
-      const endTag = '</script>';
-      final startIndex = content.indexOf(startTag);
-      if (startIndex != -1) {
-        final jsonStart = startIndex + startTag.length;
-        final endIndex = content.indexOf(endTag, jsonStart);
-        if (endIndex != -1) {
-          try {
-            final jsonString = content.substring(jsonStart, endIndex).trim();
-            return jsonDecode(jsonString) as Map<String, dynamic>;
-          } catch (_) {
-            // Recuperação resiliente caso notas antigas contenham '</script>' literal dentro do JSON
-            const motorMarker = '<!-- MOTOR OFFLINE DE PAN & ZOOM';
-            final motorIdx = content.indexOf(motorMarker, jsonStart);
-            final searchLimit = motorIdx != -1 ? motorIdx : content.length;
-            final fallbackEndIdx = content.lastIndexOf(endTag, searchLimit);
-            if (fallbackEndIdx > jsonStart) {
-              try {
-                final recoveredJson = content.substring(jsonStart, fallbackEndIdx).trim();
-                return jsonDecode(recoveredJson) as Map<String, dynamic>;
-              } catch (_) {}
-            }
+  /// Extrai e decodifica o JSON embutido de um arquivo `.cncanvas` (função pura segura para Isolate).
+  static Map<String, dynamic>? _parseCnCanvasContent(String content) {
+    const startTag = '<script id="connotes-data" type="application/json">';
+    const endTag = '</script>';
+    final startIndex = content.indexOf(startTag);
+    if (startIndex != -1) {
+      final jsonStart = startIndex + startTag.length;
+      final endIndex = content.indexOf(endTag, jsonStart);
+      if (endIndex != -1) {
+        try {
+          // jsonDecode ignora whitespace nas extremidades — evita cópia extra de 10+ MB com .trim()
+          final jsonString = content.substring(jsonStart, endIndex);
+          return jsonDecode(jsonString) as Map<String, dynamic>;
+        } catch (_) {
+          const motorMarker = '<!-- MOTOR OFFLINE DE PAN & ZOOM';
+          final motorIdx = content.indexOf(motorMarker, jsonStart);
+          final searchLimit = motorIdx != -1 ? motorIdx : content.length;
+          final fallbackEndIdx = content.lastIndexOf(endTag, searchLimit);
+          if (fallbackEndIdx > jsonStart) {
+            try {
+              final recoveredJson = content.substring(jsonStart, fallbackEndIdx);
+              return jsonDecode(recoveredJson) as Map<String, dynamic>;
+            } catch (_) {}
           }
         }
       }
+    }
 
-      // 2. Fallback caso o arquivo seja JSON puro
-      try {
-        return jsonDecode(content.trim()) as Map<String, dynamic>;
-      } catch (_) {
-        return null;
+    try {
+      return jsonDecode(content) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lê e decodifica um lote de arquivos `.cncanvas` em 1 único Worker Isolate (zero I/O ou JSON na main thread).
+  static Future<Map<String, ({DateTime lastModified, Map<String, dynamic> jsonMap})>> loadBatchMapsFromFiles(
+    List<String> filePaths,
+  ) async {
+    if (filePaths.isEmpty) return const {};
+    return Isolate.run(() async {
+      final results = <String, ({DateTime lastModified, Map<String, dynamic> jsonMap})>{};
+      const int chunkSize = 8;
+      for (int i = 0; i < filePaths.length; i += chunkSize) {
+        final end = (i + chunkSize < filePaths.length) ? i + chunkSize : filePaths.length;
+        final chunk = filePaths.sublist(i, end);
+        await Future.wait(chunk.map((path) async {
+          try {
+            final file = File(path);
+            final stat = await file.stat();
+            if (stat.type != FileSystemEntityType.file) return;
+            final content = await file.readAsString();
+            final map = _parseCnCanvasContent(content);
+            if (map != null) {
+              results[path] = (lastModified: stat.modified, jsonMap: map);
+            }
+          } catch (_) {}
+        }));
       }
+      return results;
+    });
+  }
+
+  /// Carrega um NoteDocument a partir de um arquivo .cncanvas do disco.
+  /// Leitura de disco, extração HTML, `jsonDecode`, criação de `InkStroke`/`CanvasCardModel`/`AiMessage`
+  /// e cálculo de `boundingBox` ocorrem 100% dentro de um Worker Isolate — zero alocações de 10+ MB
+  /// ou pausas de GC na UI thread!
+  static Future<NoteDocument?> loadFromCnCanvasFile(String filePath) async {
+    final payload = await Isolate.run<_ParsedNotePayload?>(() {
+      final file = File(filePath);
+      if (!file.existsSync()) return null;
+      final content = file.readAsStringSync();
+      final jsonMap = _parseCnCanvasContent(content);
+      if (jsonMap == null) return null;
+      return _ParsedNotePayload.fromMap(jsonMap, filePath: filePath);
     });
 
-    if (jsonMap == null) return null;
-
-    final doc = NoteDocument.fromCnCanvasMap(jsonMap, filePath: filePath);
-    return doc;
+    if (payload == null) return null;
+    return payload.toNoteDocument();
   }
 
   /// Exporta uma cópia estrita .html se o usuário desejar enviar para terceiros

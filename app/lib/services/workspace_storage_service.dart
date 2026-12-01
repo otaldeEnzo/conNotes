@@ -33,7 +33,14 @@ class WorkspaceStorageService extends ChangeNotifier {
   List<NoteDocument> get rootNotes => _rootNotes;
 
   List<NoteDocument> _trashNotes = [];
-  List<NoteDocument> get trashNotes => _trashNotes;
+  bool _trashLoaded = false;
+  bool _isLoadingTrash = false;
+  List<NoteDocument> get trashNotes {
+    if (!_trashLoaded && !_isLoadingTrash && _workspacePath.isNotEmpty) {
+      unawaited(_loadTrashNotes());
+    }
+    return _trashNotes;
+  }
 
   /// Retorna todas as notas ativas do workspace (da raiz e de todos os cadernos)
   List<NoteDocument> get allNotes {
@@ -69,6 +76,150 @@ class WorkspaceStorageService extends ChangeNotifier {
   final Map<String, NoteDocument> _pendingDocs = {};
   final Map<String, DateTime> _recentInternalWrites = {};
   final Map<String, ({DateTime lastModified, NoteDocument doc})> _mtimeCache = {};
+  final Map<String, Map<String, dynamic>> _indexEntries = {};
+  final Map<String, Future<NoteDocument>> _inflightHydrations = {};
+  bool _indexLoaded = false;
+  Timer? _indexSaveTimer;
+
+  File _getIndexFile() => File('$_workspacePath/.workspace_index.json');
+
+  Future<void> _loadWorkspaceIndex() async {
+    if (_indexLoaded || _workspacePath.isEmpty) return;
+    _indexLoaded = true;
+    try {
+      final file = _getIndexFile();
+      if (!await file.exists()) return;
+      final content = await file.readAsString();
+      if (content.trim().isEmpty) return;
+      final decoded = jsonDecode(content);
+      if (decoded is Map<String, dynamic> && decoded['entries'] is Map) {
+        final entries = decoded['entries'] as Map;
+        for (final e in entries.entries) {
+          if (e.value is Map) {
+            _indexEntries[e.key.toString()] = Map<String, dynamic>.from(e.value as Map);
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[WorkspaceStorageService] Falha ao ler .workspace_index.json: $e');
+    }
+  }
+
+  void _scheduleIndexSave() {
+    if (_workspacePath.isEmpty) return;
+    _indexSaveTimer?.cancel();
+    _indexSaveTimer = Timer(const Duration(milliseconds: 600), () async {
+      try {
+        final file = _getIndexFile();
+        final payload = jsonEncode({
+          'version': 1,
+          'entries': _indexEntries,
+        });
+        final tmp = File('${file.path}.tmp');
+        await tmp.writeAsString(payload, flush: true);
+        try {
+          await tmp.rename(file.path);
+        } on FileSystemException {
+          await tmp.copy(file.path);
+          try {
+            await tmp.delete();
+          } catch (_) {}
+        }
+      } catch (_) {}
+    });
+  }
+
+  void _upsertIndexEntry(String filePath, NoteDocument doc, {int? mtimeMs, int? size}) {
+    final normalized = filePath.replaceAll('\\', '/').toLowerCase();
+    int effMtime = mtimeMs ?? 0;
+    int effSize = size ?? 0;
+    if (effMtime == 0 || effSize == 0) {
+      try {
+        final stat = File(filePath).statSync();
+        effMtime = stat.modified.millisecondsSinceEpoch;
+        effSize = stat.size;
+      } catch (_) {}
+    }
+    _indexEntries[normalized] = {
+      'id': doc.id,
+      'title': doc.title,
+      'tags': List<String>.from(doc.tags),
+      'aiSummary': doc.aiSummary,
+      'isFavorite': doc.isFavorite,
+      'createdAt': doc.createdAt.toIso8601String(),
+      'updatedAt': doc.updatedAt.toIso8601String(),
+      'strokesCount': doc.displayStrokeCount,
+      'cardsCount': doc.displayCardCount,
+      'mtimeMs': effMtime,
+      'size': effSize,
+    };
+    _scheduleIndexSave();
+  }
+
+  NoteDocument _createStubFromIndex(String filePath, Map<String, dynamic> meta) {
+    return NoteDocument(
+      id: (meta['id'] as String?) ?? 'note_${filePath.hashCode}',
+      title: (meta['title'] as String?) ?? 'Sem título',
+      filePath: filePath,
+      isFavorite: meta['isFavorite'] as bool? ?? false,
+      tags: (meta['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? <String>[],
+      aiSummary: meta['aiSummary'] as String?,
+      createdAt: meta['createdAt'] != null
+          ? (DateTime.tryParse(meta['createdAt'].toString()) ?? DateTime.now())
+          : DateTime.now(),
+      updatedAt: meta['updatedAt'] != null
+          ? (DateTime.tryParse(meta['updatedAt'].toString()) ?? DateTime.now())
+          : DateTime.now(),
+      isContentLoaded: false,
+      indexedStrokeCount: (meta['strokesCount'] as num?)?.toInt() ?? 0,
+      indexedCardCount: (meta['cardsCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Hidrata sob demanda (Lazy Hydration) uma nota carregada apenas do índice leve.
+  /// Se já estiver hidratada (`isContentLoaded == true`), retorna imediatamente em 0ms.
+  Future<NoteDocument> ensureNoteLoaded(NoteDocument doc) {
+    if (doc.isContentLoaded) return Future.value(doc);
+    final inflight = _inflightHydrations[doc.id];
+    if (inflight != null) return inflight;
+
+    final future = () async {
+      final path = doc.filePath;
+      if (path == null || path.isEmpty) {
+        doc.isContentLoaded = true;
+        return doc;
+      }
+      final file = File(path);
+      if (!await file.exists()) {
+        doc.isContentLoaded = true;
+        return doc;
+      }
+      final stat = await file.stat();
+      final fullDoc = await CncanvasFileService.loadFromCnCanvasFile(path);
+      if (fullDoc != null) {
+        doc.hydrateFrom(fullDoc);
+        final normalized = path.replaceAll('\\', '/').toLowerCase();
+        _mtimeCache[normalized] = (lastModified: stat.modified, doc: doc);
+        _upsertIndexEntry(
+          path,
+          doc,
+          mtimeMs: stat.modified.millisecondsSinceEpoch,
+          size: stat.size,
+        );
+      } else {
+        doc.isContentLoaded = true;
+      }
+      return doc;
+    }();
+
+    _inflightHydrations[doc.id] = future;
+    future.whenComplete(() {
+      if (identical(_inflightHydrations[doc.id], future)) {
+        _inflightHydrations.remove(doc.id);
+      }
+    });
+    return future;
+  }
 
   void _recordInternalWrite(String path, [NoteDocument? doc]) {
     final normalized = path.replaceAll('\\', '/').toLowerCase();
@@ -142,16 +293,17 @@ class WorkspaceStorageService extends ChangeNotifier {
     return Directory.systemTemp.path;
   }
 
-  /// Inicializa o Workspace no diretório configurado ou no padrão
+  /// Inicializa o Workspace no diretório configurado ou no padrão (sem travar a UI).
   Future<void> initialize({String? customPath}) async {
     _workspacePath = customPath ?? await getDefaultWorkspacePath();
     await _ensureDirectoryStructure();
-    await scanWorkspace();
+    await scanWorkspace(includeTrash: false);
     _startFileSystemWatcher();
-    await FamilySyncController.instance.init(_workspacePath);
     _isInitialized = true;
     notifyListeners();
     notesListNotifier.notifyListeners();
+    // Sincronização Mesh em segundo plano após a Home/Canvas já estarem disponíveis
+    unawaited(FamilySyncController.instance.init(_workspacePath));
   }
 
   /// Garante a existência das pastas essenciais: Cadernos/ e .trash/
@@ -216,62 +368,275 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
   }
 
-  /// Varre a pasta do Workspace e reconstrói a árvore de Cadernos, Pastas e Notas .cncanvas
-  Future<void> scanWorkspace() async {
+  /// Carrega a Lixeira (.trash/) sob demanda fora da main thread.
+  Future<void> _loadTrashNotes() async {
+    if (_isLoadingTrash || _workspacePath.isEmpty) return;
+    _isLoadingTrash = true;
+    try {
+      final trashDir = Directory('$_workspacePath/.trash');
+      if (!trashDir.existsSync()) {
+        _trashNotes = [];
+        _trashLoaded = true;
+        return;
+      }
+      final trashPaths = <String>[];
+      for (final entity in trashDir.listSync()) {
+        if (entity is File && entity.path.endsWith('.cncanvas')) {
+          trashPaths.add(entity.path);
+        }
+      }
+      final docsByPath = await _loadDocsBatch(trashPaths);
+      _trashNotes = [
+        for (final p in trashPaths)
+          if (docsByPath[p] != null) docsByPath[p]!,
+      ];
+      _trashLoaded = true;
+      notifyListeners();
+      notesListNotifier.notifyListeners();
+    } catch (e) {
+      debugPrint('[WorkspaceStorageService] Error scanning .trash: $e');
+    } finally {
+      _isLoadingTrash = false;
+    }
+  }
+
+  /// Fast-Path de abertura: carrega diretamente apenas 1 nota pelo caminho `.cncanvas`
+  /// fora da main thread (Isolate.run) e popula `_mtimeCache` para o scan em background reutilizá-la.
+  Future<NoteDocument?> loadSingleNoteFastPath(String filePath) async {
+    if (filePath.isEmpty) return null;
+    final file = File(filePath);
+    if (!await file.exists()) return null;
+    final doc = await _loadCachedDoc(file);
+    if (doc != null && !_rootNotes.any((n) => n.id == doc.id)) {
+      _rootNotes = [doc, ..._rootNotes];
+    }
+    return doc;
+  }
+
+  /// Resolve um lote de arquivos `.cncanvas` usando cache mtime + 1 único Worker Isolate,
+  /// hidratando `NoteDocument` em fatias (time-sliced) para nunca travar frames da UI.
+  Future<Map<String, NoteDocument>> _loadDocsBatch(List<String> paths) async {
+    final result = <String, NoteDocument>{};
+    final uncachedPaths = <String>[];
+
+    for (final path in paths) {
+      final normalized = path.replaceAll('\\', '/').toLowerCase();
+      final cached = _mtimeCache[normalized];
+      if (cached != null) {
+        try {
+          final stat = await File(path).stat();
+          if (cached.lastModified.isAtSameMomentAs(stat.modified)) {
+            result[path] = cached.doc;
+            continue;
+          }
+        } catch (_) {}
+      }
+      uncachedPaths.add(path);
+    }
+
+    if (uncachedPaths.isNotEmpty) {
+      final loaded = await CncanvasFileService.loadBatchMapsFromFiles(uncachedPaths);
+      int hydratedInSlice = 0;
+      for (final entry in loaded.entries) {
+        final doc = NoteDocument.fromCnCanvasMap(entry.value.jsonMap, filePath: entry.key);
+        final normalized = entry.key.replaceAll('\\', '/').toLowerCase();
+        _mtimeCache[normalized] = (lastModified: entry.value.lastModified, doc: doc);
+        result[entry.key] = doc;
+        hydratedInSlice++;
+        if (hydratedInSlice >= 2) {
+          hydratedInSlice = 0;
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+    }
+
+    return result;
+  }
+
+  /// Varre a pasta do Workspace usando `.workspace_index.json` (O(1) em ~10ms, zero leitura de `.cncanvas` inalterados).
+  /// Arquivos novos ou modificados externamente são hidratados em segundo plano via 1 único Isolate.run.
+  Future<void> scanWorkspace({bool includeTrash = false}) async {
     if (_workspacePath.isEmpty) return;
+
+    await _loadWorkspaceIndex();
 
     final cadernosDir = Directory('$_workspacePath/Cadernos');
     if (!cadernosDir.existsSync()) {
       await _ensureDirectoryStructure();
     }
 
-    final scannedNotebooks = <NotebookFolder>[];
-    final scannedRootNotes = <NoteDocument>[];
+    final rootNotePaths = <String>[];
+    final folderSpecs = <({Directory dir, String name})>[];
 
-    // Ler lista de cadernos e notas raiz
     try {
       final entities = cadernosDir.listSync();
       for (final entity in entities) {
         if (entity is Directory) {
           final folderName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
-          final folder = await _scanFolder(entity, folderName);
-          scannedNotebooks.add(folder);
+          folderSpecs.add((dir: entity, name: folderName));
         } else if (entity is File && entity.path.endsWith('.cncanvas')) {
-          final doc = await _loadCachedDoc(entity);
-          if (doc != null) {
-            scannedRootNotes.add(doc);
-          }
+          rootNotePaths.add(entity.path);
         }
       }
     } catch (e) {
       debugPrint('[WorkspaceStorageService] Error scanning Cadernos: $e');
     }
 
-    // Varre a Lixeira (.trash/)
-    final scannedTrashNotes = <NoteDocument>[];
-    final trashDir = Directory('$_workspacePath/.trash');
-    if (trashDir.existsSync()) {
+    final allNotePaths = <String>[...rootNotePaths];
+    final scannedNotebooks = <NotebookFolder>[];
+    final folderNotePaths = <NotebookFolder, List<String>>{};
+
+    NotebookFolder collectFolderTree(Directory dir, String name) {
+      final subFolders = <NotebookFolder>[];
+      final localPaths = <String>[];
+      Color folderColor = const Color(0xFF00E1FF);
+      String folderIcon = 'book';
+
+      final metaFile = File('${dir.path}/.notebook_meta.json');
+      if (metaFile.existsSync()) {
+        try {
+          final metaJson = jsonDecode(metaFile.readAsStringSync()) as Map<String, dynamic>;
+          if (metaJson['color'] != null) {
+            folderColor = Color(metaJson['color'] as int);
+          }
+          if (metaJson['icon'] != null) {
+            folderIcon = metaJson['icon'] as String;
+          }
+        } catch (_) {}
+      }
+
       try {
-        final trashEntities = trashDir.listSync();
-        for (final entity in trashEntities) {
-          if (entity is File && entity.path.endsWith('.cncanvas')) {
-            final doc = await _loadCachedDoc(entity);
-            if (doc != null) {
-              scannedTrashNotes.add(doc);
-            }
+        for (final entity in dir.listSync()) {
+          if (entity is Directory) {
+            final subName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+            subFolders.add(collectFolderTree(entity, subName));
+          } else if (entity is File && entity.path.endsWith('.cncanvas')) {
+            localPaths.add(entity.path);
+            allNotePaths.add(entity.path);
           }
         }
-      } catch (e) {
-        debugPrint('[WorkspaceStorageService] Error scanning .trash: $e');
+      } catch (_) {}
+
+      final folder = NotebookFolder(
+        id: 'folder_${dir.path.hashCode}',
+        name: name,
+        folderPath: dir.path,
+        color: folderColor,
+        iconKey: folderIcon,
+        notes: <NoteDocument>[],
+        subFolders: subFolders,
+      );
+      folderNotePaths[folder] = localPaths;
+      return folder;
+    }
+
+    for (final spec in folderSpecs) {
+      scannedNotebooks.add(collectFolderTree(spec.dir, spec.name));
+    }
+
+    // Fase 1 (Instantânea, ~5–15ms): resolve do `_mtimeCache` ou cria stubs leves do `.workspace_index.json`
+    // sem abrir nem parsear NENHUM `.cncanvas` inalterado!
+    final docsByPath = <String, NoteDocument>{};
+    final unindexedPaths = <String>[];
+    final validNormalizedPaths = <String>{};
+
+    for (final path in allNotePaths) {
+      final normalized = path.replaceAll('\\', '/').toLowerCase();
+      validNormalizedPaths.add(normalized);
+      FileStat? stat;
+      try {
+        stat = File(path).statSync();
+      } catch (_) {
+        continue;
+      }
+
+      final memCached = _mtimeCache[normalized];
+      if (memCached != null && memCached.lastModified.isAtSameMomentAs(stat.modified)) {
+        docsByPath[path] = memCached.doc;
+        continue;
+      }
+
+      final idxMeta = _indexEntries[normalized];
+      if (idxMeta != null &&
+          (idxMeta['mtimeMs'] as num?)?.toInt() == stat.modified.millisecondsSinceEpoch &&
+          (idxMeta['size'] as num?)?.toInt() == stat.size) {
+        final stub = _createStubFromIndex(path, idxMeta);
+        docsByPath[path] = stub;
+        _mtimeCache[normalized] = (lastModified: stat.modified, doc: stub);
+        continue;
+      }
+
+      unindexedPaths.add(path);
+    }
+
+    // Remove entradas órfãs do índice
+    _indexEntries.removeWhere((k, _) => !validNormalizedPaths.contains(k));
+
+    // Se houver arquivos novos/alterados externamente e o índice ainda estiver vazio, carrega em lote via Isolate
+    // Caso contrário, publica imediatamente todos os stubs do índice e hidrata os novos em background!
+    Future<void> hydrateUnindexed() async {
+      if (unindexedPaths.isEmpty) return;
+      final loaded = await _loadDocsBatch(unindexedPaths);
+      for (final entry in loaded.entries) {
+        docsByPath[entry.key] = entry.value;
+        _upsertIndexEntry(entry.key, entry.value);
+      }
+      _rebuildWorkspaceLists(
+        scannedNotebooks: scannedNotebooks,
+        folderNotePaths: folderNotePaths,
+        rootNotePaths: rootNotePaths,
+        docsByPath: docsByPath,
+      );
+    }
+
+    if (docsByPath.isEmpty && unindexedPaths.isNotEmpty) {
+      // Primeiro boot antes do índice existir: hidrata em lote fora da main thread
+      await hydrateUnindexed();
+    } else {
+      // Boot normal com índice: publica TODAS as notas e abas instantaneamente!
+      _rebuildWorkspaceLists(
+        scannedNotebooks: scannedNotebooks,
+        folderNotePaths: folderNotePaths,
+        rootNotePaths: rootNotePaths,
+        docsByPath: docsByPath,
+      );
+      if (unindexedPaths.isNotEmpty) {
+        unawaited(hydrateUnindexed());
       }
     }
+
+    if (includeTrash) {
+      _trashLoaded = false;
+      await _loadTrashNotes();
+    }
+  }
+
+  void _rebuildWorkspaceLists({
+    required List<NotebookFolder> scannedNotebooks,
+    required Map<NotebookFolder, List<String>> folderNotePaths,
+    required List<String> rootNotePaths,
+    required Map<String, NoteDocument> docsByPath,
+  }) {
+    for (final entry in folderNotePaths.entries) {
+      entry.key.notes
+        ..clear()
+        ..addAll([
+          for (final p in entry.value)
+            if (docsByPath[p] != null) docsByPath[p]!,
+        ]);
+    }
+
+    final scannedRootNotes = <NoteDocument>[
+      for (final p in rootNotePaths)
+        if (docsByPath[p] != null) docsByPath[p]!,
+    ];
 
     _deduplicateScannedNotes(scannedNotebooks, scannedRootNotes);
 
     _notebooks = scannedNotebooks;
     _rootNotes = scannedRootNotes;
-    _trashNotes = scannedTrashNotes;
     notifyListeners();
+    notesListNotifier.notifyListeners();
   }
 
   void _deduplicateScannedNotes(List<NotebookFolder> notebooks, List<NoteDocument> rootNotes) {
@@ -319,54 +684,6 @@ class WorkspaceStorageService extends ChangeNotifier {
     for (final nb in notebooks) {
       filterFolder(nb);
     }
-  }
-
-  /// Varre uma pasta recursivamente
-  Future<NotebookFolder> _scanFolder(Directory dir, String name) async {
-    final notes = <NoteDocument>[];
-    final subFolders = <NotebookFolder>[];
-    Color folderColor = const Color(0xFF00E1FF);
-    String folderIcon = 'book';
-
-    // Ler metadados persistentes (.notebook_meta.json)
-    final metaFile = File('${dir.path}/.notebook_meta.json');
-    if (metaFile.existsSync()) {
-      try {
-        final metaJson = jsonDecode(metaFile.readAsStringSync()) as Map<String, dynamic>;
-        if (metaJson['color'] != null) {
-          folderColor = Color(metaJson['color'] as int);
-        }
-        if (metaJson['icon'] != null) {
-          folderIcon = metaJson['icon'] as String;
-        }
-      } catch (_) {}
-    }
-
-    try {
-      final entities = dir.listSync();
-      for (final entity in entities) {
-        if (entity is Directory) {
-          final subName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
-          final sub = await _scanFolder(entity, subName);
-          subFolders.add(sub);
-        } else if (entity is File && entity.path.endsWith('.cncanvas')) {
-          final doc = await _loadCachedDoc(entity);
-          if (doc != null) {
-            notes.add(doc);
-          }
-        }
-      }
-    } catch (_) {}
-
-    return NotebookFolder(
-      id: 'folder_${dir.path.hashCode}',
-      name: name,
-      folderPath: dir.path,
-      color: folderColor,
-      iconKey: folderIcon,
-      notes: notes,
-      subFolders: subFolders,
-    );
   }
 
   /// Sanitiza um nome de arquivo ou pasta contra Path Traversal (..), caracteres de controle de shell e nomes reservados do Windows
@@ -496,6 +813,23 @@ class WorkspaceStorageService extends ChangeNotifier {
   Future<void> saveNoteNow(NoteDocument doc, {String? targetFolderName, bool broadcastSync = false}) async {
     if (_workspacePath.isEmpty) return;
 
+    // Proteção absoluta contra perda de dados: se a nota ainda for um stub leve do índice
+    // (ex: usuário renomeou ou favoritou na Home antes de abrir), hidrata o conteúdo completo
+    // preservando os metadados editados antes de gravar no disco!
+    if (!doc.isContentLoaded) {
+      final editedTitle = doc.title;
+      final editedFavorite = doc.isFavorite;
+      final editedTags = List<String>.from(doc.tags);
+      final editedUpdatedAt = doc.updatedAt;
+      final editedSummary = doc.aiSummary;
+      await ensureNoteLoaded(doc);
+      doc.title = editedTitle;
+      doc.isFavorite = editedFavorite;
+      doc.tags = editedTags;
+      doc.updatedAt = editedUpdatedAt;
+      if (editedSummary != null) doc.aiSummary = editedSummary;
+    }
+
     // Sincroniza título e caminho caso a nota tenha sido renomeada ou movida pela Sidebar enquanto aberta
     final liveMeta = _liveNoteMetadata[doc.id];
     if (liveMeta != null) {
@@ -525,6 +859,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       _recordInternalWrite(filePath, doc);
       await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
       _recordInternalWrite(filePath, doc);
+      _upsertIndexEntry(filePath, doc);
       _liveNoteMetadata[doc.id] = (title: doc.title, filePath: doc.filePath);
       if (broadcastSync) {
         FamilySyncController.instance.broadcastNoteUpserted(doc);

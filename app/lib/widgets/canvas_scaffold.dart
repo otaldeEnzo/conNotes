@@ -413,20 +413,61 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   SettingsCategory get _activeSettingsCategory => _activeSettingsCategoryNotifier.value;
   set _activeSettingsCategory(SettingsCategory val) => _activeSettingsCategoryNotifier.value = val;
 
-  void _syncAiMessagesToNote([NoteDocument? targetNote, bool finalizeStreaming = false]) {
+  bool _cameraDirtyForCurrentNote = false;
+
+  bool _syncAiMessagesToNote([NoteDocument? targetNote, bool finalizeStreaming = false]) {
     final note = targetNote ?? _currentNote;
-    if (note == null) return;
+    if (note == null) return false;
+    final nextMessages = finalizeStreaming
+        ? _aiMessages.map((m) => m.isStreaming ? m.copyWith(isStreaming: false) : m).toList()
+        : _aiMessages;
+    final hasChanged = note.aiChatHistory.length != nextMessages.length ||
+        _aiMessages.any((m) => m.isStreaming);
+    if (!hasChanged) return false;
     note.aiChatHistory
       ..clear()
-      ..addAll(
-        finalizeStreaming
-            ? _aiMessages.map((m) => m.isStreaming ? m.copyWith(isStreaming: false) : m)
-            : _aiMessages,
-      );
+      ..addAll(nextMessages);
     note.updatedAt = DateTime.now();
+    return true;
+  }
+
+  void _hydrateNoteIfNeeded(NoteDocument targetNote) {
+    if (targetNote.isContentLoaded) {
+      _scheduleAdjacentTabsPrewarm();
+      return;
+    }
+    WorkspaceStorageService.instance.ensureNoteLoaded(targetNote).then((hydrated) {
+      if (!mounted || _selectedNoteId != hydrated.id) return;
+      setState(() {
+        _panNotifier.value = Offset(hydrated.panX, hydrated.panY);
+        _zoomNotifier.value = hydrated.zoomScale;
+        _currentBackground = hydrated.backgroundType;
+        _cameraDirtyForCurrentNote = false;
+        _aiMessages
+          ..clear()
+          ..addAll(hydrated.aiChatHistory);
+        _aiChatRevisionNotifier.value++;
+        _strokesVersion++;
+        _committedStrokesNotifier.value++;
+        _canvasUpdateNotifier.value++;
+      });
+      _scheduleAdjacentTabsPrewarm();
+    });
   }
 
   void _loadSavedSettings() async {
+    // Fast-path: `main()` já carregou SettingsService, MoscaroThemeController e o índice do Workspace.
+    // Evita re-ler settings.json do disco e evita chamar MoscaroThemeController.initialize() de novo
+    // (que disparava um rebuild completo da árvore inteira logo após o Frame 1!).
+    if (WorkspaceStorageService.instance.isInitialized &&
+        WorkspaceStorageService.instance.allNotes.isNotEmpty) {
+      final current = _currentNote;
+      if (current != null) {
+        _hydrateNoteIfNeeded(current);
+      }
+      return;
+    }
+
     final loaded = await SettingsService.instance.loadSettings();
     PenSlotsController.instance.initialize(loaded);
     MoscaroTokens.blurSigma = loaded.blurSigma;
@@ -455,14 +496,18 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       defaultNote = await WorkspaceStorageService.instance.createNote(title: 'Anotações STEM');
     }
 
+    final initialTarget = allNotes.isNotEmpty
+        ? (widget.initialNote != null
+            ? (_findNoteById(allNotes, widget.initialNote!.id) ?? widget.initialNote!)
+            : allNotes.first)
+        : null;
+
     if (mounted) {
       setState(() {
         if (allNotes.isNotEmpty) {
           _notes.clear();
           _notes.addAll(allNotes);
-          final target = widget.initialNote != null
-              ? (_findNoteById(allNotes, widget.initialNote!.id) ?? widget.initialNote!)
-              : allNotes.first;
+          final target = initialTarget ?? allNotes.first;
           _activeNoteIds.clear();
           if (widget.initialOpenNoteIds != null && widget.initialOpenNoteIds!.isNotEmpty) {
             for (final id in widget.initialOpenNoteIds!) {
@@ -479,6 +524,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           _panNotifier.value = Offset(target.panX, target.panY);
           _zoomNotifier.value = target.zoomScale;
           _currentBackground = target.backgroundType;
+          _cameraDirtyForCurrentNote = false;
           if (_aiMessages.isEmpty || previousSelectedId != target.id) {
             _aiMessages
               ..clear()
@@ -492,6 +538,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           _activeNoteIds.add(defaultNote.id);
           _selectedNoteId = defaultNote.id;
           _currentBackground = defaultNote.backgroundType;
+          _cameraDirtyForCurrentNote = false;
           _aiMessages
             ..clear()
             ..addAll(defaultNote.aiChatHistory);
@@ -508,6 +555,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         );
         _settings = loaded;
       });
+      if (initialTarget != null) {
+        _hydrateNoteIfNeeded(initialTarget);
+      }
     }
   }
 
@@ -647,21 +697,26 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         ..addAll(first.aiChatHistory);
     }
     final initialSettings = SettingsService.instance.currentSettings;
+    _settings = initialSettings;
+    PenSlotsController.instance.initialize(initialSettings);
     final savedModel = AiModelDiscoveryService.instance.resolveById(
       initialSettings.selectedAiModelId,
     );
     if (savedModel != null) {
       _activeAiModel = savedModel;
     }
-    AiModelDiscoveryService.instance.refreshModels(initialSettings).then((_) {
+    Future<void>.delayed(const Duration(seconds: 2), () {
       if (!mounted) return;
-      final refreshed = AiModelDiscoveryService.instance.resolveById(
-        SettingsService.instance.currentSettings.selectedAiModelId,
-      );
-      if (refreshed != null) {
-        _activeAiModel = refreshed;
-      }
-      _aiChatRevisionNotifier.value++;
+      AiModelDiscoveryService.instance.refreshModels(initialSettings).then((_) {
+        if (!mounted) return;
+        final refreshed = AiModelDiscoveryService.instance.resolveById(
+          SettingsService.instance.currentSettings.selectedAiModelId,
+        );
+        if (refreshed != null) {
+          _activeAiModel = refreshed;
+        }
+        _aiChatRevisionNotifier.value++;
+      });
     });
     final initialEraserMode = EraserMode.values.firstWhere(
       (m) => m.name == initialSettings.lastEraserMode,
@@ -675,14 +730,22 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _panNotifier.addListener(() {
       final note = _currentNote;
       if (note != null) {
-        note.panX = _panNotifier.value.dx;
-        note.panY = _panNotifier.value.dy;
+        final next = _panNotifier.value;
+        if (note.panX != next.dx || note.panY != next.dy) {
+          note.panX = next.dx;
+          note.panY = next.dy;
+          _cameraDirtyForCurrentNote = true;
+        }
       }
     });
     _zoomNotifier.addListener(() {
       final note = _currentNote;
       if (note != null) {
-        note.zoomScale = _zoomNotifier.value;
+        final next = _zoomNotifier.value;
+        if (note.zoomScale != next) {
+          note.zoomScale = next;
+          _cameraDirtyForCurrentNote = true;
+        }
       }
     });
     _loadSavedSettings();
@@ -700,7 +763,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       }
     });
 
-    // Configurar e Iniciar Servidor do Dev Hub em processo/janela separada
+    // Configurar e Iniciar Servidor do Dev Hub fora do caminho crítico do Frame 1
     DevHubServer.instance.onInjectStrokes = (count) {
       _injectStressTestStrokes(count);
     };
@@ -712,7 +775,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         _committedStrokesNotifier.value++;
       });
     };
-    DevHubServer.instance.start();
+    Future<void>.delayed(const Duration(seconds: 1), () {
+      if (mounted) {
+        DevHubServer.instance.start();
+      }
+    });
 
     // Sincronizar métricas do conNotes com o Dev Hub (10x por segundo apenas se houver clientes conectados)
     _telemetrySyncTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
@@ -755,15 +822,55 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     });
   }
 
+  void _prewarmNoteById(String noteId) {
+    final note = _findNoteById(_notes, noteId) ??
+        _findNoteById(WorkspaceStorageService.instance.allNotes, noteId);
+    if (note == null) return;
+    if (note.isContentLoaded) {
+      note.prewarmCanvasIndices();
+      return;
+    }
+    unawaited(
+      WorkspaceStorageService.instance.ensureNoteLoaded(note).then((hydrated) {
+        if (!mounted) return;
+        hydrated.prewarmCanvasIndices();
+      }),
+    );
+  }
+
+  void _scheduleAdjacentTabsPrewarm() {
+    if (_selectedNoteId == null || _activeNoteIds.length <= 1) return;
+    final idx = _activeNoteIds.indexOf(_selectedNoteId!);
+    if (idx == -1) return;
+    final neighbors = <String>[];
+    if (idx + 1 < _activeNoteIds.length) neighbors.add(_activeNoteIds[idx + 1]);
+    if (idx - 1 >= 0) neighbors.add(_activeNoteIds[idx - 1]);
+    if (neighbors.isEmpty) return;
+
+    Future<void>.delayed(const Duration(milliseconds: 300), () async {
+      for (final id in neighbors) {
+        if (!mounted) return;
+        _prewarmNoteById(id);
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+    });
+  }
+
   void _switchToNote(NoteDocument targetNote) {
+    if (_selectedNoteId == targetNote.id && targetNote.isContentLoaded) {
+      return;
+    }
     _aiStreamSubscription?.cancel();
     _aiStreamSubscription = null;
     _isAiStreaming = false;
     final previousNote = _currentNote;
     if (previousNote != null) {
-      _syncAiMessagesToNote(previousNote, true);
-      WorkspaceStorageService.instance.scheduleAutoSave(previousNote);
+      final aiChanged = _syncAiMessagesToNote(previousNote, true);
+      if (previousNote.isContentLoaded && (aiChanged || _cameraDirtyForCurrentNote)) {
+        WorkspaceStorageService.instance.scheduleAutoSave(previousNote);
+      }
     }
+    _cameraDirtyForCurrentNote = false;
     if (!_notes.any((n) => n.id == targetNote.id)) {
       _notes.add(targetNote);
     }
@@ -773,6 +880,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _selectedNoteId = targetNote.id;
     _selectedCardId = null;
     _selectionState = SelectionState.empty();
+
     _panNotifier.value = Offset(targetNote.panX, targetNote.panY);
     _zoomNotifier.value = targetNote.zoomScale;
     _currentBackground = targetNote.backgroundType;
@@ -784,20 +892,28 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _selectionUpdateNotifier.value++;
     _undoManager.clear();
 
-    AppSessionService.instance.saveSession(
-      activeScreen: 'canvas',
-      lastActiveNoteId: targetNote.id,
-      selectedTabNoteId: targetNote.id,
-      openTabNoteIds: List<String>.from(_activeNoteIds),
-    );
+    // Lazy Tab Hydration: se a aba ainda era apenas metadados do índice, hidrata fora da main thread
+    // e atualiza o Canvas assim que os strokes/cards chegarem (~15–30ms).
+    _hydrateNoteIfNeeded(targetNote);
 
-    FamilySyncController.instance.broadcastHandoffState(
-      noteId: targetNote.id,
-      noteTitle: targetNote.title,
-      panX: targetNote.panX,
-      panY: targetNote.panY,
-      zoom: targetNote.zoomScale,
-    );
+    final activeIdsSnapshot = List<String>.from(_activeNoteIds);
+    Future.microtask(() {
+      AppSessionService.instance.saveSession(
+        activeScreen: 'canvas',
+        lastActiveNoteId: targetNote.id,
+        lastActiveNotePath: targetNote.filePath,
+        selectedTabNoteId: targetNote.id,
+        openTabNoteIds: activeIdsSnapshot,
+      );
+
+      FamilySyncController.instance.broadcastHandoffState(
+        noteId: targetNote.id,
+        noteTitle: targetNote.title,
+        panX: targetNote.panX,
+        panY: targetNote.panY,
+        zoom: targetNote.zoomScale,
+      );
+    });
   }
 
   @override
@@ -1055,6 +1171,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         AppSessionService.instance.saveSession(
           activeScreen: 'canvas',
           lastActiveNoteId: _selectedNoteId,
+          lastActiveNotePath: _currentNote?.filePath,
           selectedTabNoteId: _selectedNoteId,
           openTabNoteIds: List<String>.from(_activeNoteIds),
         );
@@ -2446,6 +2563,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     },
                     builder: (context, getActiveStroke) => CanvasLayerStack(
                       note: _currentNote,
+                      openNoteIds: _activeNoteIds.toSet(),
                       backgroundType: _currentBackground,
                       isSettingsOpen: _isSettingsOpen,
                       settings: _settings,
@@ -3362,11 +3480,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             onSelectNote: (noteId) {
                               final note = _findNoteById(_notes, noteId) ?? _findNoteById(WorkspaceStorageService.instance.allNotes, noteId);
                               if (note != null) {
+                                if (_selectedNoteId == note.id && note.isContentLoaded) return;
                                 setState(() {
                                   _switchToNote(note);
                                 });
                               }
                             },
+                            onHoverNote: _prewarmNoteById,
                             onReorderTabs: (oldIndex, newIndex) {
                               setState(() {
                                 final movedId = _activeNoteIds.removeAt(oldIndex);
@@ -3375,6 +3495,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               AppSessionService.instance.saveSession(
                                 activeScreen: 'canvas',
                                 lastActiveNoteId: _selectedNoteId,
+                                lastActiveNotePath: _currentNote?.filePath,
                                 selectedTabNoteId: _selectedNoteId,
                                 openTabNoteIds: List<String>.from(_activeNoteIds),
                               );
@@ -3400,6 +3521,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               AppSessionService.instance.saveSession(
                                 activeScreen: 'canvas',
                                 lastActiveNoteId: _selectedNoteId,
+                                lastActiveNotePath: _currentNote?.filePath,
                                 selectedTabNoteId: _selectedNoteId,
                                 openTabNoteIds: List<String>.from(_activeNoteIds),
                               );

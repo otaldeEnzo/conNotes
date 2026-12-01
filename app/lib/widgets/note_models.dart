@@ -95,6 +95,20 @@ class NoteDocument {
 
   bool _canvasIndicesInitialized = false;
 
+  /// Pré-aquece o SpatialIndex, os tiles e os `ui.Picture` do viewport salvo antes da primeira pintura
+  /// (ex: ao passar o mouse na aba ou pré-aquecer abas vizinhas).
+  void prewarmCanvasIndices({Size viewportSize = const Size(1600, 1000)}) {
+    _ensureCanvasIndicesInitialized();
+    final effZoom = zoomScale > 0.05 ? zoomScale : 1.0;
+    final viewportRect = Rect.fromLTRB(
+      -panX / effZoom,
+      -panY / effZoom,
+      (-panX + viewportSize.width) / effZoom,
+      (-panY + viewportSize.height) / effZoom,
+    );
+    _pictureCache.prewarmViewport(viewportRect, zoomScale: effZoom);
+  }
+
   void _ensureCanvasIndicesInitialized() {
     if (_canvasIndicesInitialized) return;
     _canvasIndicesInitialized = true;
@@ -119,6 +133,55 @@ class NoteDocument {
   String? aiSummary;
   DateTime? summaryUpdatedAt;
 
+  /// `false` quando a nota foi carregada apenas do índice leve (`.workspace_index.json`)
+  /// e ainda não teve seus `strokes` / `cards` hidratados do arquivo `.cncanvas`.
+  bool isContentLoaded;
+  int? indexedStrokeCount;
+  int? indexedCardCount;
+
+  int get displayStrokeCount =>
+      isContentLoaded ? _strokesList.length : (indexedStrokeCount ?? _strokesList.length);
+  int get displayCardCount =>
+      isContentLoaded ? cards.length : (indexedCardCount ?? cards.length);
+
+  /// Hidrata in-place uma nota stub (metadados do índice) com o conteúdo completo lido do `.cncanvas`.
+  void hydrateFrom(NoteDocument fullDoc) {
+    _strokesList
+      ..clear()
+      ..addAll(fullDoc._strokesList);
+    _strokeMap.clear();
+    _strokeIndex.clear();
+    _cachedPointCount = 0;
+    for (int i = 0; i < _strokesList.length; i++) {
+      final stroke = _strokesList[i];
+      _strokeMap[stroke.id] = stroke;
+      _strokeIndex[stroke.id] = i;
+      _cachedPointCount += stroke.points.length;
+    }
+    cards
+      ..clear()
+      ..addAll(fullDoc.cards);
+    aiChatHistory
+      ..clear()
+      ..addAll(fullDoc.aiChatHistory);
+    panX = fullDoc.panX;
+    panY = fullDoc.panY;
+    zoomScale = fullDoc.zoomScale;
+    backgroundType = fullDoc.backgroundType;
+    themeId = fullDoc.themeId;
+    if (fullDoc.aiSummary != null && fullDoc.aiSummary!.isNotEmpty) {
+      aiSummary = fullDoc.aiSummary;
+    }
+    summaryUpdatedAt = fullDoc.summaryUpdatedAt ?? summaryUpdatedAt;
+    _canvasIndicesInitialized = false;
+    _pictureCache.clear();
+    _spatialIndex.clear();
+    indexedStrokeCount = _strokesList.length;
+    indexedCardCount = cards.length;
+    isContentLoaded = true;
+    _strokesVersion++;
+  }
+
   NoteDocument({
     required this.id,
     required this.title,
@@ -138,6 +201,9 @@ class NoteDocument {
     this.nativeDocId,
     this.aiSummary,
     this.summaryUpdatedAt,
+    this.isContentLoaded = true,
+    this.indexedStrokeCount,
+    this.indexedCardCount,
     DateTime? createdAt,
     DateTime? updatedAt,
   })  : tags = tags ?? [],

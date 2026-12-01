@@ -538,6 +538,29 @@ class StrokePictureCache {
     }
   }
 
+  /// Pré-grava os `ui.Picture` e dispara baking assíncrono dos tiles visíveis no viewport salvo da nota,
+  /// eliminando o pico de gravação de paths e GC no 1º frame ao trocar de aba.
+  void prewarmViewport(Rect viewportRect, {double zoomScale = 1.0}) {
+    final minTx = (viewportRect.left / tileSize).floor();
+    final maxTx = (viewportRect.right / tileSize).floor();
+    final minTy = (viewportRect.top / tileSize).floor();
+    final maxTy = (viewportRect.bottom / tileSize).floor();
+
+    int bakes = 0;
+    for (int tx = minTx; tx <= maxTx; tx++) {
+      final col = _tiles[tx];
+      if (col == null) continue;
+      for (int ty = minTy; ty <= maxTy; ty++) {
+        final tile = col[ty];
+        if (tile == null || tile.isEmpty) continue;
+        tile.render(_reusablePaint);
+        if (zoomScale <= _maxTextureZoom && tile.needsTextureBake && bakes < _maxBakesPerFrame) {
+          if (tile.tryBake()) bakes++;
+        }
+      }
+    }
+  }
+
   /// Desenha APENAS os tiles que estão dentro do campo de visão da tela (Viewport Culling O(1)).
   /// Usa Sub-Chunks Imutáveis e Baking Escalonado para máxima fluidez.
   void drawViewportToCanvas(

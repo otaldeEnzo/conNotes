@@ -35,12 +35,25 @@ void main() async {
   if (kDebugMode) {
     PerformanceTelemetryController.instance.initialize();
   }
-  WindowsMimeAssociationService.registerMimeAssociation();
+  // Registro de associação MIME no Registro do Windows fora do caminho crítico de boot/Hot Restart
+  unawaited(
+    Future<void>.delayed(const Duration(seconds: 2), () {
+      WindowsMimeAssociationService.registerMimeAssociation();
+    }),
+  );
   StylusNativeChannel.instance.initialize();
   final isRustReady = ConnotesNativeBridge.instance.isAvailable;
   debugPrint('[ConNotes] Motor Rust Core inicializado: $isRustReady');
 
-  final savedSettings = await SettingsService.instance.loadSettings();
+  // Carrega configurações, sessão, shader de vidro e estado da janela em paralelo
+  final results = await Future.wait([
+    SettingsService.instance.loadSettings(),
+    AppSessionService.instance.loadSession(),
+    LiquidGlassWidgets.initialize(enablePerformanceMonitor: false),
+    if (Platform.isWindows) WindowControlsService.instance.checkIsMaximized(),
+  ]);
+  final savedSettings = results[0] as AppSettingsState;
+
   MoscaroTokens.blurSigma = savedSettings.blurSigma;
   MoscaroThemeController.instance.initialize(
     themeId: savedSettings.activeThemeId,
@@ -54,18 +67,33 @@ void main() async {
     customThemes: savedSettings.customThemes,
   );
 
+  // Inicializa o índice leve (`.workspace_index.json` + stat) em ~10ms sem abrir
+  // os `.cncanvas` inalterados — garantindo 100% das notas na Home e TODAS as abas na TabBar já no Frame 1!
   await WorkspaceStorageService.instance.initialize(
     customPath: savedSettings.workspaceDirectoryPath,
   );
 
-  await AppSessionService.instance.loadSession();
-  if (Platform.isWindows) {
-    await WindowControlsService.instance.checkIsMaximized();
+  // Fast-Path não-bloqueante: dispara a hidratação da 1 nota ativa no Worker Isolate
+  // EM PARALELO com o `runApp()`, sem travar o Frame 1 esperando leitura/parse de `.cncanvas` pesados!
+  NoteDocument? fastPathNote;
+  final savedSession = AppSessionService.instance.currentSession;
+  if (savedSettings.startupBehavior == AppStartupBehavior.lastOpenedNote &&
+      savedSession != null) {
+    final targetId = savedSession.selectedTabNoteId ?? savedSession.lastActiveNoteId;
+    if (targetId != null) {
+      fastPathNote = WorkspaceStorageService.instance.findNoteById(targetId);
+    }
+    if (fastPathNote != null) {
+      if (!fastPathNote.isContentLoaded) {
+        unawaited(WorkspaceStorageService.instance.ensureNoteLoaded(fastPathNote));
+      }
+    } else if (savedSession.lastActiveNotePath != null &&
+        savedSession.lastActiveNotePath!.isNotEmpty) {
+      fastPathNote = await WorkspaceStorageService.instance.loadSingleNoteFastPath(
+        savedSession.lastActiveNotePath!,
+      );
+    }
   }
-
-  await LiquidGlassWidgets.initialize(
-    enablePerformanceMonitor: false,
-  );
 
   runApp(
     ValueListenableBuilder<Key>(
@@ -74,7 +102,7 @@ void main() async {
         return ExcludeSemantics(
           child: LiquidGlassWidgets.wrap(
             brightnessResolver: Theme.maybeBrightnessOf,
-            child: ConNotesApp(key: key),
+            child: ConNotesApp(key: key, initialFastPathNote: fastPathNote),
           ),
         );
       },
@@ -84,7 +112,9 @@ void main() async {
 
 
 class ConNotesApp extends StatefulWidget {
-  const ConNotesApp({super.key});
+  final NoteDocument? initialFastPathNote;
+
+  const ConNotesApp({super.key, this.initialFastPathNote});
 
   @override
   State<ConNotesApp> createState() => _ConNotesAppState();
@@ -117,6 +147,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           await AppSessionService.instance.saveSession(
             activeScreen: 'canvas',
             lastActiveNoteId: _currentCanvasNote?.id,
+            lastActiveNotePath: _currentCanvasNote?.filePath,
             selectedTabNoteId: _currentCanvasNote?.id,
             openTabNoteIds: _initialOpenTabIds,
           );
@@ -137,6 +168,11 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
       duration: const Duration(milliseconds: 280),
     );
     _restoreStartupSession();
+    if (!WorkspaceStorageService.instance.isInitialized &&
+        SettingsService.instance.currentSettings.startupBehavior ==
+            AppStartupBehavior.lastOpenedNote) {
+      WorkspaceStorageService.instance.addListener(_onWorkspaceInitializedForSession);
+    }
     if (Platform.isWindows) {
       _windowBoundsPollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
         _syncWindowBoundsIfChanged();
@@ -155,6 +191,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           await AppSessionService.instance.saveSession(
             activeScreen: 'canvas',
             lastActiveNoteId: _currentCanvasNote?.id,
+            lastActiveNotePath: _currentCanvasNote?.filePath,
             selectedTabNoteId: _currentCanvasNote?.id,
             openTabNoteIds: _initialOpenTabIds,
           );
@@ -193,6 +230,16 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     );
   }
 
+  void _onWorkspaceInitializedForSession() {
+    if (!WorkspaceStorageService.instance.isInitialized) return;
+    WorkspaceStorageService.instance.removeListener(_onWorkspaceInitializedForSession);
+    if (!mounted || _isShowingCanvas) return;
+    _restoreStartupSession();
+    if (_isShowingCanvas && mounted) {
+      setState(() {});
+    }
+  }
+
   void _restoreStartupSession() {
     final settings = SettingsService.instance.currentSettings;
     if (settings.startupBehavior != AppStartupBehavior.lastOpenedNote) {
@@ -202,11 +249,11 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     final session = AppSessionService.instance.currentSession;
     if (session == null) return;
 
+    NoteDocument? targetNote = widget.initialFastPathNote;
     final allNotes = WorkspaceStorageService.instance.allNotes;
-    NoteDocument? targetNote;
 
     final targetId = session.selectedTabNoteId ?? session.lastActiveNoteId;
-    if (targetId != null && allNotes.isNotEmpty) {
+    if (targetNote == null && targetId != null && allNotes.isNotEmpty) {
       targetNote = allNotes.cast<NoteDocument?>().firstWhere(
         (n) => n?.id == targetId,
         orElse: () => null,
@@ -252,6 +299,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    WorkspaceStorageService.instance.removeListener(_onWorkspaceInitializedForSession);
     _windowBoundsSaveTimer?.cancel();
     _windowBoundsPollTimer?.cancel();
     _backgroundPersistDebounceTimer?.cancel();
@@ -261,7 +309,11 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     super.dispose();
   }
 
-  void _openNoteInCanvas(NoteDocument note) {
+  Future<void> _openNoteInCanvas(NoteDocument note) async {
+    if (!note.isContentLoaded) {
+      await WorkspaceStorageService.instance.ensureNoteLoaded(note);
+    }
+    if (!mounted) return;
     setState(() {
       _currentCanvasNote = note;
       final currentOpenIds = _initialOpenTabIds ?? AppSessionService.instance.currentSession?.openTabNoteIds ?? [];
@@ -317,6 +369,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
       activeScreen: 'home',
       openTabNoteIds: _initialOpenTabIds,
       selectedTabNoteId: _currentCanvasNote?.id,
+      lastActiveNotePath: _currentCanvasNote?.filePath,
     );
   }
 

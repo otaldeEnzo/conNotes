@@ -16,6 +16,7 @@ export 'infinite_hit_test_stack.dart';
 /// sem custo de GPU. O blur real é aplicado apenas quando os cards estão parados
 /// (idle), via snapshot congelado do fundo.
 class CanvasCardsLayer extends StatefulWidget {
+  final bool isActive;
   final List<CanvasCardModel> cards;
   final String? selectedCardId;
   final SelectionState selectionState;
@@ -42,6 +43,7 @@ class CanvasCardsLayer extends StatefulWidget {
 
   const CanvasCardsLayer({
     super.key,
+    this.isActive = true,
     required this.cards,
     this.getAttachedStrokes,
     this.activeTool = 'pen',
@@ -81,19 +83,58 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
   Size _viewportSize = Size.zero;
   bool _lastPreviewActive = false;
   String? _lastPreviewFamilyId;
+  bool _listenersAttached = false;
+  int _lastKnownCardCount = -1;
 
-  @override
-  void initState() {
-    super.initState();
+  void _attachListeners() {
+    if (_listenersAttached) return;
+    _listenersAttached = true;
     widget.selectionUpdateNotifier?.addListener(_onSelectionChanged);
     widget.panNotifier.addListener(_onPanOrZoomChanged);
     widget.zoomNotifier.addListener(_onPanOrZoomChanged);
     PdfFamilyLivePreviewController.instance.addListener(_onPreviewStateChanged);
   }
 
+  void _detachListeners([CanvasCardsLayer? source]) {
+    if (!_listenersAttached) return;
+    _listenersAttached = false;
+    final target = source ?? widget;
+    target.selectionUpdateNotifier?.removeListener(_onSelectionChanged);
+    target.panNotifier.removeListener(_onPanOrZoomChanged);
+    target.zoomNotifier.removeListener(_onPanOrZoomChanged);
+    PdfFamilyLivePreviewController.instance.removeListener(_onPreviewStateChanged);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lastKnownCardCount = widget.cards.length;
+    if (widget.isActive) {
+      _attachListeners();
+    }
+  }
+
   @override
   void didUpdateWidget(covariant CanvasCardsLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      // Aba foi para offstage no IndexedStack: desliga todos os listeners para custo 0 durante pan/zoom em outra aba
+      _detachListeners(oldWidget);
+      return;
+    }
+
+    if (!oldWidget.isActive && widget.isActive) {
+      // Aba retornou ao palco: reconecta listeners e só dispara rebuild de culling se algo realmente mudou
+      _attachListeners();
+      _lastKnownCardCount = widget.cards.length;
+      _recomputeVisibleCards(force: false);
+      return;
+    }
+
+    if (!widget.isActive) {
+      return;
+    }
+
     if (oldWidget.selectionUpdateNotifier != widget.selectionUpdateNotifier) {
       oldWidget.selectionUpdateNotifier?.removeListener(_onSelectionChanged);
       widget.selectionUpdateNotifier?.addListener(_onSelectionChanged);
@@ -106,19 +147,19 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
       oldWidget.zoomNotifier.removeListener(_onPanOrZoomChanged);
       widget.zoomNotifier.addListener(_onPanOrZoomChanged);
     }
+    final cardCountChanged = _lastKnownCardCount != widget.cards.length;
+    _lastKnownCardCount = widget.cards.length;
     if (oldWidget.cards != widget.cards ||
+        cardCountChanged ||
         oldWidget.selectedCardId != widget.selectedCardId ||
         oldWidget.selectionState != widget.selectionState) {
-      _recomputeVisibleCards(force: true);
+      _recomputeVisibleCards(force: false);
     }
   }
 
   @override
   void dispose() {
-    widget.selectionUpdateNotifier?.removeListener(_onSelectionChanged);
-    widget.panNotifier.removeListener(_onPanOrZoomChanged);
-    widget.zoomNotifier.removeListener(_onPanOrZoomChanged);
-    PdfFamilyLivePreviewController.instance.removeListener(_onPreviewStateChanged);
+    _detachListeners();
     _selectionIdsNotifier.dispose();
     _cullNotifier.dispose();
     super.dispose();

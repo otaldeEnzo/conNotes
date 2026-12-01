@@ -16,6 +16,7 @@ class NoteTabBar extends StatefulWidget {
   final String? selectedNoteId;
   final Map<String, String> noteTitles;
   final ValueChanged<String> onSelectNote;
+  final ValueChanged<String>? onHoverNote;
   final ValueChanged<String> onCloseNote;
   final void Function(int oldIndex, int newIndex)? onReorderTabs;
   final VoidCallback onAddNote;
@@ -32,6 +33,7 @@ class NoteTabBar extends StatefulWidget {
     required this.selectedNoteId,
     required this.noteTitles,
     required this.onSelectNote,
+    this.onHoverNote,
     required this.onCloseNote,
     this.onReorderTabs,
     required this.onAddNote,
@@ -363,6 +365,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                               textPrimary: textPrimary,
                                               textSecondary: textSecondary,
                                               onSelect: widget.onSelectNote,
+                                              onHover: widget.onHoverNote,
                                               onClose: widget.onCloseNote,
                                             ),
                                           );
@@ -463,6 +466,7 @@ class _NoteTabItem extends StatefulWidget {
   final Color textPrimary;
   final Color textSecondary;
   final ValueChanged<String> onSelect;
+  final ValueChanged<String>? onHover;
   final ValueChanged<String> onClose;
 
   const _NoteTabItem({
@@ -475,6 +479,7 @@ class _NoteTabItem extends StatefulWidget {
     required this.textPrimary,
     required this.textSecondary,
     required this.onSelect,
+    this.onHover,
     required this.onClose,
   });
 
@@ -525,7 +530,12 @@ class _NoteTabItemState extends State<_NoteTabItem> with SingleTickerProviderSta
       },
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isHovered = true),
+        onEnter: (_) {
+          setState(() => _isHovered = true);
+          if (!widget.isSelected) {
+            widget.onHover?.call(widget.noteId);
+          }
+        },
         onExit: (_) => setState(() => _isHovered = false),
         child: GestureDetector(
           onTap: () {
