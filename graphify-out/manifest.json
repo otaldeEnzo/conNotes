@@ -828,9 +828,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_note_card.dart": {
-    "mtime": 1796081725.4880178,
-    "seen": 1796081768.870817,
-    "ast_hash": "2955ed70ff7b0513178016b803ff4412",
+    "mtime": 1796087336.2455442,
+    "seen": 1796087602.1826978,
+    "ast_hash": "09fb4b7cc59e658f0515334769aa27ae",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_note_hover_preview.dart": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notes_grid.dart": {
-    "mtime": 1794957253.858721,
-    "seen": 1794960974.2209656,
-    "ast_hash": "a80f6a592555398f0b109ebbc61bcb91",
+    "mtime": 1796087340.1287723,
+    "seen": 1796087602.1827059,
+    "ast_hash": "91cb9ffef2af06f6c058fcff71148ee1",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_scaffold.dart": {

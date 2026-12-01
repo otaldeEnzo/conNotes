@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-11-30)
 
 ## Corpus Check
-- 1234 files · ~2,232,718 words
+- 1234 files · ~2,232,699 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 242 file(s) not represented in the graph (top: .csv 90, .css 84, (none) 15)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c2ef2568`
+- Built from commit: `e638749a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -623,16 +623,16 @@
 10. `TestTailwindConfigGenerator` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `TestShadcnInstaller` --uses--> `ShadcnInstaller`  [INFERRED]
-  .agents/skills/ui-styling/scripts/tests/test_shadcn_add.py → .agents/skills/ui-styling/scripts/shadcn_add.py
-- `TestEndToEndCoherence` --uses--> `DesignSystemGenerator`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_design_system_mode.py → .agents/skills/ui-ux-pro-max/scripts/design_system.py
-- `TestGeneratedConfigIsValidJs` --uses--> `TailwindConfigGenerator`  [INFERRED]
-  .agents/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
-- `TestTailwindConfigGenerator` --uses--> `TailwindConfigGenerator`  [INFERRED]
-  .agents/skills/ui-styling/scripts/tests/test_tailwind_config_gen.py → .agents/skills/ui-styling/scripts/tailwind_config_gen.py
-- `TestBm25CoreBehavior` --uses--> `BM25`  [INFERRED]
-  .agents/skills/ui-ux-pro-max/scripts/tests/test_core.py → .agents/skills/design/scripts/cip/core.py
+- `connotes_sync_derive_pin_key()` --calls--> `derive_pin_key()`  [INFERRED]
+  connotes_core/src/ffi.rs → connotes_core/src/sync/crypto.rs
+- `connotes_sync_seal_packet()` --calls--> `seal_payload()`  [INFERRED]
+  connotes_core/src/ffi.rs → connotes_core/src/sync/crypto.rs
+- `connotes_sync_open_packet()` --calls--> `decompress_bytes()`  [INFERRED]
+  connotes_core/src/ffi.rs → connotes_core/src/sync/compression.rs
+- `connotes_sync_open_packet()` --calls--> `open_payload()`  [INFERRED]
+  connotes_core/src/ffi.rs → connotes_core/src/sync/crypto.rs
+- `connotes_sync_derive_channel()` --calls--> `derive_daily_channel()`  [INFERRED]
+  connotes_core/src/ffi.rs → connotes_core/src/sync/crypto.rs
 
 ## Import Cycles
 - 1-file cycle: `connotes_core/src/hwr/onnx_backend.rs -> connotes_core/src/hwr/onnx_backend.rs`
@@ -2498,24 +2498,24 @@ Cohesion: 0.15
 Nodes (9): build, createState, HomeDashboardView, _HomeDashboardViewState, _isTelemetryExpanded, onCreateNote, onOpenNote, onOptimizeCache (+1 more)
 
 ## Knowledge Gaps
-- **6412 isolated node(s):** `onOpenNote`, `onCreateNote`, `onOptimizeCache`, `searchQuery`, `_isTelemetryExpanded` (+6407 more)
+- **6412 isolated node(s):** `ContextualDockZone`, `ContextualSnapPreviewInfo`, `ResolvedContextualBarPlacement`, `zone`, `previewRect` (+6407 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 9847 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **255 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Expr` connect `Expr` to `StepRecorder`, `plot.rs`, `Parser`, `Complex64`, `cas/mod.rs`, `ast.rs`, `numeric.rs`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **What connects `onOpenNote`, `onCreateNote`, `onOptimizeCache` to the rest of the system?**
+- **Why does `DesignSystemGenerator` connect `DesignSystemGenerator` to `design_system.py`, `_select_palette_for_mode`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **What connects `ContextualDockZone`, `ContextualSnapPreviewInfo`, `ResolvedContextualBarPlacement` to the rest of the system?**
   _6412 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008264462809917356 - nodes in this community are weakly interconnected._
-- **Why does `Document` connect `Document` to `ffi.rs`, `super`, `TileManager`, `SpatialHashGrid`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+- **Why does `search()` connect `search` to `validate_data.py`, `design_system.py`, `search_stack`, `DesignSystemGenerator`, `skills/ui-ux-pro-max/scripts/tests/test_text_layout_resilience.py`, `scripts/core.py`, `detect_domain`?**
+  _High betweenness centrality (0.014) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.020202020202020204 - nodes in this community are weakly interconnected._
-- **Why does `CatalogRefreshTest` connect `CatalogRefreshTest` to `pathlib`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `Expr` connect `Expr` to `StepRecorder`, `plot.rs`, `Parser`, `Complex64`, `cas/mod.rs`, `ast.rs`, `numeric.rs`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.022222222222222223 - nodes in this community are weakly interconnected._
