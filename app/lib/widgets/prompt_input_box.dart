@@ -102,9 +102,6 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
       vsync: this,
       duration: const Duration(seconds: 4),
     );
-    if (widget.isActive && !DiagnosticsOverrideController.instance.pauseIdleAnimations) {
-      _auroraController.repeat();
-    }
     DiagnosticsOverrideController.instance.addListener(_onDiagOverrideChanged);
 
     _focusNode.onKeyEvent = (node, event) {
@@ -128,26 +125,18 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
     if (!mounted) return;
     if (DiagnosticsOverrideController.instance.pauseIdleAnimations || !widget.isActive) {
       _auroraController.stop();
-    } else if (!_auroraController.isAnimating) {
-      _auroraController.repeat();
     }
   }
 
   @override
   void didUpdateWidget(covariant PromptInputBox oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive != oldWidget.isActive) {
-      if (widget.isActive) {
-        if (!DiagnosticsOverrideController.instance.pauseIdleAnimations && !_auroraController.isAnimating) {
-          _auroraController.repeat();
-        }
-      } else {
-        _auroraController.stop();
-        if (_showMentionMenu) {
-          setState(() => _showMentionMenu = false);
-        }
-        unfocus();
+    if (widget.isActive != oldWidget.isActive && !widget.isActive) {
+      _auroraController.stop();
+      if (_showMentionMenu) {
+        setState(() => _showMentionMenu = false);
       }
+      unfocus();
     }
   }
 
@@ -589,7 +578,7 @@ class PromptInputBoxState extends State<PromptInputBox> with SingleTickerProvide
                   builder: (context, child) {
                     return RepaintBoundary(
                       child: CustomPaint(
-                        painter: AuroraBorderPainter(
+                        foregroundPainter: AuroraBorderPainter(
                           animationValue: _auroraController.value,
                           borderRadius: MoscaroTokens.radiusInput,
                           borderWidth: MoscaroTokens.borderWidthAurora,

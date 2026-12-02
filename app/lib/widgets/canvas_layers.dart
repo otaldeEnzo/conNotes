@@ -597,14 +597,21 @@ class StrokePictureCache {
           if (tile.tryBake()) bakesThisFrame++;
         }
 
-        // Desenhar usando o formato mais eficiente disponível
-        if (tile.image != null && zoomScale <= _maxTextureZoom && (!hasHidden || !tile.containsHidden(hiddenIds))) {
+        // Desenhar usando o formato mais eficiente disponível:
+        // Durante interação (pan/zoom), usa a textura GPU 1024x1024 para 120 FPS;
+        // Quando parado (!isInteracting), usa o ui.Picture vetorial nítido em qualquer DPI/zoom.
+        if (isInteracting &&
+            tile.image != null &&
+            zoomScale <= _maxTextureZoom &&
+            (!hasHidden || !tile.containsHidden(hiddenIds))) {
           // Textura GPU: 1 única draw call por tile (O(1))
+          _reusablePaint.filterQuality = FilterQuality.medium;
           canvas.drawImage(
             tile.image!,
             Offset(tx * tileSize, ty * tileSize),
             _reusablePaint,
           );
+          _reusablePaint.filterQuality = FilterQuality.none;
         } else {
           // Fallback Composto por Sub-Chunks: desenha a lista de Picture congeladas dos sub-chunks
           canvas.save();

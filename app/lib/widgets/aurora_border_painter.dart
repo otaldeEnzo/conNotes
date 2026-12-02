@@ -25,13 +25,14 @@ class AuroraBorderPainter extends CustomPainter {
       ..shader = SweepGradient(
           center: Alignment.center,
           transform: GradientRotation(animationValue * 2 * math.pi),
-          colors: [
-            MoscaroTokens.auroraBlue,
-            MoscaroTokens.auroraPurple,
-            MoscaroTokens.auroraPink,
-            MoscaroTokens.auroraBlue,
+          colors: const [
+            Color(0xFF00FFA3), // Verde esmeralda (Aurora Boreal)
+            Color(0xFF00E5FF), // Ciano glacial
+            Color(0xFF3B82F6), // Azul ártico
+            Color(0xFFA855F7), // Violeta boreal
+            Color(0xFF00FFA3), // Fecha o ciclo
           ],
-          stops: const [0.0, 0.4, 0.7, 1.0],
+          stops: const [0.0, 0.25, 0.52, 0.78, 1.0],
         ).createShader(rect);
 
     canvas.drawRRect(rrect, paint);

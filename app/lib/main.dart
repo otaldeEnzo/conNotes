@@ -144,12 +144,15 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           if (b != null) await AppSessionService.instance.saveWindowBounds(b);
         }
         if (_isShowingCanvas) {
+          final latest = AppSessionService.instance.currentSession;
           await AppSessionService.instance.saveSession(
             activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            lastActiveNotePath: _currentCanvasNote?.filePath,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
+            lastActiveNoteId: latest?.lastActiveNoteId ?? _currentCanvasNote?.id,
+            lastActiveNotePath: latest?.lastActiveNotePath ?? _currentCanvasNote?.filePath,
+            selectedTabNoteId: latest?.selectedTabNoteId ?? _currentCanvasNote?.id,
+            openTabNoteIds: (latest != null && latest.openTabNoteIds.isNotEmpty)
+                ? latest.openTabNoteIds
+                : _initialOpenTabIds,
           );
         }
         await WorkspaceStorageService.instance.flushPendingSaves();
@@ -188,12 +191,15 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
           }
         }
         if (_isShowingCanvas) {
+          final latest = AppSessionService.instance.currentSession;
           await AppSessionService.instance.saveSession(
             activeScreen: 'canvas',
-            lastActiveNoteId: _currentCanvasNote?.id,
-            lastActiveNotePath: _currentCanvasNote?.filePath,
-            selectedTabNoteId: _currentCanvasNote?.id,
-            openTabNoteIds: _initialOpenTabIds,
+            lastActiveNoteId: latest?.lastActiveNoteId ?? _currentCanvasNote?.id,
+            lastActiveNotePath: latest?.lastActiveNotePath ?? _currentCanvasNote?.filePath,
+            selectedTabNoteId: latest?.selectedTabNoteId ?? _currentCanvasNote?.id,
+            openTabNoteIds: (latest != null && latest.openTabNoteIds.isNotEmpty)
+                ? latest.openTabNoteIds
+                : _initialOpenTabIds,
           );
         }
         await WorkspaceStorageService.instance.flushPendingSaves();

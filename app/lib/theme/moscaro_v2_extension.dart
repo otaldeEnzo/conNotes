@@ -150,6 +150,7 @@ extension MoscaroV2Extension on Widget {
       final filter = getCachedBlurFilter(computedBlur);
       Widget frosted = RepaintBoundary(
         child: ClipRRect(
+          clipBehavior: Clip.antiAlias,
           borderRadius: BorderRadius.circular(borderRadius),
           child: BackdropFilter.grouped(
             filter: filter,
@@ -164,6 +165,7 @@ extension MoscaroV2Extension on Widget {
     }
 
     return ClipRRect(
+      clipBehavior: Clip.antiAlias,
       borderRadius: BorderRadius.circular(borderRadius),
       child: styledBox,
     );

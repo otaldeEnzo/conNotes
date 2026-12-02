@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../services/diagnostics_override_controller.dart';
+import '../services/cards_telemetry_controller.dart';
 import 'svg_icon.dart';
 
 enum _CropHandle {
@@ -59,6 +60,12 @@ class _PdfRegionCropOverlayState extends State<PdfRegionCropOverlay> {
   void initState() {
     super.initState();
     _cropRect = null;
+  }
+
+  @override
+  void dispose() {
+    CardsTelemetryController.instance.setInteractingWithCard(false);
+    super.dispose();
   }
 
   Rect? _getPillRect() {
@@ -119,16 +126,24 @@ class _PdfRegionCropOverlayState extends State<PdfRegionCropOverlay> {
                       }
                     }
                   },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onPanStart: _handlePanStart,
-                    onPanUpdate: _handlePanUpdate,
-                    onPanEnd: (_) => _handlePanEnd(),
-                    onPanCancel: () => _handlePanEnd(),
-                    child: CustomPaint(
-                      painter: _CropMarqueePainter(
-                        cropRect: _cropRect,
-                        accentColor: themeAccent,
+                  child: Listener(
+                    onPointerDown: (_) =>
+                        CardsTelemetryController.instance.setInteractingWithCard(true),
+                    onPointerUp: (_) =>
+                        CardsTelemetryController.instance.setInteractingWithCard(false),
+                    onPointerCancel: (_) =>
+                        CardsTelemetryController.instance.setInteractingWithCard(false),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: _handlePanStart,
+                      onPanUpdate: _handlePanUpdate,
+                      onPanEnd: (_) => _handlePanEnd(),
+                      onPanCancel: () => _handlePanEnd(),
+                      child: CustomPaint(
+                        painter: _CropMarqueePainter(
+                          cropRect: _cropRect,
+                          accentColor: themeAccent,
+                        ),
                       ),
                     ),
                   ),
@@ -268,6 +283,7 @@ class _PdfRegionCropOverlayState extends State<PdfRegionCropOverlay> {
   }
 
   void _handlePanEnd() {
+    CardsTelemetryController.instance.setInteractingWithCard(false);
     _isDrawingNew = false;
     if (_cropRect != null && (_cropRect!.width < 20 || _cropRect!.height < 20)) {
       _cropRect = null;

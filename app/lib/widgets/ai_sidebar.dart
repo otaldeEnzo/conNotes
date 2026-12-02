@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/ai_message_model.dart';
 import '../models/ai_provider_models.dart';
 import '../services/ai_service_bridge.dart';
@@ -86,7 +87,7 @@ class AiSidebar extends StatefulWidget {
 }
 
 class AiSidebarState extends State<AiSidebar> {
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = _CoalescedWheelScrollController();
   int _lastMessageCount = 0;
   String _lastMessageContent = '';
   bool _shouldAutoRoll = false;
@@ -325,16 +326,33 @@ class AiSidebarState extends State<AiSidebar> {
     final textSecondary = MoscaroTokens.textSecondary;
     final isExpanded = currentWidth >= 620.0;
 
+    final lastUserIndex = widget.messages.lastIndexWhere((m) => m.role == AiMessageRole.user);
+    final anchorIndex = lastUserIndex >= 0 ? lastUserIndex : widget.messages.length - 1;
+
     return SizedBox(
       width: currentWidth,
       child: Stack(
         clipBehavior: Clip.none,
         fit: StackFit.expand,
         children: [
+          // Camada 0 (Isolada em RepaintBoundary próprio): Fundo Moscaro Glass/Blur
+          // Fica ATRÁS como irmão (não pai) do ListView — rolar o chat NÃO recalcula o BackdropFilter/LiquidGlass!
           Positioned.fill(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
+            child: RepaintBoundary(
+              child: const SizedBox.expand().moscaroV2(
+                borderRadius: MoscaroTokens.radiusPanel,
+                enableBlur: true,
+                padding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          // Camada 1: Conteúdo interativo da Sidebar sobre o vidro
+          Positioned.fill(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -461,7 +479,8 @@ class AiSidebarState extends State<AiSidebar> {
                       child: widget.messages.isEmpty
                           ? _buildEmptyState(accent)
                           : RepaintBoundary(
-                              child: SelectionArea(
+                              child: MoscaroSleekScrollbar(
+                                controller: _scrollController,
                                 child: NotificationListener<UserScrollNotification>(
                                   onNotification: (notification) {
                                     if (notification.direction != ScrollDirection.idle) {
@@ -473,22 +492,16 @@ class AiSidebarState extends State<AiSidebar> {
                                     controller: _scrollController,
                                     reverse: true,
                                     addAutomaticKeepAlives: false,
-                                    cacheExtent: 400.0,
+                                    cacheExtent: 600.0,
                                     addRepaintBoundaries: true,
                                     padding: const EdgeInsets.only(top: 8, bottom: 24),
                                     itemCount: widget.messages.length,
                                     itemBuilder: (context, index) {
                                       final msgIndex = widget.messages.length - 1 - index;
                                       final msg = widget.messages[msgIndex];
-                                      final lastUserIndex = widget.messages
-                                          .lastIndexWhere((m) => m.role == AiMessageRole.user);
-                                      final anchorIndex = lastUserIndex >= 0
-                                          ? lastUserIndex
-                                          : widget.messages.length - 1;
                                       final isAnchor = msgIndex == anchorIndex;
-                                      return RepaintBoundary(
-                                        child: KeyedSubtree(
-                                          key: isAnchor ? _latestResponseKey : ValueKey(msg.id),
+                                      return KeyedSubtree(
+                                        key: isAnchor ? _latestResponseKey : ValueKey(msg.id),
                                         child: AiMessageBubbleView(
                                           message: msg,
                                           fontSize: currentFontSize,
@@ -496,12 +509,11 @@ class AiSidebarState extends State<AiSidebar> {
                                           onInsertMediaIntoCanvas: widget.onInsertMediaIntoCanvas,
                                           onFollowUpPrompt: (prompt) => widget.onSubmitPrompt(prompt, const []),
                                         ),
-                                      ),
-                                    );
-                                  },
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
-                            ),
                             ),
                     ),
 
@@ -518,15 +530,17 @@ class AiSidebarState extends State<AiSidebar> {
                             child: _MoscaroScrollToBottomButton(
                               accent: accent,
                               onTap: () {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (mounted && _scrollController.hasClients) {
-                                    _scrollController.animateTo(
-                                      _scrollController.position.maxScrollExtent,
-                                      duration: const Duration(milliseconds: 280),
-                                      curve: Curves.easeOutCubic,
-                                    );
-                                  }
-                                });
+                                if (widget.isStreaming) {
+                                  _shouldAutoRoll = true;
+                                }
+                                if (mounted && _scrollController.hasClients) {
+                                  // ListView usa reverse: true -> 0.0 é o final (mensagens mais recentes)
+                                  _scrollController.animateTo(
+                                    0.0,
+                                    duration: const Duration(milliseconds: 280),
+                                    curve: Curves.easeOutCubic,
+                                  );
+                                }
                               },
                             ),
                           );
@@ -606,13 +620,10 @@ class AiSidebarState extends State<AiSidebar> {
                       : const SizedBox.shrink(key: ValueKey('empty_menu'))),
             ),
           ),
-        ],
-      ).moscaroV2(
-        borderRadius: MoscaroTokens.radiusPanel,
-        enableBlur: true,
-        padding: const EdgeInsets.all(18),
-      ),
-    ),
+                ],
+              ),
+            ),
+          ),
 
     // 2. Alca Arrastavel na Borda Externa Esquerda da Sidebar
     if (!isMobile)
@@ -1216,5 +1227,54 @@ class _MoscaroScrollToBottomButtonState extends State<_MoscaroScrollToBottomButt
         ),
       ),
     );
+  }
+}
+
+/// ScrollController com coalescência por VSync para mouses com roda de rolagem infinita (Free-Spin).
+/// Agrupa dezenas de `WM_MOUSEWHEEL` recebidos dentro do mesmo frame de 16ms em 1 único `pointerScroll`.
+class _CoalescedWheelScrollController extends ScrollController {
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) {
+    return _CoalescedWheelScrollPosition(
+      physics: physics,
+      context: context,
+      initialPixels: initialScrollOffset,
+      keepScrollOffset: keepScrollOffset,
+      oldPosition: oldPosition,
+      debugLabel: debugLabel,
+    );
+  }
+}
+
+class _CoalescedWheelScrollPosition extends ScrollPositionWithSingleContext {
+  _CoalescedWheelScrollPosition({
+    required super.physics,
+    required super.context,
+    super.initialPixels,
+    super.keepScrollOffset,
+    super.oldPosition,
+    super.debugLabel,
+  });
+
+  double _pendingWheelDelta = 0.0;
+  bool _flushScheduled = false;
+
+  @override
+  void pointerScroll(double delta) {
+    if (delta == 0.0) return;
+    _pendingWheelDelta += delta;
+    if (_flushScheduled) return;
+    _flushScheduled = true;
+    SchedulerBinding.instance.scheduleFrameCallback((_) {
+      _flushScheduled = false;
+      final totalDelta = _pendingWheelDelta;
+      _pendingWheelDelta = 0.0;
+      if (totalDelta == 0.0 || !hasPixels) return;
+      super.pointerScroll(totalDelta);
+    });
   }
 }

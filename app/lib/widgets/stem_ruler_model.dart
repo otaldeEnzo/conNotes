@@ -63,7 +63,9 @@ class StemRulerState {
     ];
   }
 
-  /// Verifica se um ponto está dentro do corpo da régua
+  /// Verifica se um ponto está dentro do corpo interno da régua para arraste/rotação.
+  /// Deixa uma margem de 8px nas bordas superior/inferior livre para que a caneta possa
+  /// encostar na borda e ativar o snap de desenho sem arrastar a régua acidentalmente.
   bool containsPoint(Offset point) {
     if (!isVisible) return false;
     final d = point - center;
@@ -71,7 +73,8 @@ class StemRulerState {
     final v = vVector;
     final uDist = (d.dx * u.dx + d.dy * u.dy).abs();
     final vDist = (d.dx * v.dx + d.dy * v.dy).abs();
-    return uDist <= (length / 2.0) && vDist <= (width / 2.0);
+    final innerHalfW = math.max(12.0, (width / 2.0) - 8.0);
+    return uDist <= (length / 2.0) && vDist <= innerHalfW;
   }
 
   /// Verifica se o ponto clicado está no transferidor central para rotação

@@ -5467,6 +5467,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _eraserBatchScheduled = false;
       _flushPendingEraserBatch();
     });
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   void _eraseStrokesInBatch(
@@ -5590,8 +5591,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         }
         _strokesVersion++;
         _committedStrokesNotifier.value++;
-        if (anyCardUpdated) {
+        if (anyCardUpdated || toRemove.any((s) => s.parentCardId != null)) {
           _canvasUpdateNotifier.value++;
+          if (mounted) setState(() {});
         }
       }
     } else {
@@ -5740,8 +5742,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         }
         _strokesVersion++;
         _committedStrokesNotifier.value++;
-        if (anyCardUpdated) {
+        if (anyCardUpdated || removedOld.any((s) => s.parentCardId != null)) {
           _canvasUpdateNotifier.value++;
+          if (mounted) setState(() {});
         }
       }
     }

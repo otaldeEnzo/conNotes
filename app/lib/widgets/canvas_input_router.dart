@@ -143,6 +143,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
 
   bool _isDraggingProtractor = false;
   bool _isRotatingProtractor = false;
+  bool _isResizingProtractor = false;
   Offset? _protractorDragStart;
   StemProtractorState? _protractorInitialState;
 
@@ -181,6 +182,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
     _rulerInitialState = null;
     _isDraggingProtractor = false;
     _isRotatingProtractor = false;
+    _isResizingProtractor = false;
     _protractorDragStart = null;
     _protractorInitialState = null;
   }
@@ -867,8 +869,11 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           // 4. Toque / Clique Primário / Stylus Drawing
           final bool isTouch = event.kind == PointerDeviceKind.touch;
           final bool canTouchDraw = !isStylusOnlyMode;
+          final bool isTouchingInstrument =
+              (ctx.rulerState.isVisible && ctx.rulerState.containsPoint(canvasPoint)) ||
+              (ctx.protractorState.isVisible && ctx.protractorState.containsPoint(canvasPoint));
 
-          if (isTouch && !canTouchDraw && !isTouchingCard) {
+          if (isTouch && !canTouchDraw && !isTouchingCard && !isTouchingInstrument) {
             // Rejeição estrita: dedo nunca desenha no modo Stylus-Only
             return;
           }
@@ -887,11 +892,13 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               return;
             }
 
-            // Interação direta com o Transferidor STEM (Arrastar ou Rotacionar)
+            // Interação direta com o Transferidor STEM (Arrastar, Rotacionar ou Ajustar Raio)
             if (ctx.protractorState.isVisible && ctx.protractorState.containsPoint(canvasPoint)) {
               final isRotate = ctx.protractorState.isNearRotateHandle(canvasPoint);
+              final isResize = !isRotate && ctx.protractorState.isNearRadiusHandle(canvasPoint);
               _isRotatingProtractor = isRotate;
-              _isDraggingProtractor = !isRotate;
+              _isResizingProtractor = isResize;
+              _isDraggingProtractor = !isRotate && !isResize;
               _protractorDragStart = canvasPoint;
               _protractorInitialState = ctx.protractorState;
               ctx.setInteracting();
@@ -1153,8 +1160,18 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             );
           }
 
+          final bool isNonPanBarrelActionActive =
+              (_isActionExecuting &&
+                  _currentActiveAction != null &&
+                  _currentActiveAction != StylusBarrelAction.pan &&
+                  _currentActiveAction != StylusBarrelAction.disabled) ||
+              (event.kind == PointerDeviceKind.stylus &&
+                  effectiveAction != StylusBarrelAction.disabled &&
+                  effectiveAction != StylusBarrelAction.pan);
+
           if (!widget.isHoveringGraphPlotArea &&
               !_isInteractingWithCard &&
+              !isNonPanBarrelActionActive &&
               (event.buttons == 4 || (event.buttons & kMiddleMouseButton != 0) || (_isActionExecuting && _currentActiveAction == StylusBarrelAction.pan))) {
             _panZoomHandler.handlePanDelta(event.delta);
             return;
@@ -1208,8 +1225,14 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing;
           final bool isTouch = event.kind == PointerDeviceKind.touch;
           final bool canTouchDraw = !isStylusOnlyMode;
+          final bool isManipulatingInstrument =
+              _isDraggingRuler ||
+              _isRotatingRuler ||
+              _isDraggingProtractor ||
+              _isRotatingProtractor ||
+              _isResizingProtractor;
 
-          if (isTouch && !canTouchDraw) {
+          if (isTouch && !canTouchDraw && !isManipulatingInstrument) {
             // Dedo em movimento no modo Stylus-Only atua estritamente no Pan
             if (_currentActiveAction == StylusBarrelAction.pan) {
               _panZoomHandler.handlePanDelta(event.delta);
@@ -1287,7 +1310,17 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
               return;
             }
 
+            if (_isResizingProtractor && _protractorInitialState != null) {
+              ctx.setInteracting();
+              final newRadius = (canvasPoint - _protractorInitialState!.center).distance;
+              ctx.updateProtractorState(_protractorInitialState!.copyWith(radius: newRadius));
+              return;
+            }
+
             if (note != null) {
+              if (widget.isSelectingArea) {
+                return;
+              }
               // Se a seleção estiver ativa sendo arrastada ou redimensionada pelas alças
               if (ctx.selectionState.isDraggingSelection || ctx.selectionState.isTransforming) {
                 _selectionHandler.updateSelection(
@@ -1506,7 +1539,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             return;
           }
 
-          if (_isDraggingRuler || _isRotatingRuler || _isDraggingProtractor || _isRotatingProtractor) {
+          if (_isDraggingRuler || _isRotatingRuler || _isDraggingProtractor || _isRotatingProtractor || _isResizingProtractor) {
             _resetStemToolInteractions();
             return;
           }

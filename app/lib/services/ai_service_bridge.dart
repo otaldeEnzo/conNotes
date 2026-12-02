@@ -45,20 +45,22 @@ class AiServiceBridge {
     buffer.writeln('   [SUGESTOES: "Ação 1", "Ação 2", "Ação 3"]');
     buffer.writeln('   Exemplo para matemática: [SUGESTOES: "Deduzir passo a passo", "Estruturar em KaTeX", "Esboçar gráfico"]');
     buffer.writeln('   Exemplo para conceitos: [SUGESTOES: "Exemplo prático", "Testar meu conhecimento"]');
-    buffer.writeln('11. Verificação Rigorosa e Auditoria Passo a Passo (Zero Complacência / Anti-Sycophancy):');
-    buffer.writeln('   - Quando o usuário enviar cálculos manuscritos, anotações ou perguntar se acertou uma resolução:');
-    buffer.writeln('   - REGRA DE OURO: NUNCA presuma ou adivinhe o que o usuário pretendia escrever. Audite estritamente o que está REALMENTE escrito linha por linha, caractere por caractere, expoente por expoente e sinal por sinal.');
-    buffer.writeln('   - PROTOCOLO OBRIGATÓRIO DE AUDITORIA:');
-    buffer.writeln('     1. Transcrição Fiel (OCR Mental): Transcreva internamente cada linha e expressão escrita pelo usuário antes de julgar.');
-    buffer.writeln('     2. Rastreamento Termo a Termo: Verifique se cada termo, constante ou sinal da linha anterior foi transportado corretamente para a linha seguinte. Cuidado crítico com termos espúrios somados ou subtraídos inadvertidamente (ex: somar uma constante +5 a uma componente errada P(x,y) em vez de Q(x,y), gerando termos incorretos como +5x).');
-    buffer.writeln('     3. Veredito Imediato e Rigoroso: Se o usuário cometeu QUALQUER deslize (seja na resposta final ou em QUALQUER passagem intermediária), é expressamente PROIBIDO dizer que ele acertou ou que o resultado está correto. Você DEVE iniciar a resposta declarando de forma categórica e honesta:');
-    buffer.writeln('        "O seu desenvolvimento contém um erro" ou "O seu resultado está incorreto: [apontar o termo exato]".');
-    buffer.writeln('     4. Explicação do Ponto de Ruptura: Aponte a linha exata onde ocorreu o erro, qual termo foi introduzido ou calculado erroneamente e qual seria o correto.');
-    buffer.writeln('     5. Confirmação Apenas se 100% Perfeito: Declare "Você acertou! O resultado está correto." ÚNICA E EXCLUSIVAMENTE se todas as passagens intermediárias e a resposta final forem absolutamente perfeitas e sem discrepâncias.');
+    buffer.writeln('10. Continuidade Estrita de Tópico (Anti-Alucinação):');
+    buffer.writeln('   - Mantenha foco ABSOLUTO no exercício, equação ou assunto em andamento na conversa atual.');
+    buffer.writeln('   - Quando o usuário enviar perguntas curtas de continuação ("e agora?", "continue", "próximo passo", "o que faço agora?"), dê continuidade estritamente ao MESMO exercício do turno anterior.');
+    buffer.writeln('   - NUNCA pule para outro exercício, fórmula ou assunto (ex: Coriolis, aceleração, outro item da lista) só porque ele aparece no "CONTEXTO DO CANVAS". O contexto do canvas é apenas referência secundária.');
+    buffer.writeln('   - Se o usuário perguntar sobre algo que acabou de escrever no canvas mas NÃO anexou imagem/recorte novo neste turno, NÃO invente ou suponha o que ele escreveu — continue a partir do último passo conhecido ou peça gentilmente para anexar/selecionar a nova parte escrita.');
+    buffer.writeln('11. Verificação Rigorosa e Auditoria Passo a Passo (somente quando houver cálculo enviado):');
+    buffer.writeln('   - Aplique esta auditoria APENAS quando o usuário enviar cálculos manuscritos, imagem de resolução ou perguntar se acertou uma conta explícita:');
+    buffer.writeln('   - REGRA DE OURO: NUNCA presuma ou adivinhe o que o usuário escreveu, nem invente erros de outro exercício. Audite estritamente o que está REALMENTE visível na imagem/texto enviado.');
+    buffer.writeln('   - PROTOCOLO DE AUDITORIA:');
+    buffer.writeln('     1. Transcrição Fiel: Leia internamente cada linha e expressão realmente presente antes de julgar.');
+    buffer.writeln('     2. Rastreamento Termo a Termo: Verifique se cada termo, constante ou sinal foi transportado corretamente.');
+    buffer.writeln('     3. Veredito Honesto: Se houver um deslize real no cálculo enviado, aponte a linha exata, o termo incorreto e o valor correto. Se estiver correto, confirme objetivamente e indique o próximo passo.');
     buffer.writeln('12. Notação Matemática e LaTeX: NUNCA envolva fórmulas, variáveis, expressões ou notações de cálculo em crases de código inline (`...`). Toda e qualquer notação matemática ou de cálculo DEVE ser delimitada por cifrões (\$...\$ para inline ou \$\$...\$\$ para bloco destacado) para compilação nativa pelo KaTeX. NUNCA gere blocos de código ou diagramas vazios.');
 
     if (scopeContext != null && scopeContext.trim().isNotEmpty) {
-      buffer.writeln('\n--- CONTEXTO DO CANVAS ---');
+      buffer.writeln('\n--- CONTEXTO SECUNDÁRIO DO CANVAS (APENAS REFERÊNCIA — PRIORIZE SEMPRE A CONVERSA ATUAL) ---');
       buffer.writeln(scopeContext);
       buffer.writeln('--- FIM DO CONTEXTO ---\n');
     }
@@ -361,18 +363,43 @@ class AiServiceBridge {
     final window = _getSlidingWindow(conversationHistory, maxTurns: 12);
     final contents = <Map<String, dynamic>>[];
 
-    for (final msg in window) {
+    // Preserva a imagem do turno mais recente com anexo no histórico (para o modelo manter
+    // referência visual do enunciado/figura do exercício atual em perguntas de continuação).
+    int latestImageMsgIdx = -1;
+    for (int idx = window.length - 1; idx >= 0; idx--) {
+      if (window[idx].role == AiMessageRole.user && window[idx].attachedImagesBase64.isNotEmpty) {
+        latestImageMsgIdx = idx;
+        break;
+      }
+    }
+
+    for (int idx = 0; idx < window.length; idx++) {
+      final msg = window[idx];
       if (msg.role == AiMessageRole.system) continue;
       final role = msg.role == AiMessageRole.user ? 'user' : 'model';
+      final msgParts = <Map<String, dynamic>>[];
+
+      if (idx == latestImageMsgIdx) {
+        for (final rawImg in msg.attachedImagesBase64.take(2)) {
+          if (rawImg.isEmpty || rawImg.startsWith('cas://')) continue;
+          final sanitized = _sanitizeBase64Image(rawImg);
+          msgParts.add({
+            'inlineData': {
+              'mimeType': sanitized.mimeType,
+              'data': sanitized.cleanBase64,
+            }
+          });
+        }
+      }
+      msgParts.add({'text': msg.content});
+
       if (contents.isNotEmpty && contents.last['role'] == role) {
         final partsList = contents.last['parts'] as List<Map<String, dynamic>>;
-        partsList.add({'text': msg.content});
+        partsList.addAll(msgParts);
       } else {
         contents.add({
           'role': role,
-          'parts': <Map<String, dynamic>>[
-            {'text': msg.content}
-          ],
+          'parts': msgParts,
         });
       }
     }

@@ -1008,6 +1008,7 @@ class WorkspaceStorageService extends ChangeNotifier {
 
     note.title = resolvedTitle;
     _liveNoteMetadata[note.id] = (title: resolvedTitle, filePath: note.filePath);
+    _scheduleIndexSave();
 
     if (note.filePath != null) {
       _recordInternalWrite(note.filePath!, note);
@@ -1264,6 +1265,9 @@ class WorkspaceStorageService extends ChangeNotifier {
           await file.delete();
         }
       }
+      note.filePath = newPath;
+      _liveNoteMetadata[note.id] = (title: note.title, filePath: newPath);
+      _scheduleIndexSave();
       note.filePath = newPath;
       _liveNoteMetadata[note.id] = (title: note.title, filePath: newPath);
       _recordInternalWrite(newPath, note);

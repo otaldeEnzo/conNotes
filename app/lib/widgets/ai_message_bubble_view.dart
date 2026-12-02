@@ -41,6 +41,8 @@ class AiMessageBubbleView extends StatefulWidget {
 
 class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
   static final Map<int, Uint8List> _userAttachedImageCache = {};
+  static final Map<String, Widget> _formattedContentLruCache = {};
+  static const int _maxFormattedCacheEntries = 40;
   static final RegExp _suggestionsRegex = RegExp(r'\[(?:SUGESTOES|SUGESTÕES):\s*(.*?)\]', caseSensitive: false);
   static final RegExp _quoteItemsRegex = RegExp(r'["“](.*?)["”]');
   static final RegExp _emojiRegex = RegExp(r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F600}-\u{1F64F}\u{1F680}-\u{1F6FF}]', unicode: true);
@@ -79,95 +81,94 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     final isLight = MoscaroTokens.isLight;
 
     if (isUser) {
-      return RepaintBoundary(
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 12, left: 40),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(accent.withValues(alpha: 0.16), glassFilm),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: accent.withValues(alpha: 0.45),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: accent.withValues(alpha: 0.10),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+      return Align(
+        alignment: Alignment.centerRight,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12, left: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(accent.withValues(alpha: 0.16), glassFilm),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: accent.withValues(alpha: 0.45),
+              width: 1.0,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (message.attachedImagesBase64.isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: message.content.trim().isNotEmpty ? 8.0 : 0.0,
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: message.attachedImagesBase64.map((b64) {
-                        try {
-                          final key = b64.hashCode;
-                          Uint8List? bytes = _userAttachedImageCache.remove(key);
-                          late final String cleanB64;
-                          if (bytes != null) {
-                            _userAttachedImageCache[key] = bytes;
-                            cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
-                                .replaceAll(RegExp(r'\s+'), '');
-                          } else {
-                            cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
-                                .replaceAll(RegExp(r'\s+'), '');
-                            bytes = base64Decode(cleanB64);
-                            _userAttachedImageCache[key] = bytes;
-                            if (_userAttachedImageCache.length > 32) {
-                              _userAttachedImageCache.remove(_userAttachedImageCache.keys.first);
-                            }
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.10),
+                blurRadius: 12,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.attachedImagesBase64.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: message.content.trim().isNotEmpty ? 8.0 : 0.0,
+                  ),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: message.attachedImagesBase64.map((b64) {
+                      try {
+                        final key = b64.hashCode;
+                        Uint8List? bytes = _userAttachedImageCache.remove(key);
+                        if (bytes != null) {
+                          _userAttachedImageCache[key] = bytes;
+                        } else {
+                          final cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
+                              .replaceAll(RegExp(r'\s+'), '');
+                          bytes = base64Decode(cleanB64);
+                          _userAttachedImageCache[key] = bytes;
+                          if (_userAttachedImageCache.length > 32) {
+                            _userAttachedImageCache.remove(_userAttachedImageCache.keys.first);
                           }
-                          return GestureDetector(
-                            onTap: () {
-                              MediaLightboxModal.show(
-                                context,
-                                mediaData: 'data:image/png;base64,$cleanB64',
-                                title: 'Mídia enviada',
-                                initialStrokes: const [],
-                                cardX: 0,
-                                cardY: 0,
-                                cardWidth: 800,
-                                cardHeight: 600,
-                                parentCardId: 'ai_chat_${message.id}',
-                              );
-                            },
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 220,
-                                  maxHeight: 160,
-                                ),
-                                child: Image.memory(
-                                  bytes,
-                                  cacheWidth: 440,
-                                  fit: BoxFit.cover,
-                                  gaplessPlayback: true,
-                                ),
+                        }
+                        return GestureDetector(
+                          onTap: () {
+                            final cleanB64 = (b64.contains(',') ? b64.split(',').last : b64)
+                                .replaceAll(RegExp(r'\s+'), '');
+                            MediaLightboxModal.show(
+                              context,
+                              mediaData: 'data:image/png;base64,$cleanB64',
+                              title: 'Mídia enviada',
+                              initialStrokes: const [],
+                              cardX: 0,
+                              cardY: 0,
+                              cardWidth: 800,
+                              cardHeight: 600,
+                              parentCardId: 'ai_chat_${message.id}',
+                            );
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: 220,
+                                maxHeight: 160,
+                              ),
+                              child: Image.memory(
+                                bytes,
+                                cacheWidth: 440,
+                                fit: BoxFit.cover,
+                                gaplessPlayback: true,
                               ),
                             ),
-                          );
-                        } catch (_) {
-                          return const SizedBox.shrink();
-                        }
-                      }).toList(),
-                    ),
+                          ),
+                        );
+                      } catch (_) {
+                        return const SizedBox.shrink();
+                      }
+                    }).toList(),
                   ),
-                if (message.content.trim().isNotEmpty)
-                  Text(
+                ),
+              if (message.content.trim().isNotEmpty)
+                SelectionArea(
+                  child: Text(
                     message.content,
                     style: TextStyle(
                       color: textPrimary,
@@ -175,8 +176,8 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
                       height: 1.38,
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
       );
@@ -204,14 +205,36 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
       _lastIsLight = isLight;
       _lastIsStreaming = message.isStreaming;
 
-      _cachedFormattedContent = RepaintBoundary(
-        child: _buildFormattedContent(
-          message.content,
-          accent,
-          fontSize: fontSize,
-          isStreaming: message.isStreaming,
-        ),
-      );
+      final cacheKey = !message.isStreaming
+          ? '${message.id}_${message.content.hashCode}_${fontSize.toStringAsFixed(1)}_${accentValue}_$isLight'
+          : null;
+      Widget? cachedFromLru;
+      if (cacheKey != null) {
+        cachedFromLru = _formattedContentLruCache.remove(cacheKey);
+        if (cachedFromLru != null) {
+          _formattedContentLruCache[cacheKey] = cachedFromLru;
+        }
+      }
+
+      if (cachedFromLru != null) {
+        _cachedFormattedContent = cachedFromLru;
+      } else {
+        final built = SelectionArea(
+          child: _buildFormattedContent(
+            message.content,
+            accent,
+            fontSize: fontSize,
+            isStreaming: message.isStreaming,
+          ),
+        );
+        _cachedFormattedContent = built;
+        if (cacheKey != null) {
+          _formattedContentLruCache[cacheKey] = built;
+          if (_formattedContentLruCache.length > _maxFormattedCacheEntries) {
+            _formattedContentLruCache.remove(_formattedContentLruCache.keys.first);
+          }
+        }
+      }
       _cachedDynamicButtons = _buildDynamicActionButtons(
         context,
         accent,
@@ -222,14 +245,13 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
 
     final dynamicButtons = _cachedDynamicButtons ?? const <Widget>[];
 
-    return RepaintBoundary(
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 14, right: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 14, right: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               // Cabeçalho do Modelo
               Row(
                 children: [
@@ -349,8 +371,7 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
             borderRadius: 16,
           ),
         ),
-      ),
-    );
+      );
   }
 
   List<Widget> _buildDynamicActionButtons(
@@ -951,10 +972,31 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
       if (trimmed.startsWith(r'$$') || trimmed.startsWith(r'\[')) {
         final isBracket = trimmed.startsWith(r'\[');
         final closeToken = isBracket ? r'\]' : r'$$';
-        if (trimmed.endsWith(closeToken) && trimmed.length > 4) {
-          final mathContent = trimmed.substring(2, trimmed.length - 2).trim();
+        final inlineCloseIdx = trimmed.indexOf(closeToken, 2);
+        if (inlineCloseIdx != -1) {
+          final mathContent = trimmed.substring(2, inlineCloseIdx).trim();
+          final trailingText = trimmed.substring(inlineCloseIdx + 2).trim();
           i++;
           commitBlock(_buildMathBlock(mathContent, accent, fontSize: fontSize, isStreaming: isStreaming), i, isComplete: true);
+          if (trailingText.isNotEmpty) {
+            commitBlock(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text.rich(
+                  TextSpan(
+                    children: _parseInlineSpans(
+                      trailingText,
+                      accent,
+                      MoscaroTokens.textPrimary,
+                      baseFontSize: fontSize,
+                    ),
+                  ),
+                ),
+              ),
+              i,
+              isComplete: true,
+            );
+          }
           continue;
         } else {
           // Bloco multi-linha com resiliência a streaming

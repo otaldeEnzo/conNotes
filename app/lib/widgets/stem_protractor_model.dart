@@ -44,17 +44,21 @@ class StemProtractorState {
   /// Ponto do vértice superior do arco (alça de rotação)
   Offset get topHandle => center - vVector * radius;
 
-  /// Verifica se um ponto no Canvas está dentro do corpo do transferidor
+  /// Verifica se um ponto no Canvas está dentro do corpo interno do transferidor (para arraste)
+  /// ou exatamente sobre as alças de rotação/raio.
+  /// Mantém a borda externa do arco e da base livre para que a caneta possa traçar arcos/linhas com snap.
   bool containsPoint(Offset point) {
     if (!isVisible) return false;
+    if (isNearRotateHandle(point) || isNearRadiusHandle(point)) {
+      return true;
+    }
     final d = point - center;
     final dist = d.distance;
-    if (dist > radius + 12.0) return false;
+    final innerRadius = math.max(24.0, radius - 10.0);
+    if (dist > innerRadius) return false;
 
-    // Projeção perpendicular (lado do semi-círculo: vDist deve ser <= 16px abaixo da base)
     final vDist = d.dx * vVector.dx + d.dy * vVector.dy;
-    // Permite tocar um pouco abaixo da base (margem de 18px) e dentro do semi-círculo
-    return vDist >= -radius - 12.0 && vDist <= 18.0;
+    return vDist >= -innerRadius && vDist <= -6.0;
   }
 
   /// Verifica se o ponto está próximo do mostrador central de ângulo (para duplo clique)
