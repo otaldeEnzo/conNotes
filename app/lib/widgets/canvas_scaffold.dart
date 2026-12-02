@@ -24,6 +24,7 @@ import 'moscaro_morph_container.dart';
 import 'pen_slots_sub_bar.dart';
 import 'ai_sidebar.dart';
 import 'note_tab_bar.dart';
+import 'canvas/canvas_minimap_widget.dart';
 import 'note_sidebar.dart';
 import 'note_models.dart';
 import 'ink_models.dart';
@@ -119,6 +120,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   final ValueNotifier<bool> _isSidebarOpenNotifier = ValueNotifier(false);
   bool get _isSidebarOpen => _isSidebarOpenNotifier.value;
   set _isSidebarOpen(bool val) => _isSidebarOpenNotifier.value = val;
+  bool _isMinimapOpen = false;
 
   // Motor do Ponteiro Laser
   final LaserPointerEngine _laserEngine = LaserPointerEngine();
@@ -3465,6 +3467,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             noteTitles: noteTitles,
                             selectedNoteId: _selectedNoteId,
                             isSidebarOpen: _isSidebarOpen,
+                            isMinimapOpen: _isMinimapOpen,
+                            onToggleMinimap: () {
+                              setState(() {
+                                _isMinimapOpen = !_isMinimapOpen;
+                              });
+                            },
                             onBackToHome: () {
                               _syncAiMessagesToNote(_currentNote, true);
                               final closingNote = _currentNote;
@@ -3544,6 +3552,31 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   ),
                 ),
               ),
+
+              // 4.4 Minimapa Espacial Retrátil (Estilo VS Code Minimap em 2D)
+              if (_isMinimapOpen && !_isSettingsOpen)
+                Positioned(
+                  top: 76,
+                  bottom: 20,
+                  right: _isAIOpen ? (SettingsService.instance.currentSettings.aiSidebarWidth + 36.0) : 20.0,
+                  child: CanvasMinimapWidget(
+                    note: _currentNote,
+                    panNotifier: _panNotifier,
+                    zoomNotifier: _zoomNotifier,
+                    committedStrokesNotifier: _committedStrokesNotifier,
+                    viewportSize: MediaQuery.sizeOf(context),
+                    onClose: () => setState(() => _isMinimapOpen = false),
+                    onJumpToWorldPoint: (worldPoint) {
+                      _setInteracting();
+                      final size = MediaQuery.sizeOf(context);
+                      final zoom = _zoomNotifier.value.clamp(0.05, 10.0);
+                      _panNotifier.value = Offset(
+                        math.min(0.0, size.width / 2.0 - worldPoint.dx * zoom),
+                        math.min(0.0, size.height / 2.0 - worldPoint.dy * zoom),
+                      );
+                    },
+                  ),
+                ),
 
               // 4.5 Barreira transparente para fechar o Menu do Grid ao clicar fora
               if (_isGridMenuOpen)

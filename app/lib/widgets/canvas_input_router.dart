@@ -1170,7 +1170,6 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
                   effectiveAction != StylusBarrelAction.pan);
 
           if (!widget.isHoveringGraphPlotArea &&
-              !_isInteractingWithCard &&
               !isNonPanBarrelActionActive &&
               (event.buttons == 4 || (event.buttons & kMiddleMouseButton != 0) || (_isActionExecuting && _currentActiveAction == StylusBarrelAction.pan))) {
             _panZoomHandler.handlePanDelta(event.delta);

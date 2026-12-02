@@ -22,8 +22,10 @@ class NoteTabBar extends StatefulWidget {
   final VoidCallback onAddNote;
   final VoidCallback onToggleSidebar;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onToggleMinimap;
   final VoidCallback? onBackToHome;
   final bool isSidebarOpen;
+  final bool isMinimapOpen;
 
   static const double tabItemWidth = 148.0;
 
@@ -39,8 +41,10 @@ class NoteTabBar extends StatefulWidget {
     required this.onAddNote,
     required this.onToggleSidebar,
     required this.onOpenSettings,
+    this.onToggleMinimap,
     this.onBackToHome,
     this.isSidebarOpen = false,
+    this.isMinimapOpen = false,
   });
 
   @override
@@ -393,6 +397,25 @@ class _NoteTabBarState extends State<NoteTabBar> {
                             constraints: const BoxConstraints(),
                           ),
                           SizedBox(width: spacing),
+                          if (widget.onToggleMinimap != null) ...[
+                            IconButton(
+                              icon: SvgIcon(
+                                name: 'layout',
+                                size: 16,
+                                color: widget.isMinimapOpen
+                                    ? MoscaroThemeController.instance.currentTheme.accentPrimary
+                                    : iconColor,
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                widget.onToggleMinimap?.call();
+                              },
+                              tooltip: widget.isMinimapOpen ? 'Ocultar Minimapa' : 'Mostrar Minimapa',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                            ),
+                            SizedBox(width: spacing),
+                          ],
                           IconButton(
                             icon: SvgIcon(assetName: 'settings', size: 16, color: iconColor),
                             onPressed: () {
