@@ -120,11 +120,13 @@ class ConNotesApp extends StatefulWidget {
   State<ConNotesApp> createState() => _ConNotesAppState();
 }
 
-class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin, WidgetsBindingObserver {
   NoteDocument? _currentCanvasNote;
   List<String>? _initialOpenTabIds;
   bool _isShowingCanvas = false;
   late AnimationController _transitionController;
+  late final AnimationController _entranceController;
+  bool _showEntranceOverlay = true;
   late final AppLifecycleListener _lifecycleListener;
   Timer? _windowBoundsSaveTimer;
   Timer? _windowBoundsPollTimer;
@@ -170,6 +172,19 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
       vsync: this,
       duration: const Duration(milliseconds: 280),
     );
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted && _showEntranceOverlay) {
+          setState(() => _showEntranceOverlay = false);
+        }
+      });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _entranceController.forward();
+      }
+    });
     _restoreStartupSession();
     if (!WorkspaceStorageService.instance.isInitialized &&
         SettingsService.instance.currentSettings.startupBehavior ==
@@ -312,6 +327,7 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
     WidgetsBinding.instance.removeObserver(this);
     _lifecycleListener.dispose();
     _transitionController.dispose();
+    _entranceController.dispose();
     super.dispose();
   }
 
@@ -423,7 +439,64 @@ class _ConNotesAppState extends State<ConNotesApp> with SingleTickerProviderStat
                 autofocus: true,
                 child: Stack(
                   children: [
-                    if (child != null) child,
+                    if (child != null)
+                      ScaleTransition(
+                        scale: Tween<double>(begin: 0.93, end: 1.0).animate(
+                          CurvedAnimation(
+                            parent: _entranceController,
+                            curve: Curves.easeOutExpo,
+                          ),
+                        ),
+                        child: child,
+                      ),
+                    if (_showEntranceOverlay)
+                      IgnorePointer(
+                        child: AnimatedBuilder(
+                          animation: _entranceController,
+                          builder: (context, _) {
+                            final t = Curves.easeOutCubic.transform(_entranceController.value);
+                            final opacity = (1.0 - t).clamp(0.0, 1.0);
+                            if (opacity <= 0.001) return const SizedBox.shrink();
+                            final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+                            return DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: RadialGradient(
+                                  center: Alignment.center,
+                                  radius: 0.55 + (0.95 * t),
+                                  colors: [
+                                    accent.withValues(alpha: 0.28 * opacity),
+                                    MoscaroTokens.backgroundDeep.withValues(alpha: 0.82 * opacity),
+                                  ],
+                                ),
+                              ),
+                              child: Center(
+                                child: Transform.scale(
+                                  scale: 0.85 + (0.35 * t),
+                                  child: Container(
+                                    width: 72,
+                                    height: 72,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: accent.withValues(alpha: 0.12 * opacity),
+                                      border: Border.all(
+                                        color: accent.withValues(alpha: 0.65 * opacity),
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: accent.withValues(alpha: 0.35 * opacity),
+                                          blurRadius: 28,
+                                          spreadRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     const PerformanceDebugHud(),
                     const PerformanceDiagnosticsModal(),
                   ],

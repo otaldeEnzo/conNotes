@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1796154774.988742,
-    "seen": 1796154809.165289,
-    "ast_hash": "b022a90ce17245529977701394f1ba98",
+    "mtime": 1796248300.573882,
+    "seen": 1796248328.003756,
+    "ast_hash": "c28d0bb4327a8559cf88b0757cf887a1",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -14370,15 +14370,15 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796188574.7528608,
-    "seen": 1796188591.5649498,
-    "ast_hash": "e130ddde300c787aa3bd32c2b1817408",
+    "mtime": 1796250388.2185063,
+    "seen": 1796250460.7906668,
+    "ast_hash": "de977b6c7f57e7c1b91ddf51b35225f7",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
-    "mtime": 1796188187.3313828,
-    "seen": 1796188212.8301773,
-    "ast_hash": "8ebaf19f223aedd6100450e48baa2378",
+    "mtime": 1796250437.7771966,
+    "seen": 1796250460.7908514,
+    "ast_hash": "2de13873ebe74958aeb02ac53b6a4d85",
     "semantic_hash": ""
   }
 }

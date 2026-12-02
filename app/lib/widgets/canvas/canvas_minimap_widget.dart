@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../models/canvas_card_model.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
@@ -44,6 +45,10 @@ class CanvasMinimapWidget extends StatefulWidget {
 class _CanvasMinimapWidgetState extends State<CanvasMinimapWidget> {
   String? _hoveredLabel;
   Offset? _hoveredLocalPos;
+  double _minimapZoom = 1.0;
+  Offset _minimapManualOffset = Offset.zero;
+  bool _isMiddlePanning = false;
+  Offset? _lastMiddlePos;
 
   // Textura rasterizada GPU (ui.Image) com os cards e traços da nota:
   // gerada assincronamente apenas quando a nota/traços mudam (1 única drawImage O(1) por frame!).
@@ -101,11 +106,19 @@ class _CanvasMinimapWidgetState extends State<CanvasMinimapWidget> {
     final usableH = math.max(1.0, mapSize.height - CanvasMinimapWidget._padding * 2);
     final scaleX = usableW / math.max(1.0, bounds.width);
     final scaleY = usableH / math.max(1.0, bounds.height);
-    // Escala mínima legível (estilo VS Code): se a nota for muito comprida,
-    // mantém legibilidade e aplica scroll proporcional vertical no minimapa.
-    final scale = math.min(scaleX, math.max(scaleY, CanvasMinimapWidget._minReadableScale));
+    // Escala mínima legível (estilo VS Code) multiplicada pelo zoom próprio do minimapa
+    final baseScale = math.min(scaleX, math.max(scaleY, CanvasMinimapWidget._minReadableScale));
+    final scale = baseScale * _minimapZoom;
     final drawnW = bounds.width * scale;
     final drawnH = bounds.height * scale;
+
+    double scrollX = 0.0;
+    if (drawnW > usableW) {
+      final maxScrollX = drawnW - usableW;
+      final vpProgressX = ((viewportWorld.center.dx - bounds.left) / math.max(1.0, bounds.width))
+          .clamp(0.0, 1.0);
+      scrollX = vpProgressX * maxScrollX;
+    }
 
     double scrollY = 0.0;
     if (drawnH > usableH) {
@@ -115,9 +128,19 @@ class _CanvasMinimapWidgetState extends State<CanvasMinimapWidget> {
       scrollY = vpProgress * maxScrollY;
     }
 
+    final baseOffsetX = drawnW > usableW
+        ? CanvasMinimapWidget._padding - scrollX
+        : CanvasMinimapWidget._padding + (usableW - drawnW) / 2.0;
+    final baseOffsetY = CanvasMinimapWidget._padding - scrollY;
+
+    final rawX = baseOffsetX + _minimapManualOffset.dx;
+    final rawY = baseOffsetY + _minimapManualOffset.dy;
+    final minX = math.min(CanvasMinimapWidget._padding, usableW - drawnW + CanvasMinimapWidget._padding);
+    final minY = math.min(CanvasMinimapWidget._padding, usableH - drawnH + CanvasMinimapWidget._padding);
+
     final offset = Offset(
-      CanvasMinimapWidget._padding + (usableW - drawnW) / 2.0,
-      CanvasMinimapWidget._padding - scrollY,
+      rawX.clamp(minX, CanvasMinimapWidget._padding),
+      rawY.clamp(minY, CanvasMinimapWidget._padding),
     );
     return (
       worldBounds: bounds,
@@ -366,12 +389,77 @@ class _CanvasMinimapWidgetState extends State<CanvasMinimapWidget> {
                         }
                       },
                       child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (event) {
+                          if ((event.buttons & kMiddleMouseButton) != 0) {
+                            _isMiddlePanning = true;
+                            _lastMiddlePos = event.localPosition;
+                          }
+                        },
+                        onPointerMove: (event) {
+                          if (_isMiddlePanning && _lastMiddlePos != null) {
+                            final delta = event.localPosition - _lastMiddlePos!;
+                            _lastMiddlePos = event.localPosition;
+                            // Pan exclusivo dentro do minimapa (não move o canvas principal)
+                            setState(() {
+                              _minimapManualOffset += delta;
+                            });
+                          }
+                        },
+                        onPointerUp: (_) {
+                          _isMiddlePanning = false;
+                          _lastMiddlePos = null;
+                        },
+                        onPointerCancel: (_) {
+                          _isMiddlePanning = false;
+                          _lastMiddlePos = null;
+                        },
                         onPointerSignal: (event) {
                           if (event is PointerScrollEvent) {
+                            final isCtrl = HardwareKeyboard.instance.isControlPressed ||
+                                HardwareKeyboard.instance.isMetaPressed;
+                            final isShift = HardwareKeyboard.instance.isShiftPressed;
+
+                            if (isCtrl) {
+                              final factor = event.scrollDelta.dy < 0 ? 1.15 : 0.87;
+                              final nextZoom = (_minimapZoom * factor).clamp(0.5, 3.5);
+                              if (nextZoom != _minimapZoom) {
+                                // Zoom focalizado exatamente na posição do cursor dentro do minimapa
+                                final vp = _currentViewportWorld();
+                                final oldT = _computeTransform(widget.note, vp, mapSize);
+                                final worldAtCursorX = oldT.worldBounds.left +
+                                    (event.localPosition.dx - oldT.offset.dx) / oldT.scale;
+                                final worldAtCursorY = oldT.worldBounds.top +
+                                    (event.localPosition.dy - oldT.offset.dy) / oldT.scale;
+
+                                final ratio = nextZoom / _minimapZoom;
+                                final newScale = oldT.scale * ratio;
+                                final desiredOffsetX = event.localPosition.dx -
+                                    (worldAtCursorX - oldT.worldBounds.left) * newScale;
+                                final desiredOffsetY = event.localPosition.dy -
+                                    (worldAtCursorY - oldT.worldBounds.top) * newScale;
+
+                                setState(() {
+                                  _minimapZoom = nextZoom;
+                                  final newT = _computeTransform(widget.note, vp, mapSize);
+                                  _minimapManualOffset += Offset(
+                                    desiredOffsetX - newT.offset.dx,
+                                    desiredOffsetY - newT.offset.dy,
+                                  );
+                                });
+                              }
+                              return;
+                            }
+
                             final currentPan = widget.panNotifier.value;
-                            final nextY = math.min(0.0, currentPan.dy - event.scrollDelta.dy * 1.4);
-                            final nextX = math.min(0.0, currentPan.dx - event.scrollDelta.dx * 1.4);
-                            widget.panNotifier.value = Offset(nextX, nextY);
+                            if (isShift && event.scrollDelta.dx == 0) {
+                              final nextX = math.min(0.0, currentPan.dx - event.scrollDelta.dy * 1.4);
+                              widget.panNotifier.value = Offset(nextX, currentPan.dy);
+                            } else {
+                              final nextY = math.min(0.0, currentPan.dy - event.scrollDelta.dy * 1.4);
+                              final nextX = math.min(0.0, currentPan.dx - event.scrollDelta.dx * 1.4);
+                              widget.panNotifier.value = Offset(nextX, nextY);
+                            }
                           }
                         },
                         child: Stack(
