@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import '../../models/table_models.dart';
+import '../../services/cards_telemetry_controller.dart';
+import '../../services/handwriting_recognizer_service.dart';
 import '../../services/table_formula_engine.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
+import 'table_cell_ink_overlay.dart';
 
 /// Widget interativo do Card de Tabela / Planilha Científica Híbrida.
 class TableCardWidget extends StatefulWidget {
@@ -34,6 +39,15 @@ class _TableCardWidgetState extends State<TableCardWidget> {
   final TextEditingController _cellController = TextEditingController();
   final FocusNode _cellFocusNode = FocusNode();
 
+  // Estado de escrita com caneta diretamente na célula (Wet Ink + Debounce 700ms / blur)
+  ({int row, int col})? _inkCell;
+  final List<List<Offset>> _inkStrokes = [];
+  final ValueNotifier<int> _inkRepaintNotifier = ValueNotifier<int>(0);
+  Timer? _inkCommitTimer;
+  int? _activeInkPointer;
+  double _activeInkCellWidth = 100.0;
+  double _activeInkCellHeight = 32.0;
+
   @override
   void initState() {
     super.initState();
@@ -48,6 +62,11 @@ class _TableCardWidgetState extends State<TableCardWidget> {
 
   @override
   void dispose() {
+    _inkCommitTimer?.cancel();
+    if (_activeInkPointer != null) {
+      CardsTelemetryController.instance.setInteractingWithCard(false);
+    }
+    _inkRepaintNotifier.dispose();
     _cellFocusNode.removeListener(_onFocusChanged);
     _cellFocusNode.dispose();
     _cellController.dispose();
@@ -56,7 +75,134 @@ class _TableCardWidgetState extends State<TableCardWidget> {
     super.dispose();
   }
 
+  String _inferColumnHint(int col) {
+    int numericHits = 0;
+    int nonEmptyHits = 0;
+    for (final row in widget.data.rows) {
+      if (col >= row.length) continue;
+      final raw = row[col].rawInput.trim();
+      if (raw.isEmpty) continue;
+      nonEmptyHits++;
+      final normalized = raw.replaceAll(',', '.');
+      if (double.tryParse(normalized) != null) {
+        numericHits++;
+      }
+    }
+    if (nonEmptyHits > 0 && numericHits == nonEmptyHits) {
+      return 'numeric';
+    }
+    return 'text';
+  }
+
+  void _handleCellInkDown(int row, int col, Offset localPos, double w, double h, int pointer) {
+    if (_inkCell != null && (_inkCell!.row != row || _inkCell!.col != col)) {
+      _commitInkNow();
+    }
+    _inkCommitTimer?.cancel();
+    CardsTelemetryController.instance.setInteractingWithCard(true);
+    _activeInkPointer = pointer;
+    _activeInkCellWidth = w;
+    _activeInkCellHeight = h;
+
+    if (_inkCell?.row != row || _inkCell?.col != col) {
+      setState(() {
+        _editingCell = null;
+        _inkCell = (row: row, col: col);
+        _inkStrokes.clear();
+        _inkStrokes.add([localPos]);
+      });
+    } else {
+      _inkStrokes.add([localPos]);
+    }
+    _inkRepaintNotifier.value++;
+  }
+
+  void _handleCellInkMove(Offset localPos, int pointer) {
+    if (_activeInkPointer != pointer || _inkStrokes.isEmpty) return;
+    _inkStrokes.last.add(localPos);
+    _inkRepaintNotifier.value++;
+  }
+
+  void _handleCellInkUpOrCancel(int pointer) {
+    if (_activeInkPointer != pointer) return;
+    _activeInkPointer = null;
+    CardsTelemetryController.instance.setInteractingWithCard(false);
+    _inkCommitTimer?.cancel();
+    _inkCommitTimer = Timer(HandwritingRecognizerService.cellCommitDebounce, () {
+      _commitInkNow();
+    });
+  }
+
+  void _eraseInkAt(Offset localPos, int pointer) {
+    _inkCommitTimer?.cancel();
+    CardsTelemetryController.instance.setInteractingWithCard(true);
+    _activeInkPointer = pointer;
+    const double radiusSq = 196.0; // 14px eraser radius
+    final before = _inkStrokes.length;
+    _inkStrokes.removeWhere(
+      (stroke) => stroke.any((p) => (p - localPos).distanceSquared <= radiusSq),
+    );
+    if (_inkStrokes.length != before) {
+      _inkRepaintNotifier.value++;
+    }
+  }
+
+  Future<void> _commitInkNow() async {
+    _inkCommitTimer?.cancel();
+    final targetCell = _inkCell;
+    if (targetCell == null || _inkStrokes.isEmpty) {
+      if (_inkCell != null && mounted) {
+        setState(() {
+          _inkCell = null;
+          _inkStrokes.clear();
+        });
+      }
+      return;
+    }
+
+    final strokesSnapshot = _inkStrokes
+        .where((s) => s.isNotEmpty)
+        .map((s) => List<Offset>.from(s, growable: false))
+        .toList(growable: false);
+    final w = _activeInkCellWidth;
+    final h = _activeInkCellHeight;
+
+    setState(() {
+      _inkCell = null;
+      _inkStrokes.clear();
+    });
+
+    if (strokesSnapshot.isEmpty) return;
+    final res = await HandwritingRecognizerService.instance.recognizeTableCell(
+      strokes: strokesSnapshot,
+      columnHint: _inferColumnHint(targetCell.col),
+      cellWidth: w,
+      cellHeight: h,
+    );
+    if (!mounted || res == null || res.text.isEmpty) return;
+
+    final prev = widget.data.rows[targetCell.row][targetCell.col].rawInput.trim();
+    final combined = prev.isEmpty ? res.text : '$prev ${res.text}';
+
+    final nextRows = [
+      for (var r = 0; r < widget.data.rows.length; r++)
+        [
+          for (var c = 0; c < widget.data.rows[r].length; c++)
+            (r == targetCell.row && c == targetCell.col)
+                ? widget.data.rows[r][c].copyWith(rawInput: combined)
+                : widget.data.rows[r][c],
+        ],
+    ];
+    final evaluated = TableFormulaEngine.evaluateTable(
+      widget.data.copyWith(rows: nextRows),
+    );
+    widget.onChanged(evaluated);
+  }
+
   void _startEditing(int row, int col) {
+    if (_inkCell != null && (_inkCell!.row != row || _inkCell!.col != col)) {
+      _commitInkNow();
+    }
     setState(() {
       _editingCell = (row: row, col: col);
       _cellController.text = widget.data.rows[row][col].rawInput;
@@ -335,6 +481,41 @@ class _TableCardWidgetState extends State<TableCardWidget> {
   }) {
     final isEditing =
         _editingCell?.row == row && _editingCell?.col == col;
+    final isInkActive =
+        _inkCell?.row == row && _inkCell?.col == col;
+
+    if (isInkActive) {
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (e) {
+          if (e.kind == PointerDeviceKind.stylus) {
+            _handleCellInkDown(row, col, e.localPosition, width, height, e.pointer);
+          } else if (e.kind == PointerDeviceKind.invertedStylus) {
+            _eraseInkAt(e.localPosition, e.pointer);
+          } else {
+            _commitInkNow();
+          }
+        },
+        onPointerMove: (e) {
+          if (e.kind == PointerDeviceKind.stylus) {
+            _handleCellInkMove(e.localPosition, e.pointer);
+          } else if (e.kind == PointerDeviceKind.invertedStylus) {
+            _eraseInkAt(e.localPosition, e.pointer);
+          }
+        },
+        onPointerUp: (e) => _handleCellInkUpOrCancel(e.pointer),
+        onPointerCancel: (e) => _handleCellInkUpOrCancel(e.pointer),
+        child: TableCellInkOverlay(
+          strokes: _inkStrokes,
+          repaintNotifier: _inkRepaintNotifier,
+          showCombBox: HandwritingRecognizerService.instance.needsCombBox,
+          existingText: cell.displayValue.trim(),
+          accentColor: accent,
+          cellWidth: width,
+          cellHeight: height,
+        ),
+      );
+    }
 
     if (isEditing) {
       return Container(
@@ -366,51 +547,66 @@ class _TableCardWidgetState extends State<TableCardWidget> {
     final display = cell.displayValue.trim();
     final isLatex = display.startsWith(r'$') && display.endsWith(r'$') && display.length > 2;
 
-    return GestureDetector(
+    return Listener(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _startEditing(row, col),
-      child: Container(
-        width: width,
-        height: height,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(color: MoscaroTokens.borderSubtle),
-            bottom: BorderSide(color: MoscaroTokens.borderSubtle),
+      onPointerDown: (e) {
+        if (e.kind == PointerDeviceKind.stylus) {
+          _handleCellInkDown(row, col, e.localPosition, width, height, e.pointer);
+        }
+      },
+      onPointerMove: (e) {
+        if (e.kind == PointerDeviceKind.stylus) {
+          _handleCellInkMove(e.localPosition, e.pointer);
+        }
+      },
+      onPointerUp: (e) => _handleCellInkUpOrCancel(e.pointer),
+      onPointerCancel: (e) => _handleCellInkUpOrCancel(e.pointer),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _startEditing(row, col),
+        child: Container(
+          width: width,
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(color: MoscaroTokens.borderSubtle),
+              bottom: BorderSide(color: MoscaroTokens.borderSubtle),
+            ),
           ),
-        ),
-        child: isLatex
-            ? SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Math.tex(
-                  display.substring(1, display.length - 1),
-                  textStyle: TextStyle(
-                    fontSize: 12,
-                    color: MoscaroTokens.textPrimary,
-                  ),
-                  onErrorFallback: (_) => Text(
-                    display,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'JetBrains Mono',
-                      fontSize: 11.5,
+          child: isLatex
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Math.tex(
+                    display.substring(1, display.length - 1),
+                    textStyle: TextStyle(
+                      fontSize: 12,
                       color: MoscaroTokens.textPrimary,
                     ),
+                    onErrorFallback: (_) => Text(
+                      display,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'JetBrains Mono',
+                        fontSize: 11.5,
+                        color: MoscaroTokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                )
+              : Text(
+                  display,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 11.5,
+                    color: cell.hasError
+                        ? Colors.redAccent
+                        : (cell.isFormula ? accent : MoscaroTokens.textPrimary),
                   ),
                 ),
-              )
-            : Text(
-                display,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 11.5,
-                  color: cell.hasError
-                      ? Colors.redAccent
-                      : (cell.isFormula ? accent : MoscaroTokens.textPrimary),
-                ),
-              ),
+        ),
       ),
     );
   }

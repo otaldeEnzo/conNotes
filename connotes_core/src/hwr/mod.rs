@@ -1,8 +1,13 @@
+pub mod cell_recognizer;
 pub mod onnx_backend;
 pub mod stroke_recognizer;
+#[cfg(windows)]
+pub mod windows_ink;
+pub mod zinnia_sys;
 
 use serde::{Deserialize, Serialize};
 
+pub use cell_recognizer::{recognize_table_cell, TableCellHwrRequest, TableCellHwrResponse};
 pub use onnx_backend::{HwrOutput, OnnxModelProbe};
 use stroke_recognizer::recognize_strokes;
 

@@ -125,8 +125,12 @@ class TableFormulaEngine {
             errors[key] = '#REF!';
             result = '#REF!';
           } else {
+            final normalized = substituted.replaceAllMapped(
+              RegExp(r'(\d),(\d)'),
+              (m) => '${m.group(1)}.${m.group(2)}',
+            );
             final res = GraphFfiService.instance.evaluateExplicit2D(
-              expression: substituted,
+              expression: normalized,
               xMin: 0.0,
               xMax: 1.0,
             );
@@ -135,8 +139,35 @@ class TableFormulaEngine {
                 res.ys.first!.isFinite) {
               result = _formatNumber(res.ys.first!);
             } else {
-              errors[key] = '#ERR!';
-              result = '#ERR!';
+              final mathPrefixMatch = RegExp(
+                r'^([0-9.,+\-*/^()\s]+?)(\s+[A-Za-zÀ-ÿ].*)$',
+              ).firstMatch(expr);
+              if (mathPrefixMatch != null) {
+                final mathPart = mathPrefixMatch
+                    .group(1)!
+                    .trim()
+                    .replaceAllMapped(
+                      RegExp(r'(\d),(\d)'),
+                      (m) => '${m.group(1)}.${m.group(2)}',
+                    );
+                final suffix = mathPrefixMatch.group(2)!.trim();
+                final prefixRes = GraphFfiService.instance.evaluateExplicit2D(
+                  expression: mathPart,
+                  xMin: 0.0,
+                  xMax: 1.0,
+                );
+                if (prefixRes.ys.isNotEmpty &&
+                    prefixRes.ys.first != null &&
+                    prefixRes.ys.first!.isFinite) {
+                  result = '${_formatNumber(prefixRes.ys.first!)} $suffix';
+                } else {
+                  errors[key] = '#ERR!';
+                  result = '#ERR!';
+                }
+              } else {
+                errors[key] = '#ERR!';
+                result = '#ERR!';
+              }
             }
           }
         }

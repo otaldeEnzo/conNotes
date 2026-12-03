@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
+import 'dart:ui' show Offset;
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -139,6 +139,25 @@ typedef ConnotesGetStylusStateDart = ffi.Pointer<StylusNativeStateFfi> Function(
 typedef ConnotesQueryStylusCapsNative = ffi.Uint32 Function();
 typedef ConnotesQueryStylusCapsDart = int Function();
 
+typedef ConnotesHwrHasWindowsInkNative = ffi.Int32 Function();
+typedef ConnotesHwrHasWindowsInkDart = int Function();
+
+typedef ConnotesHwrInitZinniaModelNative = ffi.Int32 Function(
+  ffi.Pointer<ffi.Uint8> data,
+  ffi.Size len,
+);
+typedef ConnotesHwrInitZinniaModelDart = int Function(
+  ffi.Pointer<ffi.Uint8> data,
+  int len,
+);
+
+typedef ConnotesHwrRecognizeTableCellNative = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> requestJsonPtr,
+);
+typedef ConnotesHwrRecognizeTableCellDart = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> requestJsonPtr,
+);
+
 /// Ponte FFI de alta performance para comunicação direta com o motor nativo `connotes_core`.
 class ConnotesNativeBridge {
   static ConnotesNativeBridge? _instance;
@@ -173,6 +192,9 @@ class ConnotesNativeBridge {
   ConnotesSyncNostrSignEventDart? _syncNostrSignEvent;
   ConnotesCasSolveDart? _casSolve;
   ConnotesHwrRecognizeStrokesDart? _hwrRecognizeStrokes;
+  ConnotesHwrHasWindowsInkDart? _hwrHasWindowsInk;
+  ConnotesHwrInitZinniaModelDart? _hwrInitZinniaModel;
+  ConnotesHwrRecognizeTableCellDart? _hwrRecognizeTableCell;
 
   ffi.Pointer<NativeStrokePoint> _scratchPointsPtr = ffi.nullptr;
   int _scratchPointsCapacity = 0;
@@ -363,6 +385,20 @@ class ConnotesNativeBridge {
             .asFunction();
       } catch (e) {
         debugPrint('[ConnotesNativeBridge] CAS/HWR C-ABI symbols lookup: $e');
+      }
+
+      try {
+        _hwrHasWindowsInk = _dylib
+            .lookup<ffi.NativeFunction<ConnotesHwrHasWindowsInkNative>>('connotes_hwr_has_windows_ink')
+            .asFunction();
+        _hwrInitZinniaModel = _dylib
+            .lookup<ffi.NativeFunction<ConnotesHwrInitZinniaModelNative>>('connotes_hwr_init_zinnia_model')
+            .asFunction();
+        _hwrRecognizeTableCell = _dylib
+            .lookup<ffi.NativeFunction<ConnotesHwrRecognizeTableCellNative>>('connotes_hwr_recognize_table_cell')
+            .asFunction();
+      } catch (e) {
+        debugPrint('[ConnotesNativeBridge] Table HWR symbols lookup: $e');
       }
 
       _isAvailable = true;
@@ -849,6 +885,66 @@ class ConnotesNativeBridge {
       return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
     } catch (e) {
       debugPrint('[hwrRecognizeStrokes] Erro FFI: $e');
+      return null;
+    } finally {
+      calloc.free(reqPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  /// Retorna `true` se o Windows tem Handwriting Recognizer (WinRT) ativo.
+  bool hasWindowsInk() {
+    if (!_isAvailable || _hwrHasWindowsInk == null) return false;
+    try {
+      return _hwrHasWindowsInk!() == 1;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Copia bytes de modelo `.model` do Zinnia para memória alinhada no Rust.
+  bool initZinniaModel(Uint8List bytes) {
+    if (!_isAvailable || _hwrInitZinniaModel == null || bytes.isEmpty) {
+      return false;
+    }
+    final ptr = calloc<ffi.Uint8>(bytes.length);
+    try {
+      ptr.asTypedList(bytes.length).setAll(0, bytes);
+      return _hwrInitZinniaModel!(ptr, bytes.length) == 1;
+    } catch (e) {
+      debugPrint('[initZinniaModel] Erro FFI: $e');
+      return false;
+    } finally {
+      calloc.free(ptr);
+    }
+  }
+
+  /// Reconhece traços manuscritos de uma célula de tabela via C-ABI.
+  Map<String, dynamic>? recognizeTableCell({
+    required List<List<Offset>> strokes,
+    String? columnHint,
+    required double cellWidth,
+    required double cellHeight,
+  }) {
+    if (!_isAvailable || _hwrRecognizeTableCell == null || strokes.isEmpty) {
+      return null;
+    }
+    final payload = <String, dynamic>{
+      'strokes': strokes
+          .map((s) => s.map((p) => <double>[p.dx, p.dy]).toList(growable: false))
+          .toList(growable: false),
+      if (columnHint != null) 'column_hint': columnHint,
+      'cell_width': cellWidth,
+      'cell_height': cellHeight,
+    };
+    final reqPtr = jsonEncode(payload).toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _hwrRecognizeTableCell!(reqPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+    } catch (e) {
+      debugPrint('[recognizeTableCell] Erro FFI: $e');
       return null;
     } finally {
       calloc.free(reqPtr);

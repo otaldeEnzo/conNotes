@@ -37,10 +37,24 @@ k256 = { version = "0.13", default-features = false, features = ["schnorr", "sha
 # HWR ONNX Inference (dynamic load de onnxruntime.dll / libonnxruntime.so)
 ort = { version = "2.0.0-rc.6", default-features = false, features = ["load-dynamic"], optional = true }
 
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.58"
+windows = { version = "0.58", features = [
+    "implement",
+    "Foundation",
+    "Foundation_Collections",
+    "UI_Input_Inking",
+    "Win32_System_WinRT",
+] }
+
+[build-dependencies]
+cc = "1.1"
+
 [features]
 default = ["hwr-onnx"]
 wgpu-renderer = ["dep:wgpu", "dep:lyon_tessellation", "dep:bytemuck", "dep:raw-window-handle"]
 hwr-onnx = ["dep:ort"]
+hwr-zinnia = []
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }

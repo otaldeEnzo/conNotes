@@ -682,6 +682,58 @@ pub extern "C" fn connotes_hwr_recognize_strokes(request_json_ptr: *const c_char
     .unwrap_or(std::ptr::null_mut())
 }
 
+/// Verifica se o Windows possui pacote de reconhecimento de tinta nativo instalado (WinRT).
+#[no_mangle]
+pub extern "C" fn connotes_hwr_has_windows_ink() -> i32 {
+    std::panic::catch_unwind(|| -> i32 {
+        #[cfg(windows)]
+        {
+            if crate::hwr::windows_ink::has_windows_ink() {
+                return 1;
+            }
+        }
+        0
+    })
+    .unwrap_or(0)
+}
+
+/// Copia um modelo Zinnia `.model` para memória alinhada de 8 bytes no núcleo Rust e o inicializa.
+#[no_mangle]
+pub extern "C" fn connotes_hwr_init_zinnia_model(data: *const u8, len: usize) -> i32 {
+    std::panic::catch_unwind(|| -> i32 {
+        if data.is_null() || len == 0 || len > 128 * 1024 * 1024 {
+            return 0;
+        }
+        let slice = unsafe { std::slice::from_raw_parts(data, len) };
+        if crate::hwr::zinnia_sys::init_model_from_bytes(slice) {
+            1
+        } else {
+            0
+        }
+    })
+    .unwrap_or(0)
+}
+
+/// Reconhece traços manuscritos de uma célula de tabela (Windows Ink WinRT -> fallback Zinnia/geométrico).
+#[no_mangle]
+pub extern "C" fn connotes_hwr_recognize_table_cell(request_json_ptr: *const c_char) -> *mut c_char {
+    std::panic::catch_unwind(|| -> Option<*mut c_char> {
+        if request_json_ptr.is_null() {
+            return None;
+        }
+        let cstr = unsafe { CStr::from_ptr(request_json_ptr) };
+        if cstr.to_bytes().len() > MAX_HWR_JSON_BYTES {
+            return None;
+        }
+        let req_str = cstr.to_str().ok()?;
+        let req: crate::hwr::TableCellHwrRequest = serde_json::from_str(req_str).ok()?;
+        let resp = crate::hwr::recognize_table_cell(&req);
+        serde_json::to_string(&resp).ok().map(into_raw_cstring)
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -777,6 +829,20 @@ mod tests {
         let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_str().unwrap();
         let json: serde_json::Value = serde_json::from_str(res_str).unwrap();
         assert!(json["latex"].as_str().unwrap().contains("1 + 1"));
+        connotes_free_string(res_ptr);
+    }
+
+    #[test]
+    fn test_ffi_hwr_table_cell_roundtrip() {
+        let req = CString::new(
+            r#"{"strokes":[[[12,8],[12,32]]],"column_hint":"numeric","cell_width":100,"cell_height":36}"#,
+        )
+        .unwrap();
+        let res_ptr = connotes_hwr_recognize_table_cell(req.as_ptr());
+        assert!(!res_ptr.is_null());
+        let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_str().unwrap();
+        let json: serde_json::Value = serde_json::from_str(res_str).unwrap();
+        assert!(json["engine"].is_string());
         connotes_free_string(res_ptr);
     }
 }
