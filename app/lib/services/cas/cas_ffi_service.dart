@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../ffi/native_bridge.dart';
 import '../../models/cas_models.dart';
+import '../handwriting_recognizer_service.dart';
 import 'math_hwr_model_manager.dart';
 
 /// Servico FFI de alto nivel para avaliacao simbolica/numerica (CAS)
@@ -62,7 +63,9 @@ class CasFfiService {
       );
     }
 
-    final modelDir = await MathHwrModelManager.instance.getModelDirectoryPath();
+    await HandwritingRecognizerService.instance.ensureModelLoaded();
+    final modelDir = await MathHwrModelManager.instance
+        .getBestModelDirectoryForStrokes();
     final serialized = strokes
         .map((stroke) => stroke.map((pt) => [pt.dx, pt.dy]).toList())
         .toList();
@@ -97,7 +100,9 @@ class CasFfiService {
       );
     }
 
-    final modelDir = await MathHwrModelManager.instance.getModelDirectoryPath();
+    await HandwritingRecognizerService.instance.ensureModelLoaded();
+    final modelDir = await MathHwrModelManager.instance
+        .getBestModelDirectoryForImage();
     final b64 = base64Encode(rgbaBytes);
 
     final resp = await Isolate.run(() {

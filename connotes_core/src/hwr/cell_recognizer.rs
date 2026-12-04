@@ -121,12 +121,12 @@ pub fn recognize_table_cell(req: &TableCellHwrRequest) -> TableCellHwrResponse {
         }
     }
 
-    // Fallback 2: Reconhecedor geométrico determinístico puro em Rust
+    // Fallback 2: Segmentador espacial + DRACULAE em Rust (suporta delayed strokes)
     let converted: Vec<Vec<(f32, f32)>> = non_empty
         .iter()
         .map(|s| s.iter().map(|p| (p[0], p[1])).collect())
         .collect();
-    let fallback = recognize_strokes(&converted);
+    let fallback = super::recognize_formula_draculae(&converted);
     let clean = apply_column_filter(fallback.latex.trim(), hint);
 
     TableCellHwrResponse {
@@ -136,7 +136,7 @@ pub fn recognize_table_cell(req: &TableCellHwrRequest) -> TableCellHwrResponse {
         } else {
             vec![clean]
         },
-        engine: "rust_geom_fallback".to_string(),
+        engine: "rust_draculae_fallback".to_string(),
         used_fallback: true,
         error: fallback.error,
     }

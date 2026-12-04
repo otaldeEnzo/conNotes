@@ -1,6 +1,9 @@
+pub mod cas_reranker;
 pub mod cell_recognizer;
+pub mod draculae;
 pub mod onnx_backend;
 pub mod stroke_recognizer;
+pub mod stroke_segmenter;
 #[cfg(windows)]
 pub mod windows_ink;
 pub mod zinnia_sys;
@@ -8,6 +11,7 @@ pub mod zinnia_sys;
 use serde::{Deserialize, Serialize};
 
 pub use cell_recognizer::{recognize_table_cell, TableCellHwrRequest, TableCellHwrResponse};
+pub use draculae::{DraculaeOutput, SymbolStrokeSpan};
 pub use onnx_backend::{HwrOutput, OnnxModelProbe};
 use stroke_recognizer::recognize_strokes;
 
@@ -58,6 +62,7 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
         .map(|s| s.iter().map(|p| (p[0], p[1])).collect())
         .collect();
 
+    // 1. Prefer local ONNX end-to-end math model (e.g. Pix2Text-MFR 1.5) when installed
     if OnnxModelProbe::is_model_available(req.model_dir.as_deref()) {
         #[cfg(feature = "hwr-onnx")]
         if let Some(dir) = &req.model_dir {
@@ -65,23 +70,35 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
                 .as_ref()
                 .map(|(bytes, w, h)| (bytes.as_slice(), *w, *h));
             match onnx_backend::recognize_with_ort(dir, &converted, rgba_ref) {
-                Ok(out) => return out,
+                Ok(out) if !out.latex.is_empty() => return out,
+                Ok(_) => {}
                 Err(internal_err) => {
                     eprintln!("[connotes_hwr] ORT error: {internal_err}");
-                    return HwrOutput {
-                        latex: String::new(),
-                        confidence: 0.0,
-                        detected_degrees: false,
-                        detected_geometry: None,
-                        engine: "rust_ort_onnx_error".to_string(),
-                        error: Some(
-                            "Nao foi possivel executar o modelo ONNX local. Voce pode digitar ou ajustar a expressao manualmente."
-                                .to_string(),
-                        ),
-                    };
+                    if converted.is_empty() {
+                        return HwrOutput {
+                            latex: String::new(),
+                            confidence: 0.0,
+                            detected_degrees: false,
+                            detected_geometry: None,
+                            engine: "rust_ort_onnx_error".to_string(),
+                            error: Some(
+                                "Nao foi possivel executar o modelo ONNX local. Voce pode digitar ou ajustar a expressao manualmente."
+                                    .to_string(),
+                            ),
+                        };
+                    }
                 }
             }
         }
+    }
+
+    // 2. Fallback for online vector strokes: pure-Rust Zinnia + DRACULAE 2D pipeline
+    if !converted.is_empty() {
+        let out = recognize_formula_draculae(&converted);
+        if !out.latex.is_empty() {
+            return out;
+        }
+        return recognize_strokes(&converted);
     }
 
     if rgba_decoded.is_some() && converted.is_empty() {
@@ -98,7 +115,21 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
         };
     }
 
-    recognize_strokes(&converted)
+    recognize_formula_draculae(&converted)
+}
+
+/// Phase 2 STEM formula recognizer: R-Tree delayed-stroke segmentation + Zinnia SVM + DRACULAE 2D BST.
+pub fn recognize_formula_draculae(strokes: &[Vec<(f32, f32)>]) -> HwrOutput {
+    let (symbols, median_h) = stroke_segmenter::segment_and_classify(strokes);
+    let parsed = draculae::parse_and_compile(&symbols, median_h);
+    HwrOutput {
+        latex: parsed.latex,
+        confidence: parsed.confidence,
+        detected_degrees: parsed.detected_degrees,
+        detected_geometry: None,
+        engine: "rust_draculae_v2".to_string(),
+        error: None,
+    }
 }
 
 fn error_output(msg: &str) -> HwrOutput {

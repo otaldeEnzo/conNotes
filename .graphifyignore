@@ -1,0 +1,8 @@
+app/crohme/
+connotes_core/target/
+app/build/
+app/.dart_tool/
+build/
+.dart_tool/
+node_modules/
+graphify-out/

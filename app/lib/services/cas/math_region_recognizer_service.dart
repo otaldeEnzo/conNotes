@@ -174,6 +174,13 @@ class MathRegionRecognizerService {
 
   static bool _shouldEscalateToVisionAi(MathRecognitionResult localRes) {
     final expr = localRes.latex.trim();
+    // O motor offline local (Pix2Text-MFR ONNX ou DRACULAE v2) ja resolve fracoes, integrais, raizes e matrizes
+    if ((localRes.engine == 'rust_draculae_v2' ||
+            localRes.engine.startsWith('rust_ort_')) &&
+        expr.isNotEmpty) {
+      return false;
+    }
+
     if (expr.isEmpty || localRes.confidence < _confidenceGateThreshold) {
       return true;
     }

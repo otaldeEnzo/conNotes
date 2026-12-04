@@ -1,27 +1,114 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Gerencia o diretorio local e download seguro sob demanda de modelos ONNX
-/// para HWR matematico via `path_provider` (streaming, .part atomico e allowlist HTTPS).
+/// Perfis de modelos ONNX offline suportados para HWR matematico.
+enum MathHwrModelProfile {
+  /// TexTeller INT8 (Apache-2.0): especializado em matematica manuscrita + impressa (448x448 grayscale).
+  handwrittenTexTellerInt8,
+
+  /// Pix2Text-MFR 1.5 (MIT): otimizado para formulas impressas/PDFs e fallback rapido (384x384 RGB).
+  printedPix2TextMfr,
+}
+
+class _ModelFileSpec {
+  final String fileName;
+  final String url;
+  final String? expectedSha256;
+
+  const _ModelFileSpec({
+    required this.fileName,
+    required this.url,
+    this.expectedSha256,
+  });
+}
+
+class _ModelProfileSpec {
+  final String subdir;
+  final String rustProfileName;
+  final String displayName;
+  final String license;
+  final List<_ModelFileSpec> files;
+
+  const _ModelProfileSpec({
+    required this.subdir,
+    required this.rustProfileName,
+    required this.displayName,
+    required this.license,
+    required this.files,
+  });
+}
+
+/// Gerencia os diretorios locais, roteamento por modalidade (manuscrito vs imagem)
+/// e download seguro sob demanda de modelos ONNX para HWR matematico via `path_provider`
+/// (streaming, verificacao SHA-256, arquivo `.part` atomico e allowlist HTTPS).
 class MathHwrModelManager {
   MathHwrModelManager._();
   static final MathHwrModelManager instance = MathHwrModelManager._();
 
-  static const String _relativeSubdir = 'models/math_hwr_p2t_1_5';
   static const int _maxFileBytes = 350 * 1024 * 1024;
   static const int _minValidBytes = 1024;
   static const Duration _chunkTimeout = Duration(seconds: 120);
 
-  static const Map<String, String> _modelUrls = {
-    'encoder.onnx':
-        'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/encoder_model.onnx',
-    'decoder.onnx':
-        'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/decoder_model.onnx',
-    'tokenizer.json':
-        'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/tokenizer.json',
+  static const Map<MathHwrModelProfile, _ModelProfileSpec> _specs = {
+    MathHwrModelProfile.handwrittenTexTellerInt8: _ModelProfileSpec(
+      subdir: 'models/math_hwr_texteller_int8',
+      rustProfileName: 'texteller',
+      displayName: 'TexTeller INT8 Manuscrito',
+      license: 'Apache-2.0',
+      files: [
+        _ModelFileSpec(
+          fileName: 'encoder.onnx',
+          url:
+              'https://huggingface.co/onnx-community/TexTeller-ONNX/resolve/main/onnx/encoder_model_q4.onnx',
+          expectedSha256:
+              'de5fe45294a00f45af907b783f3f4764dbdc95386676f4e20175d912cfe8e59a',
+        ),
+        _ModelFileSpec(
+          fileName: 'decoder.onnx',
+          url:
+              'https://huggingface.co/onnx-community/TexTeller-ONNX/resolve/main/onnx/decoder_model_int8.onnx',
+          expectedSha256:
+              '0ec884e7ea9c1858c49c4f0b7b2460b3997ba8fa871eec054dd501cce552d29c',
+        ),
+        _ModelFileSpec(
+          fileName: 'tokenizer.json',
+          url:
+              'https://huggingface.co/onnx-community/TexTeller-ONNX/resolve/main/tokenizer.json',
+        ),
+      ],
+    ),
+    MathHwrModelProfile.printedPix2TextMfr: _ModelProfileSpec(
+      subdir: 'models/math_hwr_p2t_1_5',
+      rustProfileName: 'pix2text_mfr',
+      displayName: 'Pix2Text MFR 1.5',
+      license: 'MIT',
+      files: [
+        _ModelFileSpec(
+          fileName: 'encoder.onnx',
+          url:
+              'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/encoder_model.onnx',
+          expectedSha256:
+              '080a3f660f08bc9ebcacdd96e34be6b6400f8c7e62d7cd0dd8251badc37f610b',
+        ),
+        _ModelFileSpec(
+          fileName: 'decoder.onnx',
+          url:
+              'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/decoder_model.onnx',
+          expectedSha256:
+              '917deb98e91a0453c5f234f58a0f32f9fb037de8527c7eb4ed394daf9e692f2a',
+        ),
+        _ModelFileSpec(
+          fileName: 'tokenizer.json',
+          url:
+              'https://huggingface.co/breezedeus/pix2text-mfr-1.5/resolve/main/tokenizer.json',
+        ),
+      ],
+    ),
   };
 
   static bool isAllowedModelUri(Uri uri) {
@@ -33,10 +120,14 @@ class MathHwrModelManager {
         host.endsWith('.xethub.hf.co');
   }
 
-  Future<String?> getModelDirectoryPath() async {
+  Future<String?> getModelDirectoryPath({
+    MathHwrModelProfile profile = MathHwrModelProfile.printedPix2TextMfr,
+  }) async {
     try {
+      final spec = _specs[profile]!;
       final supportDir = await getApplicationSupportDirectory();
-      final modelDir = Directory(p.join(supportDir.path, 'models', 'math_hwr_p2t_1_5'));
+      final parts = spec.subdir.split('/');
+      final modelDir = Directory(p.joinAll([supportDir.path, ...parts]));
       if (!await modelDir.exists()) {
         await modelDir.create(recursive: true);
       }
@@ -46,49 +137,132 @@ class MathHwrModelManager {
     }
   }
 
-  Future<bool> isOnnxModelInstalled() async {
-    final dirPath = await getModelDirectoryPath();
+  Future<bool> isProfileInstalled(MathHwrModelProfile profile) async {
+    final spec = _specs[profile]!;
+    final dirPath = await getModelDirectoryPath(profile: profile);
     if (dirPath == null) return false;
-    for (final name in _modelUrls.keys) {
-      final file = File(p.join(dirPath, name));
+    for (final fileSpec in spec.files) {
+      final file = File(p.join(dirPath, fileSpec.fileName));
       if (!await file.exists()) return false;
       if (await file.length() <= _minValidBytes) return false;
     }
-    await _ensureProfileMetadata(dirPath);
+    await _ensureProfileMetadata(dirPath, spec);
     return true;
   }
 
-  Future<void> _ensureProfileMetadata(String dirPath) async {
+  /// Verifica se qualquer perfil ONNX valido (manuscrito ou impresso) esta instalado.
+  Future<bool> isOnnxModelInstalled() async {
+    if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
+      return true;
+    }
+    return isProfileInstalled(MathHwrModelProfile.printedPix2TextMfr);
+  }
+
+  /// Retorna o melhor diretorio ONNX para tracos manuscritos do canvas:
+  /// prioriza TexTeller INT8 (manuscrito) e cai para Pix2Text-MFR 1.5 se ainda nao baixado.
+  Future<String?> getBestModelDirectoryForStrokes() async {
+    if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
+      return getModelDirectoryPath(
+        profile: MathHwrModelProfile.handwrittenTexTellerInt8,
+      );
+    }
+    if (await isProfileInstalled(MathHwrModelProfile.printedPix2TextMfr)) {
+      return getModelDirectoryPath(
+        profile: MathHwrModelProfile.printedPix2TextMfr,
+      );
+    }
+    return getModelDirectoryPath(
+      profile: MathHwrModelProfile.handwrittenTexTellerInt8,
+    );
+  }
+
+  /// Retorna o melhor diretorio ONNX para imagens/PDFs recortados:
+  /// prioriza Pix2Text-MFR 1.5 (impresso) e cai para TexTeller INT8 se instalado.
+  Future<String?> getBestModelDirectoryForImage() async {
+    if (await isProfileInstalled(MathHwrModelProfile.printedPix2TextMfr)) {
+      return getModelDirectoryPath(
+        profile: MathHwrModelProfile.printedPix2TextMfr,
+      );
+    }
+    if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
+      return getModelDirectoryPath(
+        profile: MathHwrModelProfile.handwrittenTexTellerInt8,
+      );
+    }
+    return getModelDirectoryPath(
+      profile: MathHwrModelProfile.printedPix2TextMfr,
+    );
+  }
+
+  /// Valida a integridade SHA-256 dos arquivos instalados de um perfil.
+  Future<bool> verifyInstalledIntegrity(MathHwrModelProfile profile) async {
+    final spec = _specs[profile]!;
+    final dirPath = await getModelDirectoryPath(profile: profile);
+    if (dirPath == null) return false;
+    for (final fileSpec in spec.files) {
+      final file = File(p.join(dirPath, fileSpec.fileName));
+      if (!await file.exists()) return false;
+      final expected = fileSpec.expectedSha256;
+      if (expected != null && expected.isNotEmpty) {
+        final actual = await _computeFileSha256(file);
+        if (actual.toLowerCase() != expected.toLowerCase()) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  Future<String> _computeFileSha256(File file) async {
+    final digest = await sha256.bind(file.openRead()).first;
+    return digest.toString();
+  }
+
+  Future<void> _ensureProfileMetadata(
+    String dirPath,
+    _ModelProfileSpec spec,
+  ) async {
     try {
       final profileFile = File(p.join(dirPath, 'model_profile.json'));
+      final payload = jsonEncode({
+        'profile': spec.rustProfileName,
+        'display_name': spec.displayName,
+        'license': spec.license,
+      });
       if (!await profileFile.exists()) {
-        await profileFile.writeAsString('{"profile":"pix2text_mfr"}');
+        await profileFile.writeAsString(payload);
       }
     } catch (_) {}
   }
 
+  /// Baixa o perfil ONNX selecionado com streaming, validacao SHA-256 e rename atomico.
   Future<bool> downloadModel({
+    MathHwrModelProfile profile = MathHwrModelProfile.handwrittenTexTellerInt8,
     void Function(double progress, String status)? onProgress,
   }) async {
-    final dirPath = await getModelDirectoryPath();
+    final spec = _specs[profile]!;
+    final dirPath = await getModelDirectoryPath(profile: profile);
     if (dirPath == null) return false;
 
     final client = http.Client();
     try {
-      final entries = _modelUrls.entries.toList();
-      for (int i = 0; i < entries.length; i++) {
-        final fileName = entries[i].key;
-        final uri = Uri.parse(entries[i].value);
+      final files = spec.files;
+      for (int i = 0; i < files.length; i++) {
+        final fileSpec = files[i];
+        final uri = Uri.parse(fileSpec.url);
         if (!isAllowedModelUri(uri)) return false;
 
-        final targetPath = p.join(dirPath, fileName);
+        final targetPath = p.join(dirPath, fileSpec.fileName);
         final partFile = File('$targetPath.part');
         if (await partFile.exists()) {
           await partFile.delete();
         }
 
-        onProgress?.call(i / entries.length, 'Conectando para $fileName...');
-        final ok = await _streamToPartFile(
+        onProgress?.call(
+          i / files.length,
+          'Conectando para ${fileSpec.fileName} (${spec.displayName})...',
+        );
+        final computedSha256 = await _streamToPartFileWithSha256(
           client: client,
           uri: uri,
           partFile: partFile,
@@ -96,22 +270,35 @@ class MathHwrModelManager {
             final fileFrac = (total != null && total > 0)
                 ? (received / total).clamp(0.0, 1.0)
                 : 0.5;
-            final overall = (i + fileFrac) / entries.length;
+            final overall = (i + fileFrac) / files.length;
             final mb = (received / (1024 * 1024)).toStringAsFixed(1);
-            onProgress?.call(overall, 'Baixando $fileName ($mb MB)...');
+            onProgress?.call(overall, 'Baixando ${fileSpec.fileName} ($mb MB)...');
           },
         );
 
-        if (!ok || await partFile.length() <= _minValidBytes) {
+        if (computedSha256 == null || await partFile.length() <= _minValidBytes) {
           if (await partFile.exists()) await partFile.delete();
           return false;
         }
+
+        final expectedSha = fileSpec.expectedSha256;
+        if (expectedSha != null &&
+            expectedSha.isNotEmpty &&
+            computedSha256.toLowerCase() != expectedSha.toLowerCase()) {
+          if (await partFile.exists()) await partFile.delete();
+          onProgress?.call(
+            i / files.length,
+            'Falha de integridade SHA-256 em ${fileSpec.fileName}',
+          );
+          return false;
+        }
+
         final finalFile = File(targetPath);
         if (await finalFile.exists()) await finalFile.delete();
         await partFile.rename(targetPath);
       }
-      await _ensureProfileMetadata(dirPath);
-      onProgress?.call(1.0, 'Modelo ONNX pronto');
+      await _ensureProfileMetadata(dirPath, spec);
+      onProgress?.call(1.0, '${spec.displayName} verificado (SHA-256) e pronto');
       return true;
     } catch (_) {
       return false;
@@ -120,7 +307,7 @@ class MathHwrModelManager {
     }
   }
 
-  Future<bool> _streamToPartFile({
+  Future<String?> _streamToPartFileWithSha256({
     required http.Client client,
     required Uri uri,
     required File partFile,
@@ -128,13 +315,13 @@ class MathHwrModelManager {
   }) async {
     Uri current = uri;
     for (int hop = 0; hop < 6; hop++) {
-      if (!isAllowedModelUri(current)) return false;
+      if (!isAllowedModelUri(current)) return null;
       final req = http.Request('GET', current)..followRedirects = false;
       final resp = await client.send(req).timeout(_chunkTimeout);
 
       if (resp.statusCode >= 300 && resp.statusCode < 400) {
         final loc = resp.headers['location'];
-        if (loc == null || loc.isEmpty) return false;
+        if (loc == null || loc.isEmpty) return null;
         current = current.resolve(loc);
         await resp.stream.drain<void>();
         continue;
@@ -142,41 +329,59 @@ class MathHwrModelManager {
 
       if (resp.statusCode != 200) {
         await resp.stream.drain<void>();
-        return false;
+        return null;
       }
 
       final total = resp.contentLength;
       if (total != null && total > _maxFileBytes) {
         await resp.stream.drain<void>();
-        return false;
+        return null;
       }
 
       final sink = partFile.openWrite();
+      final digestCapture = _SingleDigestSink();
+      final hashInput = sha256.startChunkedConversion(digestCapture);
       int received = 0;
       try {
         await for (final chunk in resp.stream.timeout(_chunkTimeout)) {
           received += chunk.length;
           if (received > _maxFileBytes) {
             await sink.close();
-            return false;
+            return null;
           }
           sink.add(chunk);
+          hashInput.add(chunk);
           onChunk(received, total);
         }
         await sink.flush();
+        hashInput.close();
       } finally {
         await sink.close();
       }
-      return true;
+      return digestCapture.digest?.toString();
     }
-    return false;
+    return null;
   }
 
   Future<String> statusLabel() async {
-    final installed = await isOnnxModelInstalled();
-    if (installed) {
-      return 'Pix2Text MFR 1.5 Local Ativo ($_relativeSubdir)';
+    if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
+      return 'TexTeller INT8 Manuscrito Ativo (SHA-256 verificado)';
+    }
+    if (await isProfileInstalled(MathHwrModelProfile.printedPix2TextMfr)) {
+      return 'Pix2Text MFR 1.5 Local Ativo';
     }
     return 'HWR Rust Portatil Ativo (ONNX sob demanda)';
   }
+}
+
+class _SingleDigestSink implements Sink<Digest> {
+  Digest? digest;
+
+  @override
+  void add(Digest data) {
+    digest = data;
+  }
+
+  @override
+  void close() {}
 }

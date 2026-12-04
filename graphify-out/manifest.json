@@ -1362,9 +1362,9 @@
     "semantic_hash": ""
   },
   "connotes_core/Cargo.toml": {
-    "mtime": 1796260872.7908406,
-    "seen": 1796261168.0604992,
-    "ast_hash": "f179283b70f1bf8863ebfcb91f525437",
+    "mtime": 1796271963.0126455,
+    "seen": 1796271994.8130655,
+    "ast_hash": "fcb45f9f941c6b35695fb4464571a112",
     "semantic_hash": ""
   },
   "connotes_core/benches/geometry_benchmarks.rs": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "app/pubspec.yaml": {
-    "mtime": 1795930076.510152,
-    "seen": 1795930380.777897,
-    "ast_hash": "a182130f652ce902348bea0567659ed4",
+    "mtime": 1796272341.657356,
+    "seen": 1796272392.5167003,
+    "ast_hash": "2219980e79bca2da37e552d309f0c021",
     "semantic_hash": ""
   },
   "app/web/index.html": {
@@ -4170,9 +4170,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/ai/home_ai_chat_controller.dart": {
-    "mtime": 1794695617.2041395,
-    "seen": 1794716577.6126173,
-    "ast_hash": "bda8619d836919f6345514f13b082a69",
+    "mtime": 1796271749.7423592,
+    "seen": 1796271783.8473158,
+    "ast_hash": "b82d11352e76396ec657fe25432fbe61",
     "semantic_hash": ""
   },
   "app/lib/models/home_ai_attachment.dart": {
@@ -14094,21 +14094,21 @@
     "semantic_hash": ""
   },
   "app/lib/services/cas/cas_ffi_service.dart": {
-    "mtime": 1795151698.2950375,
-    "seen": 1795151978.6330583,
-    "ast_hash": "e5d83975dec6167fc7c8bde18ecbd56e",
+    "mtime": 1796423369.1181326,
+    "seen": 1796423509.7750862,
+    "ast_hash": "8c2e5249cb131c8b6b85ff95218626e0",
     "semantic_hash": ""
   },
   "app/lib/services/cas/math_hwr_model_manager.dart": {
-    "mtime": 1795460777.7212517,
-    "seen": 1795460969.8632402,
-    "ast_hash": "264643e6e322b93fb0ce429686e2653d",
+    "mtime": 1796427386.623066,
+    "seen": 1796427410.4469972,
+    "ast_hash": "94b9b087fbfde496a148996615d3df79",
     "semantic_hash": ""
   },
   "app/lib/services/cas/math_region_recognizer_service.dart": {
-    "mtime": 1795641064.4918146,
-    "seen": 1795641092.8282814,
-    "ast_hash": "611fd92b9ece00e0df67aa409191e066",
+    "mtime": 1796419286.4004264,
+    "seen": 1796423084.4454865,
+    "ast_hash": "17d9d25f40c57feb9939cfae12fe8ad3",
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_region_selection_overlay.dart": {
@@ -14118,9 +14118,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_solver_popover.dart": {
-    "mtime": 1795561029.8444812,
-    "seen": 1795561287.3423212,
-    "ast_hash": "c2163ed429903c1dd2f3ab21625553fc",
+    "mtime": 1796423418.6567984,
+    "seen": 1796423509.7752254,
+    "ast_hash": "c9267b5d6abd80bbdf377855936b964d",
     "semantic_hash": ""
   },
   "app/test/cas_solver_test.dart": {
@@ -14184,15 +14184,15 @@
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/mod.rs": {
-    "mtime": 1796260719.9834733,
-    "seen": 1796261168.0605912,
-    "ast_hash": "75b57fe2516acfb431923cdd4ba59d1a",
+    "mtime": 1796422422.1725602,
+    "seen": 1796423084.446317,
+    "ast_hash": "43452076afa83d44353f4b7afd306737",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/onnx_backend.rs": {
-    "mtime": 1795460868.5433128,
-    "seen": 1795460969.8639534,
-    "ast_hash": "24b49eb50c7337e161ee2a3e14605c02",
+    "mtime": 1796427250.2536967,
+    "seen": 1796427410.4474618,
+    "ast_hash": "7541e0ccdbf1ee185810c309758e07c3",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/stroke_recognizer.rs": {
@@ -14370,9 +14370,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796262538.4883683,
-    "seen": 1796262597.0898552,
-    "ast_hash": "609b44da030cc390a5a47795b4288ee2",
+    "mtime": 1796427181.733403,
+    "seen": 1796427410.4468825,
+    "ast_hash": "e0db95e932f5f275856a18ff6bfa99c0",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -14382,9 +14382,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/handwriting_recognizer_service.dart": {
-    "mtime": 1796260928.9998271,
-    "seen": 1796261168.0598838,
-    "ast_hash": "c0f009d3df136657a8ada0e84da04b4e",
+    "mtime": 1796272348.1851318,
+    "seen": 1796272392.516347,
+    "ast_hash": "e0314ec1ec59601dd8eeebd4082910af",
     "semantic_hash": ""
   },
   "app/lib/widgets/table/table_cell_ink_overlay.dart": {
@@ -14394,15 +14394,15 @@
     "semantic_hash": ""
   },
   "connotes_core/build.rs": {
-    "mtime": 1796260656.3751657,
-    "seen": 1796261168.0605047,
-    "ast_hash": "0717cd012741130db668d2ff850fca9c",
+    "mtime": 1796273236.8878484,
+    "seen": 1796404314.923148,
+    "ast_hash": "34bb755067c4e2d836103128d5b9590c",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/cell_recognizer.rs": {
-    "mtime": 1796260718.266061,
-    "seen": 1796261168.0605884,
-    "ast_hash": "99621395a865e83a23904cb6d15391ad",
+    "mtime": 1796268263.1923463,
+    "seen": 1796268373.7535388,
+    "ast_hash": "44c4face5be3cf8cd17fbda106e46e23",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/windows_ink.rs": {
@@ -14415,6 +14415,456 @@
     "mtime": 1796260714.6218119,
     "seen": 1796261168.0606034,
     "ast_hash": "8aa94bd59a5a357fa2b4e1c0b0578cc5",
+    "semantic_hash": ""
+  },
+  "connotes_core/src/hwr/draculae.rs": {
+    "mtime": 1796273178.3390815,
+    "seen": 1796273232.064319,
+    "ast_hash": "68fc8c21565e5900a402c83ecb1b1866",
+    "semantic_hash": ""
+  },
+  "connotes_core/src/hwr/stroke_segmenter.rs": {
+    "mtime": 1796409069.0666206,
+    "seen": 1796423084.4463255,
+    "ast_hash": "c11a3578ead1af17e3b7a4bafa48c852",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia-tomoe-model/autogen.sh": {
+    "mtime": 1796271919.2258952,
+    "seen": 1796271994.8131638,
+    "ast_hash": "4888eed1df1639aa490d1be496b96f77",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia-tomoe-model/configure": {
+    "mtime": 1796271919.228405,
+    "seen": 1796271994.813166,
+    "ast_hash": "ec7fa6c848c59984b83a8bfaaf37afaf",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia-tomoe-model/install-sh": {
+    "mtime": 1796271919.229408,
+    "seen": 1796271994.8131673,
+    "ast_hash": "1ea5212c458f023438edd18d20987827",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia-tomoe-model/missing": {
+    "mtime": 1796271919.230428,
+    "seen": 1796271994.8131692,
+    "ast_hash": "cd88bcc831955f85db2aaf12573ba99b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/autogen.sh": {
+    "mtime": 1796271919.2484686,
+    "seen": 1796271994.8131707,
+    "ast_hash": "d5d85ca6c333adfacb396693cc4c3865",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/character.cpp": {
+    "mtime": 1796271919.249469,
+    "seen": 1796271994.8131726,
+    "ast_hash": "d21becf327276d8dd45853e8b9fe9d9b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/common.h": {
+    "mtime": 1796271919.250474,
+    "seen": 1796271994.8131742,
+    "ast_hash": "9a210d7381ff99e025a13febdaa5c56d",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/config.h": {
+    "mtime": 1796271919.2519784,
+    "seen": 1796271994.8131764,
+    "ast_hash": "6c4b9896ad45e726e90a0e514ed053d2",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/configure": {
+    "mtime": 1796271919.2589886,
+    "seen": 1796271994.8131785,
+    "ast_hash": "59e848e92c7d854722056694e6436277",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/feature.cpp": {
+    "mtime": 1796271919.2840664,
+    "seen": 1796271994.813181,
+    "ast_hash": "95f555feedf29d862b9e24a217795853",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/feature.h": {
+    "mtime": 1796271919.2850661,
+    "seen": 1796271994.8131828,
+    "ast_hash": "cb10437ee2ca81ad119e4b74aeff648f",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/freelist.h": {
+    "mtime": 1796271919.2855668,
+    "seen": 1796271994.8131843,
+    "ast_hash": "a06cbc0894228bb7a0774d6d06a63e70",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/install-sh": {
+    "mtime": 1796271919.286066,
+    "seen": 1796271994.8131857,
+    "ast_hash": "1ea5212c458f023438edd18d20987827",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/libtool": {
+    "mtime": 1796271919.2885993,
+    "seen": 1796271994.8131874,
+    "ast_hash": "c79171128e42b5e92e90731626d0235e",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/libzinnia.cpp": {
+    "mtime": 1796271919.2891061,
+    "seen": 1796271994.8131888,
+    "ast_hash": "b7a9f94201dfc1d875968fc1ac480de5",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/ltmain.sh": {
+    "mtime": 1796271919.291115,
+    "seen": 1796271994.8131907,
+    "ast_hash": "8681be1e62637f8c3f97efb33ce865aa",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/missing": {
+    "mtime": 1796271919.292615,
+    "seen": 1796271994.8131928,
+    "ast_hash": "cd88bcc831955f85db2aaf12573ba99b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/mmap.h": {
+    "mtime": 1796271919.293616,
+    "seen": 1796271994.8131948,
+    "ast_hash": "0af90152b839c9280a326acd271de511",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/param.cpp": {
+    "mtime": 1796271919.2951164,
+    "seen": 1796271994.8131962,
+    "ast_hash": "d9c8838b98b5d0e47d75885981022464",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/param.h": {
+    "mtime": 1796271919.2961159,
+    "seen": 1796271994.8131979,
+    "ast_hash": "9e398edb7934c41ecbf576bc323119c6",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/perl/zinnia_wrap.cxx": {
+    "mtime": 1796271919.2996511,
+    "seen": 1796271994.8131993,
+    "ast_hash": "bef4318ac540a12fda465b551eb5fac3",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/python/setup.py": {
+    "mtime": 1796271919.3016603,
+    "seen": 1796271994.8132014,
+    "ast_hash": "0696722ea2f5be44bc882b2c47c67fdc",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/python/test.py": {
+    "mtime": 1796271919.3021612,
+    "seen": 1796271994.8132029,
+    "ast_hash": "a37286321fa4b66462baa7d143d50743",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/python/zinnia.py": {
+    "mtime": 1796271919.30316,
+    "seen": 1796271994.8132045,
+    "ast_hash": "ff1eb6b0c5a42a249865ed80e1adabf9",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/python/zinnia_wrap.cxx": {
+    "mtime": 1796271919.3041615,
+    "seen": 1796271994.813206,
+    "ast_hash": "818e455b0d025060d302c3dba09d5179",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/recognizer.cpp": {
+    "mtime": 1796271919.3046618,
+    "seen": 1796271994.8132076,
+    "ast_hash": "17b8da4872170b74760b79f30b7bb15b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/ruby/extconf.rb": {
+    "mtime": 1796271919.3056602,
+    "seen": 1796271994.813209,
+    "ast_hash": "64f722f53ed2e4ddae42e28390443fa5",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/ruby/test.rb": {
+    "mtime": 1796271919.3061612,
+    "seen": 1796271994.8132107,
+    "ast_hash": "75f6c58e25dd55072cd48a8879ab1c21",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/ruby/zinnia_wrap.cpp": {
+    "mtime": 1796271919.3076725,
+    "seen": 1796271994.813212,
+    "ast_hash": "3d1ebbecb3774285e5a523cedcf119fe",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/scoped_ptr.h": {
+    "mtime": 1796271919.3076725,
+    "seen": 1796271994.813213,
+    "ast_hash": "1144f9521ccaf02c0bf56d30eb9ac89a",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/sdk/example.c": {
+    "mtime": 1796271919.3097053,
+    "seen": 1796271994.8132148,
+    "ast_hash": "c74158c7e8d023cea5997fad7cf58430",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/sdk/example.cpp": {
+    "mtime": 1796271919.31071,
+    "seen": 1796271994.8132167,
+    "ast_hash": "e9db992beef290f41ed370b1d03baf02",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/sexp.cpp": {
+    "mtime": 1796271919.311216,
+    "seen": 1796271994.8132186,
+    "ast_hash": "41bc3ac8c4ab865f0fb91a38b3536966",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/sexp.h": {
+    "mtime": 1796271919.3117144,
+    "seen": 1796271994.81322,
+    "ast_hash": "dc5c29df1bb0406762cf9acc7805a0d1",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/stream_wrapper.h": {
+    "mtime": 1796271919.3137157,
+    "seen": 1796271994.8132217,
+    "ast_hash": "d8d3bdfce0cf38b1e93b37406f03c0a6",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/svm.cpp": {
+    "mtime": 1796271919.3142152,
+    "seen": 1796271994.813223,
+    "ast_hash": "29b90fd2046ce2cb7012daab20c8c73b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/svm.h": {
+    "mtime": 1796271919.3152156,
+    "seen": 1796271994.8132246,
+    "ast_hash": "8b36bb1825e59313e807249012faf406",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/swig/version.h": {
+    "mtime": 1796271919.3167145,
+    "seen": 1796271994.813226,
+    "ast_hash": "36731b862cf1375ee53e03d1db506957",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/tomoe.js": {
+    "mtime": 1796271919.318747,
+    "seen": 1796271994.813228,
+    "ast_hash": "fe139cc2800d21f2650b73b787903120",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/trainer.cpp": {
+    "mtime": 1796271919.3192525,
+    "seen": 1796271994.8132293,
+    "ast_hash": "40d3ec58e93d41a9476530c4275206e6",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/zinnia.cpp": {
+    "mtime": 1796271919.3237646,
+    "seen": 1796271994.813231,
+    "ast_hash": "057029e261d2e7957b3f7591f1710d0e",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/zinnia.h": {
+    "mtime": 1796271919.3242636,
+    "seen": 1796271994.8132327,
+    "ast_hash": "7be0fb809ad3065f19e2f76b28abddbf",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/zinnia_convert.cpp": {
+    "mtime": 1796271919.3257625,
+    "seen": 1796271994.813234,
+    "ast_hash": "60fc759468c6e818a0c3e677224f7314",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/zinnia_learn.cpp": {
+    "mtime": 1796271919.326767,
+    "seen": 1796271994.8132358,
+    "ast_hash": "cd7a680bddc60afe8c07746b43767072",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/index-ja.html": {
+    "mtime": 1796271919.2163749,
+    "seen": 1796271994.8143325,
+    "ast_hash": "f25520265ab0b3af6f5a7e607e567211",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/index.html": {
+    "mtime": 1796271919.2168741,
+    "seen": 1796271994.8143344,
+    "ast_hash": "5809c2bdc0ad75895d021f6e27469282",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/annotated.html": {
+    "mtime": 1796271919.2614987,
+    "seen": 1796271994.8143363,
+    "ast_hash": "6951483637421ff446a46841198c1a05",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Character-members.html": {
+    "mtime": 1796271919.2619994,
+    "seen": 1796271994.8143377,
+    "ast_hash": "7d39bd88dae5560b12c31e703cbe639c",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Character.html": {
+    "mtime": 1796271919.2629986,
+    "seen": 1796271994.8143399,
+    "ast_hash": "534ae52c392b06e64dac6c7ef13c5b3f",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Recognizer-members.html": {
+    "mtime": 1796271919.2639987,
+    "seen": 1796271994.814341,
+    "ast_hash": "21bab0a0763cb745ab62db61f34cc621",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Recognizer.html": {
+    "mtime": 1796271919.2644987,
+    "seen": 1796271994.8143427,
+    "ast_hash": "6bf8de88127fc3b74fbde2ffb63ba5da",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Result-members.html": {
+    "mtime": 1796271919.265002,
+    "seen": 1796271994.8143446,
+    "ast_hash": "3040305b3213791de9b5d21b9a3be223",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Result.html": {
+    "mtime": 1796271919.2659993,
+    "seen": 1796271994.8143463,
+    "ast_hash": "05f02b072f6e012e0b806365a9b889b7",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Trainer-members.html": {
+    "mtime": 1796271919.2664988,
+    "seen": 1796271994.8143475,
+    "ast_hash": "0b772c5afa6002b96259024fc58a7ad3",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/classzinnia_1_1Trainer.html": {
+    "mtime": 1796271919.267,
+    "seen": 1796271994.8143492,
+    "ast_hash": "06232a02b7a12c9fcf64d2e4eda6cbe6",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/files.html": {
+    "mtime": 1796271919.2690094,
+    "seen": 1796271994.8143506,
+    "ast_hash": "adf01eb3df45aa917b7b0fe074f2ac6b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/functions.html": {
+    "mtime": 1796271919.2695107,
+    "seen": 1796271994.814352,
+    "ast_hash": "b263e481cdc9f071efd94949b816e0cc",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/functions_func.html": {
+    "mtime": 1796271919.2705162,
+    "seen": 1796271994.814354,
+    "ast_hash": "b85e904765b491bffbe4ea0dda6b3e30",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/globals.html": {
+    "mtime": 1796271919.2710211,
+    "seen": 1796271994.8143566,
+    "ast_hash": "df410dea25a50085b418c7174e4a1fde",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/globals_func.html": {
+    "mtime": 1796271919.272022,
+    "seen": 1796271994.8143578,
+    "ast_hash": "d1083ab8777c6d397faef54244052c82",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/globals_type.html": {
+    "mtime": 1796271919.2725227,
+    "seen": 1796271994.8143592,
+    "ast_hash": "3d4bf76d6feba977fe286b3c0159580d",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/index.html": {
+    "mtime": 1796271919.273522,
+    "seen": 1796271994.8143606,
+    "ast_hash": "b580a5d65fc436bc5c641ca9394b2064",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/namespacemembers.html": {
+    "mtime": 1796271919.2740214,
+    "seen": 1796271994.814362,
+    "ast_hash": "8c042a8f40304d59899cf7ca7b717b8b",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/namespacemembers_func.html": {
+    "mtime": 1796271919.2750208,
+    "seen": 1796271994.8143637,
+    "ast_hash": "fce80f6a8af28f75c8e0c86117aefeb4",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/namespaces.html": {
+    "mtime": 1796271919.275521,
+    "seen": 1796271994.8143651,
+    "ast_hash": "1474f59038b0c3afa4b3c5bb24a31667",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/namespacezinnia.html": {
+    "mtime": 1796271919.276522,
+    "seen": 1796271994.8143668,
+    "ast_hash": "1f0c31a3645faad7d33a08453ca726cb",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/zinnia_8h-source.html": {
+    "mtime": 1796271919.2795575,
+    "seen": 1796271994.8143687,
+    "ast_hash": "dc80fadc6cc78b22ab74b05ffedb5e26",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/doxygen/zinnia_8h.html": {
+    "mtime": 1796271919.2805612,
+    "seen": 1796271994.8143704,
+    "ast_hash": "4fe4740c5e31778b4e947d38bee1f296",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/index-ja.html": {
+    "mtime": 1796271919.281067,
+    "seen": 1796271994.8143723,
+    "ast_hash": "f25520265ab0b3af6f5a7e607e567211",
+    "semantic_hash": ""
+  },
+  "connotes_core/third_party/zinnia/zinnia/doc/index.html": {
+    "mtime": 1796271919.2820678,
+    "seen": 1796271994.8143742,
+    "ast_hash": "5809c2bdc0ad75895d021f6e27469282",
+    "semantic_hash": ""
+  },
+  "connotes_core/scripts/train_zinnia_math.py": {
+    "mtime": 1796404405.1881888,
+    "seen": 1796404451.7770119,
+    "ast_hash": "7938b560153aab268c504793f26d2db1",
+    "semantic_hash": ""
+  },
+  "connotes_core/src/hwr/zinnia_c_wrapper.cpp": {
+    "mtime": 1796273235.290702,
+    "seen": 1796404314.9231963,
+    "ast_hash": "6dae881b41c6eeecf5f027d7a29f2c11",
+    "semantic_hash": ""
+  },
+  "connotes_core/src/hwr/cas_reranker.rs": {
+    "mtime": 1796423290.6288025,
+    "seen": 1796423509.7755456,
+    "ast_hash": "3c1343dca4cc0142290cf9f89b93ba6a",
     "semantic_hash": ""
   }
 }

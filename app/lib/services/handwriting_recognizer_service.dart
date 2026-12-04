@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import '../ffi/native_bridge.dart';
 
 /// Resultado do reconhecimento offline de uma célula de tabela.
@@ -31,6 +32,19 @@ class HandwritingRecognizerService {
   static const Duration formulaPreviewDebounce = Duration(milliseconds: 350);
 
   bool? _cachedHasWindowsInk;
+  bool _modelLoaded = false;
+
+  /// Garante que o modelo Zinnia `assets/models/math_crohme.model` esteja carregado em memória.
+  Future<void> ensureModelLoaded() async {
+    if (_modelLoaded) return;
+    _modelLoaded = true;
+    try {
+      final data = await rootBundle.load('assets/models/math_crohme.model');
+      initZinniaModel(data.buffer.asUint8List());
+    } catch (e) {
+      debugPrint('[HandwritingRecognizerService] Falha ao carregar math_crohme.model: $e');
+    }
+  }
 
   /// Retorna `true` se o Windows possui Handwriting Language Pack instalado (WinRT).
   bool get hasWindowsInk {
@@ -55,6 +69,7 @@ class HandwritingRecognizerService {
     required double cellHeight,
   }) async {
     if (strokes.isEmpty) return null;
+    await ensureModelLoaded();
     final map = ConnotesNativeBridge.instance.recognizeTableCell(
       strokes: strokes,
       columnHint: columnHint,
@@ -71,5 +86,22 @@ class HandwritingRecognizerService {
       engine: map['engine'] as String? ?? 'unknown',
       usedFallback: map['used_fallback'] as bool? ?? true,
     );
+  }
+
+  /// Reconhece fórmulas STEM 2D (frações, expoentes, integrais, matrizes)
+  /// diretamente via Zinnia + DRACULAE no núcleo Rust (`rust_draculae_v2`), sem ONNX/LLM.
+  Future<Map<String, dynamic>?> recognizeFormulaStrokes(
+    List<List<Offset>> strokes,
+  ) async {
+    if (strokes.isEmpty) return null;
+    await ensureModelLoaded();
+    final serialized = strokes
+        .where((s) => s.isNotEmpty)
+        .map((s) => s.map((p) => <double>[p.dx, p.dy]).toList(growable: false))
+        .toList(growable: false);
+    if (serialized.isEmpty) return null;
+    return ConnotesNativeBridge.instance.hwrRecognizeStrokes({
+      'strokes': serialized,
+    });
   }
 }

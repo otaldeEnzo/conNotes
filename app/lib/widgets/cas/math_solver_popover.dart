@@ -90,7 +90,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   }
 
   Future<void> _checkOnnxStatus() async {
-    final installed = await MathHwrModelManager.instance.isOnnxModelInstalled();
+    final installed = await MathHwrModelManager.instance.isProfileInstalled(
+      MathHwrModelProfile.handwrittenTexTellerInt8,
+    );
     if (mounted) {
       setState(() => _onnxInstalled = installed);
     }
@@ -211,6 +213,7 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
 
   String _sourceLabel(MathRecognitionResult rec) {
     if (rec.engine == 'hybrid_vision_ai') return 'IA Visual';
+    if (rec.engine == 'rust_ort_texteller') return 'TexTeller INT8';
     if (rec.engine == 'rust_ort_pix2text') return 'Pix2Text MFR';
     if (rec.engine == 'rust_ort_unimernet') return 'UniMERNet';
     if (rec.engine == 'rust_ort_mathwriting') return 'MathWriting';

@@ -51,7 +51,7 @@ windows = { version = "0.58", features = [
 cc = "1.1"
 
 [features]
-default = ["hwr-onnx"]
+default = ["hwr-onnx", "hwr-zinnia"]
 wgpu-renderer = ["dep:wgpu", "dep:lyon_tessellation", "dep:bytemuck", "dep:raw-window-handle"]
 hwr-onnx = ["dep:ort"]
 hwr-zinnia = []

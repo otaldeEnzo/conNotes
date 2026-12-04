@@ -284,8 +284,16 @@ class HomeAiChatController extends ChangeNotifier {
       }
 
       final imagesBase64 = currentAttachments
-          .where((a) => a.isImage && a.base64Data != null && a.base64Data!.isNotEmpty)
-          .map((a) => a.base64Data!)
+          .where((a) => a.isImage && a.base64Data != null && a.base64Data!.trim().isNotEmpty)
+          .map((a) {
+            var raw = a.base64Data!.trim();
+            final commaIdx = raw.indexOf(',');
+            if (raw.startsWith('data:') && commaIdx != -1) {
+              raw = raw.substring(commaIdx + 1);
+            }
+            return raw.replaceAll(RegExp(r'\s+'), '');
+          })
+          .where((b64) => b64.isNotEmpty)
           .toList();
 
       final ragContext =

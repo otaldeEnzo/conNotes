@@ -50,11 +50,14 @@ mod ort_impl {
     use std::collections::HashMap;
 
     const MAX_DECODE_TOKENS: usize = 128;
+    const BEAM_WIDTH: usize = 4;
+    const BEAM_PRUNE_MARGIN: f64 = 2.2;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) enum ModelKind {
         UniMerNetSmall,
         MathWritingTrOcr,
+        TexTeller,
         Pix2TextMfr,
         TexifyLegacy,
     }
@@ -103,6 +106,19 @@ mod ort_impl {
                     direct_resize: false,
                     engine_name: "rust_ort_mathwriting",
                 },
+                ModelKind::TexTeller => Self {
+                    kind,
+                    img_w: 448,
+                    img_h: 448,
+                    channels: 1,
+                    mean: [0.9545467, 0.9545467, 0.9545467],
+                    std: [0.15394445, 0.15394445, 0.15394445],
+                    decoder_start_id: 0,
+                    eos_id: 2,
+                    skip_special_max_id: 2,
+                    direct_resize: false,
+                    engine_name: "rust_ort_texteller",
+                },
                 ModelKind::Pix2TextMfr => Self {
                     kind,
                     img_w: 384,
@@ -113,7 +129,7 @@ mod ort_impl {
                     decoder_start_id: 1,
                     eos_id: 2,
                     skip_special_max_id: 4,
-                    direct_resize: true,
+                    direct_resize: false,
                     engine_name: "rust_ort_pix2text",
                 },
                 ModelKind::TexifyLegacy => Self {
@@ -146,6 +162,7 @@ mod ort_impl {
                     explicit_kind = match v["profile"].as_str() {
                         Some("unimernet_small") => Some(ModelKind::UniMerNetSmall),
                         Some("mathwriting_trocr") => Some(ModelKind::MathWritingTrOcr),
+                        Some("texteller") => Some(ModelKind::TexTeller),
                         Some("pix2text_mfr") => Some(ModelKind::Pix2TextMfr),
                         Some("texify_legacy") => Some(ModelKind::TexifyLegacy),
                         _ => None,
@@ -157,6 +174,10 @@ mod ort_impl {
             let kind = explicit_kind.unwrap_or_else(|| {
                 if (enc_h == Some(192) && enc_w == Some(672)) || dir_lower.contains("unimernet") {
                     ModelKind::UniMerNetSmall
+                } else if dir_lower.contains("texteller")
+                    || (enc_c == Some(1) && enc_h == Some(448) && enc_w == Some(448))
+                {
+                    ModelKind::TexTeller
                 } else if dir_lower.contains("mathwriting")
                     || dir_lower.contains("latex_finetuned")
                     || (vocab_len > 50_000 && enc_h == Some(384))
@@ -366,7 +387,7 @@ mod ort_impl {
             let model = guard
                 .as_mut()
                 .ok_or_else(|| "Modelo ONNX nao carregado".to_string())?;
-            let (latex, confidence) = run_single_ort_inference(
+            let beams = run_single_ort_inference(
                 model,
                 &enc_input_name,
                 profile,
@@ -374,6 +395,9 @@ mod ort_impl {
                 needs_cache_branch,
                 pixel_vec,
             )?;
+            let reranked = crate::hwr::cas_reranker::rerank_beam_candidates(&beams, &[]);
+            let latex = reranked.best_latex;
+            let confidence = reranked.confidence;
             let detected_degrees = latex.contains(r"\circ") || latex.contains('°');
             return Ok(HwrOutput {
                 latex,
@@ -394,19 +418,21 @@ mod ort_impl {
         let (latex, confidence) = match split_plan {
             StrokeSplitPlan::Single => {
                 let pixel_vec = rasterize_strokes_for_model(strokes, profile);
-                run_single_ort_inference(
+                let beams = run_single_ort_inference(
                     model,
                     &enc_input_name,
                     profile,
                     needs_mask,
                     needs_cache_branch,
                     pixel_vec,
-                )?
+                )?;
+                let reranked = crate::hwr::cas_reranker::rerank_beam_candidates(&beams, strokes);
+                (reranked.best_latex, reranked.confidence)
             }
             StrokeSplitPlan::Equation(lhs_strokes, rhs_strokes) => {
                 let lhs_px = rasterize_strokes_for_model(&lhs_strokes, profile);
                 let rhs_px = rasterize_strokes_for_model(&rhs_strokes, profile);
-                let (lhs_tex, lhs_c) = run_single_ort_inference(
+                let lhs_beams = run_single_ort_inference(
                     model,
                     &enc_input_name,
                     profile,
@@ -414,7 +440,7 @@ mod ort_impl {
                     needs_cache_branch,
                     lhs_px,
                 )?;
-                let (rhs_tex, rhs_c) = run_single_ort_inference(
+                let rhs_beams = run_single_ort_inference(
                     model,
                     &enc_input_name,
                     profile,
@@ -422,20 +448,27 @@ mod ort_impl {
                     needs_cache_branch,
                     rhs_px,
                 )?;
+                let lhs_res = crate::hwr::cas_reranker::rerank_beam_candidates(&lhs_beams, &lhs_strokes);
+                let rhs_res = crate::hwr::cas_reranker::rerank_beam_candidates(&rhs_beams, &rhs_strokes);
+                let lhs_tex = lhs_res.best_latex;
+                let rhs_tex = rhs_res.best_latex;
                 let combined = match (lhs_tex.is_empty(), rhs_tex.is_empty()) {
                     (false, false) => format!("{lhs_tex} = {rhs_tex}"),
                     (false, true) => lhs_tex,
                     (true, false) => rhs_tex,
                     (true, true) => String::new(),
                 };
-                (combined, (0.5 * (lhs_c + rhs_c)).clamp(0.0, 1.0))
+                (
+                    combined,
+                    (0.5_f32 * (lhs_res.confidence + rhs_res.confidence)).clamp(0.0, 1.0),
+                )
             }
             StrokeSplitPlan::Chunks(chunks) => {
                 let mut parts = Vec::with_capacity(chunks.len());
                 let mut conf_sum = 0.0_f32;
                 for chunk in &chunks {
                     let pixel_vec = rasterize_strokes_for_model(chunk, profile);
-                    let (part_latex, part_conf) = run_single_ort_inference(
+                    let beams = run_single_ort_inference(
                         model,
                         &enc_input_name,
                         profile,
@@ -443,9 +476,10 @@ mod ort_impl {
                         needs_cache_branch,
                         pixel_vec,
                     )?;
-                    if !part_latex.is_empty() {
-                        parts.push(part_latex);
-                        conf_sum += part_conf;
+                    let reranked = crate::hwr::cas_reranker::rerank_beam_candidates(&beams, chunk);
+                    if !reranked.best_latex.is_empty() {
+                        parts.push(reranked.best_latex);
+                        conf_sum += reranked.confidence;
                     }
                 }
                 let conf = if parts.is_empty() {
@@ -468,6 +502,42 @@ mod ort_impl {
         })
     }
 
+    fn finalize_beams(
+        beams: Vec<(Vec<i64>, f64, usize)>,
+        model: &CachedOrtModel,
+        profile: ModelProfile,
+    ) -> Vec<crate::hwr::cas_reranker::BeamCandidate> {
+        let mut out = Vec::with_capacity(beams.len());
+        let mut seen = std::collections::HashSet::new();
+        for (token_ids, log_prob_sum, prob_count) in beams {
+            let avg_lp = if prob_count > 0 {
+                log_prob_sum / prob_count as f64
+            } else {
+                -10.0
+            };
+            let confidence = if prob_count > 0 {
+                (avg_lp.exp() as f32).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let raw_text = decode_bpe_tokens(
+                &token_ids[1..],
+                &model.id_to_token,
+                profile.skip_special_max_id,
+                model.is_metaspace_tokenizer,
+            );
+            let latex = sanitize_mfr_output(&raw_text, profile.kind);
+            if !latex.is_empty() && seen.insert(latex.clone()) {
+                out.push(crate::hwr::cas_reranker::BeamCandidate {
+                    latex,
+                    avg_log_prob: avg_lp,
+                    confidence,
+                });
+            }
+        }
+        out
+    }
+
     fn run_single_ort_inference(
         model: &mut CachedOrtModel,
         enc_input_name: &str,
@@ -475,14 +545,14 @@ mod ort_impl {
         needs_mask: bool,
         needs_cache_branch: bool,
         pixel_vec: Vec<f32>,
-    ) -> Result<(String, f32), String> {
+    ) -> Result<Vec<crate::hwr::cas_reranker::BeamCandidate>, String> {
         let pixel_tensor = Tensor::from_array((
             [1usize, profile.channels, profile.img_h, profile.img_w],
             pixel_vec,
         ))
         .map_err(|e| format!("Erro ao criar tensor pixel_values: {e}"))?;
 
-        // 1. Run encoder (`pixel_values` -> `last_hidden_state`) and drop SessionOutputs before decoder borrow
+        // 1. Run encoder (`pixel_values` -> `last_hidden_state`) once and drop SessionOutputs before decoder borrow
         let (enc_seq_len, enc_tensor) = {
             let enc_outputs = model
                 .encoder
@@ -532,7 +602,7 @@ mod ort_impl {
             .map(|i| i.name().to_string())
             .unwrap_or_else(|| "encoder_hidden_states".to_string());
 
-        // 2. Dispatch KV-cached dual-session decoding (UniMERNet) vs stateless autoregressive decoding
+        // 2. Dispatch KV-cached dual-session Beam Search vs stateless autoregressive Beam Search
         if model.decoder_with_past.is_some() {
             return run_kv_cached_decode(
                 model,
@@ -544,96 +614,153 @@ mod ort_impl {
             );
         }
 
-        // Stateless autoregressive greedy decoding with real softmax confidence and repeat guard
-        let mut token_ids: Vec<i64> = vec![profile.decoder_start_id];
-        let mut log_prob_sum = 0.0_f64;
-        let mut prob_count = 0usize;
-        let mut repeat_run = 0usize;
-        let mut prev_emitted: Option<i64> = None;
-
-        for _ in 0..MAX_DECODE_TOKENS {
-            let seq_len = token_ids.len();
-            let ids_tensor = Tensor::from_array(([1usize, seq_len], token_ids.clone()))
-                .map_err(|e| format!("Shape input_ids: {e}"))?;
-
-            let dec_outputs = match (&mask_tensor, &cache_branch_tensor) {
-                (Some(mask), Some(cb)) => model
-                    .decoder
-                    .run(ort::inputs![
-                        dec_ids_name.as_str() => ids_tensor,
-                        dec_enc_name.as_str() => &enc_tensor,
-                        "encoder_attention_mask" => mask,
-                        "use_cache_branch" => cb
-                    ])
-                    .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
-                (Some(mask), None) => model
-                    .decoder
-                    .run(ort::inputs![
-                        dec_ids_name.as_str() => ids_tensor,
-                        dec_enc_name.as_str() => &enc_tensor,
-                        "encoder_attention_mask" => mask
-                    ])
-                    .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
-                (None, Some(cb)) => model
-                    .decoder
-                    .run(ort::inputs![
-                        dec_ids_name.as_str() => ids_tensor,
-                        dec_enc_name.as_str() => &enc_tensor,
-                        "use_cache_branch" => cb
-                    ])
-                    .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
-                (None, None) => model
-                    .decoder
-                    .run(ort::inputs![
-                        dec_ids_name.as_str() => ids_tensor,
-                        dec_enc_name.as_str() => &enc_tensor
-                    ])
-                    .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
-            };
-
-            let (shape, slice) = dec_outputs[0]
-                .try_extract_tensor::<f32>()
-                .map_err(|e| format!("Saida logits invalida: {e}"))?;
-            let vocab_size = shape[shape.len() - 1] as usize;
-            let start = (seq_len - 1) * vocab_size;
-            let step_logits = &slice[start..start + vocab_size];
-
-            let (best_id, prob) = argmax_and_softmax_prob(step_logits);
-            let next_id = best_id as i64;
-            if next_id == profile.eos_id {
-                break;
-            }
-
-            if prev_emitted == Some(next_id) {
-                repeat_run += 1;
-                if repeat_run >= 12 {
-                    break;
-                }
-            } else {
-                repeat_run = 0;
-            }
-            prev_emitted = Some(next_id);
-
-            log_prob_sum += (prob as f64 + 1e-8).ln();
-            prob_count += 1;
-
-            token_ids.push(next_id);
+        // Stateless autoregressive Beam Search (k = BEAM_WIDTH) with adaptive pruning and repeat guard
+        #[derive(Clone)]
+        struct StatelessBeam {
+            tokens: Vec<i64>,
+            log_prob_sum: f64,
+            prob_count: usize,
+            repeat_run: usize,
+            finished: bool,
         }
 
-        let confidence = if prob_count > 0 {
-            ((log_prob_sum / prob_count as f64).exp() as f32).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
+        let mut active: Vec<StatelessBeam> = vec![StatelessBeam {
+            tokens: vec![profile.decoder_start_id],
+            log_prob_sum: 0.0,
+            prob_count: 0,
+            repeat_run: 0,
+            finished: false,
+        }];
+        let mut finished: Vec<StatelessBeam> = Vec::with_capacity(BEAM_WIDTH);
 
-        let raw_text = decode_bpe_tokens(
-            &token_ids[1..],
-            &model.id_to_token,
-            profile.skip_special_max_id,
-            model.is_metaspace_tokenizer,
-        );
-        let latex = sanitize_mfr_output(&raw_text, profile.kind);
-        Ok((latex, confidence))
+        for _ in 0..MAX_DECODE_TOKENS {
+            if active.is_empty() {
+                break;
+            }
+            let mut next_candidates: Vec<StatelessBeam> =
+                Vec::with_capacity(active.len() * BEAM_WIDTH);
+
+            for beam in &active {
+                let seq_len = beam.tokens.len();
+                let ids_tensor = Tensor::from_array(([1usize, seq_len], beam.tokens.clone()))
+                    .map_err(|e| format!("Shape input_ids: {e}"))?;
+
+                let dec_outputs = match (&mask_tensor, &cache_branch_tensor) {
+                    (Some(mask), Some(cb)) => model
+                        .decoder
+                        .run(ort::inputs![
+                            dec_ids_name.as_str() => ids_tensor,
+                            dec_enc_name.as_str() => &enc_tensor,
+                            "encoder_attention_mask" => mask,
+                            "use_cache_branch" => cb
+                        ])
+                        .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
+                    (Some(mask), None) => model
+                        .decoder
+                        .run(ort::inputs![
+                            dec_ids_name.as_str() => ids_tensor,
+                            dec_enc_name.as_str() => &enc_tensor,
+                            "encoder_attention_mask" => mask
+                        ])
+                        .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
+                    (None, Some(cb)) => model
+                        .decoder
+                        .run(ort::inputs![
+                            dec_ids_name.as_str() => ids_tensor,
+                            dec_enc_name.as_str() => &enc_tensor,
+                            "use_cache_branch" => cb
+                        ])
+                        .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
+                    (None, None) => model
+                        .decoder
+                        .run(ort::inputs![
+                            dec_ids_name.as_str() => ids_tensor,
+                            dec_enc_name.as_str() => &enc_tensor
+                        ])
+                        .map_err(|e| format!("Falha no decoder ONNX: {e}"))?,
+                };
+
+                let (shape, slice) = dec_outputs[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| format!("Saida logits invalida: {e}"))?;
+                let vocab_size = shape[shape.len() - 1] as usize;
+                let start = (seq_len - 1) * vocab_size;
+                let step_logits = &slice[start..start + vocab_size];
+
+                let top_k = top_k_log_probs(step_logits, BEAM_WIDTH);
+                let best_lp = top_k.first().map(|&(_, lp)| lp).unwrap_or(-10.0);
+
+                for (rank, &(tok_idx, lp)) in top_k.iter().enumerate() {
+                    // Adaptive pruning: only branch beyond top-1 when genuinely uncertain
+                    if rank > 0 && lp < best_lp - BEAM_PRUNE_MARGIN {
+                        break;
+                    }
+                    let next_id = tok_idx as i64;
+                    if next_id == profile.eos_id {
+                        let mut done = beam.clone();
+                        done.finished = true;
+                        finished.push(done);
+                        continue;
+                    }
+                    let prev_tok = beam.tokens.last().copied();
+                    let repeat_run = if prev_tok == Some(next_id) {
+                        beam.repeat_run + 1
+                    } else {
+                        0
+                    };
+                    if repeat_run >= 12 {
+                        let mut done = beam.clone();
+                        done.finished = true;
+                        finished.push(done);
+                        continue;
+                    }
+                    let mut next_tokens = beam.tokens.clone();
+                    next_tokens.push(next_id);
+                    next_candidates.push(StatelessBeam {
+                        tokens: next_tokens,
+                        log_prob_sum: beam.log_prob_sum + lp,
+                        prob_count: beam.prob_count + 1,
+                        repeat_run,
+                        finished: false,
+                    });
+                }
+            }
+
+            next_candidates.sort_by(|a, b| {
+                let sa = a.log_prob_sum / (a.prob_count.max(1) as f64);
+                let sb = b.log_prob_sum / (b.prob_count.max(1) as f64);
+                sb.total_cmp(&sa)
+            });
+            next_candidates.truncate(BEAM_WIDTH);
+            active = next_candidates;
+
+            if finished.len() >= BEAM_WIDTH {
+                let worst_fin = finished
+                    .iter()
+                    .map(|b| b.log_prob_sum / (b.prob_count.max(1) as f64))
+                    .fold(f64::INFINITY, f64::min);
+                let best_act = active
+                    .first()
+                    .map(|b| b.log_prob_sum / (b.prob_count.max(1) as f64))
+                    .unwrap_or(f64::NEG_INFINITY);
+                if best_act < worst_fin - 0.5 {
+                    break;
+                }
+            }
+        }
+
+        let mut all_beams = finished;
+        all_beams.extend(active);
+        all_beams.sort_by(|a, b| {
+            let sa = a.log_prob_sum / (a.prob_count.max(1) as f64);
+            let sb = b.log_prob_sum / (b.prob_count.max(1) as f64);
+            sb.total_cmp(&sa)
+        });
+        let packed: Vec<(Vec<i64>, f64, usize)> = all_beams
+            .into_iter()
+            .map(|b| (b.tokens, b.log_prob_sum, b.prob_count))
+            .collect();
+        Ok(finalize_beams(packed, model, profile))
     }
 
     fn present_output_to_past_input(out_name: &str) -> String {
@@ -653,7 +780,18 @@ mod ort_impl {
         profile: ModelProfile,
         dec_ids_name: &str,
         dec_enc_name: &str,
-    ) -> Result<(String, f32), String> {
+    ) -> Result<Vec<crate::hwr::cas_reranker::BeamCandidate>, String> {
+        type KvSnapshot = HashMap<String, (Vec<usize>, Vec<f32>)>;
+
+        #[derive(Clone)]
+        struct KvBeam {
+            tokens: Vec<i64>,
+            log_prob_sum: f64,
+            prob_count: usize,
+            repeat_run: usize,
+            kv: KvSnapshot,
+        }
+
         let dec0_input_names: Vec<String> = model
             .decoder
             .inputs()
@@ -682,13 +820,6 @@ mod ort_impl {
             .map(|o| o.name().to_string())
             .collect();
 
-        let mut token_ids: Vec<i64> = vec![profile.decoder_start_id];
-        let mut log_prob_sum = 0.0_f64;
-        let mut prob_count = 0usize;
-        let mut repeat_run = 0usize;
-        let mut prev_emitted: Option<i64> = None;
-
-        // Step 0: non-cached prompt step producing logits + initial KV states
         let step0_ids = Tensor::from_array(([1usize, 1], vec![profile.decoder_start_id]))
             .map_err(|e| format!("Shape step0 input_ids: {e}"))?;
         let cache_false_tensor = Tensor::from_array(([1usize], vec![false]))
@@ -696,9 +827,10 @@ mod ort_impl {
         let cache_true_tensor = Tensor::from_array(([1usize], vec![true]))
             .map_err(|e| format!("Shape use_cache_branch: {e}"))?;
 
-        let mut kv_cache: HashMap<String, ort::value::Tensor<f32>> =
-            HashMap::with_capacity(dec0_output_names.len());
-        let mut current_id: i64;
+        let mut active: Vec<KvBeam> = Vec::with_capacity(BEAM_WIDTH);
+        let mut finished: Vec<(Vec<i64>, f64, usize)> = Vec::with_capacity(BEAM_WIDTH);
+
+        // Step 0: non-cached prompt step producing logits + initial KV states
         {
             let mut step0_inputs: Vec<(std::borrow::Cow<'_, str>, ort::session::SessionInputValue<'_>)> =
                 Vec::with_capacity(dec0_input_names.len());
@@ -727,125 +859,164 @@ mod ort_impl {
                 .try_extract_tensor::<f32>()
                 .map_err(|e| format!("Saida logits invalida em step0: {e}"))?;
             let vocab_size = shape[shape.len() - 1] as usize;
-            let (best_id, prob) = argmax_and_softmax_prob(&slice[..vocab_size]);
-            current_id = best_id as i64;
+            let top_k = top_k_log_probs(&slice[..vocab_size], BEAM_WIDTH);
+            let best_lp = top_k.first().map(|&(_, lp)| lp).unwrap_or(-10.0);
 
-            if current_id != profile.eos_id {
-                log_prob_sum += (prob as f64 + 1e-8).ln();
-                prob_count += 1;
-                prev_emitted = Some(current_id);
-                token_ids.push(current_id);
+            let mut base_kv: KvSnapshot = HashMap::with_capacity(dec0_output_names.len());
+            for k in 1..dec0_output_names.len() {
+                let (kv_shape, kv_slice) = step0_out[k]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| format!("Saida KV invalida em {}: {e}", dec0_output_names[k]))?;
+                let dims: Vec<usize> = kv_shape.iter().map(|&d| d.max(0) as usize).collect();
+                let key = present_output_to_past_input(&dec0_output_names[k]);
+                base_kv.insert(key, (dims, kv_slice.to_vec()));
+            }
 
-                for k in 1..dec0_output_names.len() {
-                    let (kv_shape, kv_slice) = step0_out[k]
-                        .try_extract_tensor::<f32>()
-                        .map_err(|e| format!("Saida KV invalida em {}: {e}", dec0_output_names[k]))?;
-                    let dims: Vec<usize> = kv_shape.iter().map(|&d| d.max(0) as usize).collect();
-                    let kv_tensor = Tensor::from_array((dims, kv_slice.to_vec()))
-                        .map_err(|e| format!("Erro tensor KV: {e}"))?;
-                    let key = present_output_to_past_input(&dec0_output_names[k]);
-                    kv_cache.insert(key, kv_tensor);
+            for (rank, &(tok_idx, lp)) in top_k.iter().enumerate() {
+                if rank > 0 && lp < best_lp - BEAM_PRUNE_MARGIN {
+                    break;
+                }
+                let next_id = tok_idx as i64;
+                if next_id == profile.eos_id {
+                    finished.push((vec![profile.decoder_start_id], 0.0, 0));
+                } else {
+                    active.push(KvBeam {
+                        tokens: vec![profile.decoder_start_id, next_id],
+                        log_prob_sum: lp,
+                        prob_count: 1,
+                        repeat_run: 0,
+                        kv: base_kv.clone(),
+                    });
                 }
             }
         }
 
-        if current_id != profile.eos_id {
-            for _ in 1..MAX_DECODE_TOKENS {
+        // Steps 1..MAX_DECODE_TOKENS: KV-cached Beam Search
+        for _ in 1..MAX_DECODE_TOKENS {
+            if active.is_empty() {
+                break;
+            }
+            let mut next_candidates: Vec<KvBeam> = Vec::with_capacity(active.len() * BEAM_WIDTH);
+
+            for beam in &active {
+                let current_id = *beam.tokens.last().unwrap_or(&profile.decoder_start_id);
                 let ids_tensor = Tensor::from_array(([1usize, 1], vec![current_id]))
                     .map_err(|e| format!("Shape step input_ids: {e}"))?;
 
-                let mut next_updates: Vec<(String, ort::value::Tensor<f32>)> =
-                    Vec::with_capacity(past_output_names.len());
-                let next_best: (i64, f32);
-                {
-                    let mut step_inputs: Vec<(
-                        std::borrow::Cow<'_, str>,
-                        ort::session::SessionInputValue<'_>,
-                    )> = Vec::with_capacity(past_input_names.len());
+                let mut kv_tensors: HashMap<String, ort::value::Tensor<f32>> =
+                    HashMap::with_capacity(beam.kv.len());
+                for (k, (dims, data)) in &beam.kv {
+                    let t = Tensor::from_array((dims.clone(), data.clone()))
+                        .map_err(|e| format!("Erro tensor KV: {e}"))?;
+                    kv_tensors.insert(k.clone(), t);
+                }
 
-                    for name in &past_input_names {
-                        if name == dec_ids_name {
-                            step_inputs.push((name.as_str().into(), (&ids_tensor).into()));
-                        } else if name == dec_enc_name {
-                            step_inputs.push((name.as_str().into(), enc_tensor.into()));
-                        } else if name == "encoder_attention_mask" {
-                            if let Some(mask) = mask_tensor {
-                                step_inputs.push((name.as_str().into(), mask.into()));
-                            }
-                        } else if name == "use_cache_branch" {
-                            step_inputs.push((name.as_str().into(), (&cache_true_tensor).into()));
-                        } else if let Some(cached) = kv_cache.get(name) {
-                            step_inputs.push((name.as_str().into(), cached.into()));
-                        } else {
-                            return Err(format!("Entrada KV ausente no decoder_with_past: {name}"));
+                let mut step_inputs: Vec<(
+                    std::borrow::Cow<'_, str>,
+                    ort::session::SessionInputValue<'_>,
+                )> = Vec::with_capacity(past_input_names.len());
+                for name in &past_input_names {
+                    if name == dec_ids_name {
+                        step_inputs.push((name.as_str().into(), (&ids_tensor).into()));
+                    } else if name == dec_enc_name {
+                        step_inputs.push((name.as_str().into(), enc_tensor.into()));
+                    } else if name == "encoder_attention_mask" {
+                        if let Some(mask) = mask_tensor {
+                            step_inputs.push((name.as_str().into(), mask.into()));
                         }
-                    }
-
-                    let step_out = past_decoder
-                        .run(step_inputs)
-                        .map_err(|e| format!("Falha no decoder_with_past ONNX: {e}"))?;
-
-                    let (shape, slice) = step_out[0]
-                        .try_extract_tensor::<f32>()
-                        .map_err(|e| format!("Saida logits invalida em step: {e}"))?;
-                    let vocab_size = shape[shape.len() - 1] as usize;
-                    let (best_id, prob) = argmax_and_softmax_prob(&slice[..vocab_size]);
-                    next_best = (best_id as i64, prob);
-
-                    if next_best.0 != profile.eos_id {
-                        for k in 1..past_output_names.len() {
-                            let (kv_shape, kv_slice) =
-                                step_out[k].try_extract_tensor::<f32>().map_err(|e| {
-                                    format!("Saida KV invalida em {}: {e}", past_output_names[k])
-                                })?;
-                            let dims: Vec<usize> =
-                                kv_shape.iter().map(|&d| d.max(0) as usize).collect();
-                            let kv_tensor = Tensor::from_array((dims, kv_slice.to_vec()))
-                                .map_err(|e| format!("Erro tensor KV: {e}"))?;
-                            let key = present_output_to_past_input(&past_output_names[k]);
-                            next_updates.push((key, kv_tensor));
-                        }
+                    } else if name == "use_cache_branch" {
+                        step_inputs.push((name.as_str().into(), (&cache_true_tensor).into()));
+                    } else if let Some(cached) = kv_tensors.get(name) {
+                        step_inputs.push((name.as_str().into(), cached.into()));
+                    } else {
+                        return Err(format!("Entrada KV ausente no decoder_with_past: {name}"));
                     }
                 }
 
-                current_id = next_best.0;
-                if current_id == profile.eos_id {
-                    break;
+                let step_out = past_decoder
+                    .run(step_inputs)
+                    .map_err(|e| format!("Falha no decoder_with_past ONNX: {e}"))?;
+
+                let (shape, slice) = step_out[0]
+                    .try_extract_tensor::<f32>()
+                    .map_err(|e| format!("Saida logits invalida em step: {e}"))?;
+                let vocab_size = shape[shape.len() - 1] as usize;
+                let top_k = top_k_log_probs(&slice[..vocab_size], BEAM_WIDTH);
+                let best_lp = top_k.first().map(|&(_, lp)| lp).unwrap_or(-10.0);
+
+                let mut next_kv = beam.kv.clone();
+                for k in 1..past_output_names.len() {
+                    let (kv_shape, kv_slice) =
+                        step_out[k].try_extract_tensor::<f32>().map_err(|e| {
+                            format!("Saida KV invalida em {}: {e}", past_output_names[k])
+                        })?;
+                    let dims: Vec<usize> = kv_shape.iter().map(|&d| d.max(0) as usize).collect();
+                    let key = present_output_to_past_input(&past_output_names[k]);
+                    next_kv.insert(key, (dims, kv_slice.to_vec()));
                 }
-                if prev_emitted == Some(current_id) {
-                    repeat_run += 1;
-                    if repeat_run >= 12 {
+
+                for (rank, &(tok_idx, lp)) in top_k.iter().enumerate() {
+                    if rank > 0 && lp < best_lp - BEAM_PRUNE_MARGIN {
                         break;
                     }
-                } else {
-                    repeat_run = 0;
+                    let next_id = tok_idx as i64;
+                    if next_id == profile.eos_id {
+                        finished.push((beam.tokens.clone(), beam.log_prob_sum, beam.prob_count));
+                        continue;
+                    }
+                    let repeat_run = if next_id == current_id {
+                        beam.repeat_run + 1
+                    } else {
+                        0
+                    };
+                    if repeat_run >= 12 {
+                        finished.push((beam.tokens.clone(), beam.log_prob_sum, beam.prob_count));
+                        continue;
+                    }
+                    let mut next_tokens = beam.tokens.clone();
+                    next_tokens.push(next_id);
+                    next_candidates.push(KvBeam {
+                        tokens: next_tokens,
+                        log_prob_sum: beam.log_prob_sum + lp,
+                        prob_count: beam.prob_count + 1,
+                        repeat_run,
+                        kv: next_kv.clone(),
+                    });
                 }
-                prev_emitted = Some(current_id);
+            }
 
-                log_prob_sum += (next_best.1 as f64 + 1e-8).ln();
-                prob_count += 1;
-                token_ids.push(current_id);
+            next_candidates.sort_by(|a, b| {
+                let sa = a.log_prob_sum / (a.prob_count.max(1) as f64);
+                let sb = b.log_prob_sum / (b.prob_count.max(1) as f64);
+                sb.total_cmp(&sa)
+            });
+            next_candidates.truncate(BEAM_WIDTH);
+            active = next_candidates;
 
-                for (k, v) in next_updates {
-                    kv_cache.insert(k, v);
+            if finished.len() >= BEAM_WIDTH {
+                let worst_fin = finished
+                    .iter()
+                    .map(|b| b.1 / (b.2.max(1) as f64))
+                    .fold(f64::INFINITY, f64::min);
+                let best_act = active
+                    .first()
+                    .map(|b| b.log_prob_sum / (b.prob_count.max(1) as f64))
+                    .unwrap_or(f64::NEG_INFINITY);
+                if best_act < worst_fin - 0.5 {
+                    break;
                 }
             }
         }
 
-        let confidence = if prob_count > 0 {
-            ((log_prob_sum / prob_count as f64).exp() as f32).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-
-        let raw_text = decode_bpe_tokens(
-            &token_ids[1..],
-            &model.id_to_token,
-            profile.skip_special_max_id,
-            model.is_metaspace_tokenizer,
-        );
-        let latex = sanitize_mfr_output(&raw_text, profile.kind);
-        Ok((latex, confidence))
+        for b in active {
+            finished.push((b.tokens, b.log_prob_sum, b.prob_count));
+        }
+        finished.sort_by(|a, b| {
+            let sa = a.1 / (a.2.max(1) as f64);
+            let sb = b.1 / (b.2.max(1) as f64);
+            sb.total_cmp(&sa)
+        });
+        Ok(finalize_beams(finished, model, profile))
     }
 
     pub(super) enum StrokeSplitPlan {
@@ -1038,30 +1209,53 @@ mod ort_impl {
         StrokeSplitPlan::Single
     }
 
+    #[allow(dead_code)]
     fn argmax_and_softmax_prob(logits: &[f32]) -> (usize, f32) {
-        let mut best_id = 0usize;
-        let mut best_val = f32::NEG_INFINITY;
-        for (idx, &v) in logits.iter().enumerate() {
-            if v > best_val {
-                best_val = v;
-                best_id = idx;
+        let top = top_k_log_probs(logits, 1);
+        if let Some(&(id, lp)) = top.first() {
+            (id, lp.exp() as f32)
+        } else {
+            (0, 0.0)
+        }
+    }
+
+    pub(super) fn top_k_log_probs(logits: &[f32], k: usize) -> Vec<(usize, f64)> {
+        if logits.is_empty() || k == 0 {
+            return Vec::new();
+        }
+        let mut max_val = f32::NEG_INFINITY;
+        for &v in logits {
+            if v.is_finite() && v > max_val {
+                max_val = v;
             }
         }
-        if !best_val.is_finite() {
-            return (best_id, 0.0);
+        if !max_val.is_finite() {
+            return vec![(0, -10.0)];
         }
         let mut sum_exp = 0.0_f64;
         for &v in logits {
             if v.is_finite() {
-                sum_exp += ((v - best_val) as f64).exp();
+                sum_exp += ((v - max_val) as f64).exp();
             }
         }
-        let prob = if sum_exp > 0.0 {
-            (1.0 / sum_exp) as f32
-        } else {
-            0.0
-        };
-        (best_id, prob)
+        let log_z = if sum_exp > 0.0 { sum_exp.ln() } else { 0.0 };
+
+        let mut top: Vec<(usize, f32)> = Vec::with_capacity(k + 1);
+        for (idx, &v) in logits.iter().enumerate() {
+            if !v.is_finite() {
+                continue;
+            }
+            if top.len() < k || v > top.last().unwrap().1 {
+                top.push((idx, v));
+                top.sort_by(|a, b| b.1.total_cmp(&a.1));
+                if top.len() > k {
+                    top.pop();
+                }
+            }
+        }
+        top.into_iter()
+            .map(|(idx, v)| (idx, ((v - max_val) as f64) - log_z))
+            .collect()
     }
 
     fn parse_tokenizer_vocab(tok_raw: &str) -> Result<(HashMap<i64, String>, bool), String> {
@@ -1362,49 +1556,11 @@ mod ort_impl {
             return gray_to_normalized_vec(&vec![1.0_f32; target_w * target_h], profile);
         }
 
-        if profile.direct_resize {
-            // Render proportional high-res strokes cleanly before bilinear fit into 384x384
-            // to preserve thin loops/scripts (prevents dy/dx vertical blobbing).
-            let raw_w = (max_x - min_x).max(1.0);
-            let raw_h = (max_y - min_y).max(1.0);
-            let pad_x = (raw_w * 0.08).max(raw_h * 0.14).max(8.0);
-            let pad_y = (raw_h * 0.12).max(raw_w * 0.04).max(8.0);
-            let padded_w = (raw_w + 2.0 * pad_x).max(raw_h * 0.35);
-            let padded_h = (raw_h + 2.0 * pad_y).max(raw_w * 0.10);
-
-            let max_dim = 768.0_f32;
-            let scale_to_buf = max_dim / padded_w.max(padded_h);
-            let buf_w = ((padded_w * scale_to_buf).round() as usize).clamp(64, 768);
-            let buf_h = ((padded_h * scale_to_buf).round() as usize).clamp(64, 768);
-            let sx = buf_w as f32 / padded_w;
-            let sy = buf_h as f32 / padded_h;
-            let off_x = (padded_w - raw_w) * 0.5;
-            let off_y = (padded_h - raw_h) * 0.5;
-
-            let mut buf = vec![1.0_f32; buf_w * buf_h];
-            let radius = ((buf_h as f32) * 0.011).clamp(1.3, 2.6);
-
-            for s in strokes {
-                if s.is_empty() {
-                    continue;
-                }
-                let mut prev = ((s[0].0 - min_x + off_x) * sx, (s[0].1 - min_y + off_y) * sy);
-                draw_aa_capsule(&mut buf, buf_w, buf_h, prev, prev, radius);
-                for &(x, y) in &s[1..] {
-                    let curr = ((x - min_x + off_x) * sx, (y - min_y + off_y) * sy);
-                    draw_aa_capsule(&mut buf, buf_w, buf_h, prev, curr, radius);
-                    prev = curr;
-                }
-            }
-
-            let resized = resize_bilinear(&buf, buf_w, buf_h, target_w, target_h);
-            return gray_to_normalized_vec(&resized, profile);
-        }
-
-        // Aspect-preserving letterbox path onto clean white canvas (UniMERNet / MathWriting TrOCR / Texify)
+        // Aspect-preserving canonical letterbox path onto clean white canvas
+        // with adaptive brush radius calibrated to typographic median symbol height (`median_h`).
         let mut gray = vec![1.0_f32; target_w * target_h];
-        let pad_x = (target_w as f32 * 0.06).max(10.0);
-        let pad_y = (target_h as f32 * 0.08).max(10.0);
+        let pad_x = (target_w as f32 * 0.07).max(12.0);
+        let pad_y = (target_h as f32 * 0.09).max(12.0);
         let src_w = (max_x - min_x).max(1.0);
         let src_h = (max_y - min_y).max(1.0);
         let avail_w = (target_w as f32 - 2.0 * pad_x).max(1.0);
@@ -1412,7 +1568,9 @@ mod ort_impl {
         let scale = (avail_w / src_w).min(avail_h / src_h);
         let off_x = (target_w as f32 - src_w * scale) * 0.5;
         let off_y = (target_h as f32 - src_h * scale) * 0.5;
-        let radius = ((target_h as f32) * 0.013).max(scale * 1.3).clamp(1.5, 3.4);
+
+        let median_h = crate::hwr::cas_reranker::estimate_typographic_median_height(strokes);
+        let radius = (median_h * scale * 0.055).clamp(1.4, 3.2);
 
         for s in strokes {
             if s.is_empty() {
@@ -1580,6 +1738,26 @@ mod tests {
         let out = recognize_with_ort(dir, &strokes, None).expect("ORT inference should succeed");
         println!("ORT_TEXIFY_RESULT: engine={} latex={:?}", out.engine, out.latex);
         assert_eq!(out.engine, "rust_ort_onnx");
+        assert!(!out.latex.is_empty());
+    }
+
+    #[test]
+    #[ignore]
+    fn test_ort_texteller_real_inference() {
+        let dir = r"C:\Users\Enzo\AppData\Roaming\com.connotes\connotes_app\models\math_hwr_texteller_int8";
+        if !OnnxModelProbe::is_model_available(Some(dir)) {
+            println!("TexTeller INT8 model not downloaded; skipping");
+            return;
+        }
+        let strokes = vec![
+            vec![(20.0, 20.0), (20.0, 90.0)],
+            vec![(50.0, 55.0), (90.0, 55.0)],
+            vec![(70.0, 35.0), (70.0, 75.0)],
+            vec![(115.0, 20.0), (115.0, 90.0)],
+        ];
+        let out = recognize_with_ort(dir, &strokes, None).expect("TexTeller ORT inference should succeed");
+        println!("ORT_TEXTELLER_RESULT: engine={} conf={} latex={:?}", out.engine, out.confidence, out.latex);
+        assert_eq!(out.engine, "rust_ort_texteller");
         assert!(!out.latex.is_empty());
     }
 

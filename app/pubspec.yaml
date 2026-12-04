@@ -41,6 +41,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icons/
+    - assets/models/math_crohme.model
   shaders:
     - shaders/kawase_blur.frag
 
