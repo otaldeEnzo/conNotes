@@ -15,6 +15,7 @@ import '../latex_stem_symbols_palette.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
 import 'cas_card_formatter.dart';
+import 'cas_hwr_alternatives_bar.dart';
 
 /// Popover flutuante Moscaro v2 do Motor CAS Local.
 /// Exibe o LaTeX reconhecido sempre editavel, seletor de operacao,
@@ -213,6 +214,7 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
 
   String _sourceLabel(MathRecognitionResult rec) {
     if (rec.engine == 'hybrid_vision_ai') return 'IA Visual';
+    if (rec.engine == 'rust_ort_online_hmer') return 'Online HMER';
     if (rec.engine == 'rust_ort_texteller') return 'TexTeller INT8';
     if (rec.engine == 'rust_ort_pix2text') return 'Pix2Text MFR';
     if (rec.engine == 'rust_ort_unimernet') return 'UniMERNet';
@@ -427,9 +429,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                             Expanded(
                               child: Text(
                                 _isDownloadingOnnx
-                                    ? (_downloadStatus ?? 'Baixando Pix2Text MFR...')
+                                    ? (_downloadStatus ?? 'Baixando TexTeller INT8...')
                                     : (_downloadStatus ??
-                                        'Modelo Pix2Text MFR 1.5 (~120 MB, manuscrito + PDF)'),
+                                        'Modelo TexTeller INT8 (~285 MB, manuscrito + PDF)'),
                                 style: TextStyle(
                                   color: MoscaroTokens.textSecondary,
                                   fontSize: 11,
@@ -581,6 +583,22 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                           ),
                   ),
                 ),
+
+                if (widget.recognition.alternatives.isNotEmpty)
+                  CasHwrAlternativesBar(
+                    activeLatex: _exprController.text,
+                    primaryLatex: widget.recognition.latex,
+                    alternatives: widget.recognition.alternatives,
+                    accent: accent,
+                    isLight: isLight,
+                    onSelect: (selectedLatex) {
+                      setState(() {
+                        _exprController.text = selectedLatex;
+                        _isEditingExpr = false;
+                      });
+                      _solveNow();
+                    },
+                  ),
 
                 if (_showLatexPalette) ...[
                   const SizedBox(height: 8),
@@ -894,6 +912,52 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     );
   }
 
+  String _formatFriendlyCasError(String raw) {
+    var msg = raw.trim();
+    if (msg.isEmpty) return 'Nao foi possivel interpretar a expressao.';
+
+    const tokenLabels = <String, String>{
+      'LBracket': '"["',
+      'RBracket': '"]"',
+      'LBrace': '"{"',
+      'RBrace': '"}"',
+      'LParen': '"("',
+      'RParen': '")"',
+      'Plus': '"+"',
+      'Minus': '"-"',
+      'Star': '"*"',
+      'Slash': '"/"',
+      'Caret': '"^"',
+      'Eq': '"="',
+      'Comma': '","',
+      'Semicolon': '";"',
+      'Pipe': '"|"',
+    };
+
+    msg = msg.replaceAllMapped(RegExp(r'Some\(([^)]+)\)'), (m) => m.group(1)!);
+    msg = msg.replaceAllMapped(RegExp(r'Ident\("([^"]+)"\)'), (m) => '"${m.group(1)}"');
+    msg = msg.replaceAllMapped(RegExp(r'Num\(([^)]+)\)'), (m) => m.group(1)!);
+    for (final entry in tokenLabels.entries) {
+      msg = msg.replaceAll(entry.key, entry.value);
+    }
+
+    if (msg.startsWith('Token inesperado proximo a ')) {
+      final tok = msg.substring('Token inesperado proximo a '.length);
+      return 'Sintaxe invalida proximo a $tok. Toque na formula acima para ajustar.';
+    }
+    if (msg.startsWith('Esperado ')) {
+      return '$msg. Verifique se todos os parenteses e chaves estao fechados.';
+    }
+    if (msg.contains('Fim inesperado da expressao')) {
+      return 'Expressao incompleta — verifique o final da formula.';
+    }
+    if (msg.startsWith('Caractere nao suportado:')) {
+      final ch = msg.substring('Caractere nao suportado:'.length).trim();
+      return 'Simbolo $ch nao suportado no calculo. Remova ou substitua na formula acima.';
+    }
+    return msg;
+  }
+
   Widget _buildResultBody(CasSolveResult? res, Color accent) {
     if (res == null) {
       return Text(
@@ -903,7 +967,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     }
     if (!res.success) {
       return Text(
-        res.error ?? 'Nao foi possivel resolver a expressao.',
+        _formatFriendlyCasError(
+          res.error ?? 'Nao foi possivel resolver a expressao.',
+        ),
         style: TextStyle(
           color: MoscaroTokens.auroraAmber,
           fontSize: 12,

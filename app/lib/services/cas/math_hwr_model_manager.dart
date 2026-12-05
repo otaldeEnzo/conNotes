@@ -8,6 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 /// Perfis de modelos ONNX offline suportados para HWR matematico.
 enum MathHwrModelProfile {
+  /// Online Stroke-Transformer INT8 (Fase 4): inferencia vetorial direta (< 40 ms, ~20 MB).
+  onlineStrokeTransformer,
+
   /// TexTeller INT8 (Apache-2.0): especializado em matematica manuscrita + impressa (448x448 grayscale).
   handwrittenTexTellerInt8,
 
@@ -55,6 +58,17 @@ class MathHwrModelManager {
   static const Duration _chunkTimeout = Duration(seconds: 120);
 
   static const Map<MathHwrModelProfile, _ModelProfileSpec> _specs = {
+    MathHwrModelProfile.onlineStrokeTransformer: _ModelProfileSpec(
+      subdir: 'models/math_hwr_online_stroke',
+      rustProfileName: 'online_stroke_transformer',
+      displayName: 'Online Stroke-Transformer INT8',
+      license: 'MIT',
+      files: [
+        _ModelFileSpec(fileName: 'online_encoder.onnx', url: ''),
+        _ModelFileSpec(fileName: 'online_decoder.onnx', url: ''),
+        _ModelFileSpec(fileName: 'tokenizer.json', url: ''),
+      ],
+    ),
     MathHwrModelProfile.handwrittenTexTellerInt8: _ModelProfileSpec(
       subdir: 'models/math_hwr_texteller_int8',
       rustProfileName: 'texteller',
@@ -150,8 +164,11 @@ class MathHwrModelManager {
     return true;
   }
 
-  /// Verifica se qualquer perfil ONNX valido (manuscrito ou impresso) esta instalado.
+  /// Verifica se qualquer perfil ONNX valido (online, manuscrito ou impresso) esta instalado.
   Future<bool> isOnnxModelInstalled() async {
+    if (await isProfileInstalled(MathHwrModelProfile.onlineStrokeTransformer)) {
+      return true;
+    }
     if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
       return true;
     }
@@ -159,8 +176,13 @@ class MathHwrModelManager {
   }
 
   /// Retorna o melhor diretorio ONNX para tracos manuscritos do canvas:
-  /// prioriza TexTeller INT8 (manuscrito) e cai para Pix2Text-MFR 1.5 se ainda nao baixado.
+  /// prioriza Online Stroke-Transformer (Fase 4), depois TexTeller INT8 e por fim Pix2Text-MFR 1.5.
   Future<String?> getBestModelDirectoryForStrokes() async {
+    if (await isProfileInstalled(MathHwrModelProfile.onlineStrokeTransformer)) {
+      return getModelDirectoryPath(
+        profile: MathHwrModelProfile.onlineStrokeTransformer,
+      );
+    }
     if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
       return getModelDirectoryPath(
         profile: MathHwrModelProfile.handwrittenTexTellerInt8,
@@ -364,6 +386,9 @@ class MathHwrModelManager {
   }
 
   Future<String> statusLabel() async {
+    if (await isProfileInstalled(MathHwrModelProfile.onlineStrokeTransformer)) {
+      return 'Online Stroke-Transformer INT8 Ativo (< 40 ms)';
+    }
     if (await isProfileInstalled(MathHwrModelProfile.handwrittenTexTellerInt8)) {
       return 'TexTeller INT8 Manuscrito Ativo (SHA-256 verificado)';
     }

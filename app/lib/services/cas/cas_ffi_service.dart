@@ -128,6 +128,10 @@ class CasFfiService {
     required Rect canvasBounds,
   }) {
     if (resp != null) {
+      final rawAlts = resp['alternatives'];
+      final alternatives = rawAlts is List
+          ? rawAlts.whereType<String>().where((s) => s.trim().isNotEmpty).toList()
+          : const <String>[];
       return MathRecognitionResult(
         latex: resp['latex'] as String? ?? '',
         confidence: (resp['confidence'] as num?)?.toDouble() ?? 0.5,
@@ -136,6 +140,7 @@ class CasFfiService {
         detectedGeometry: resp['detected_geometry'] as String?,
         canvasBounds: canvasBounds,
         engine: resp['engine'] as String? ?? 'rust_stroke_tier_a',
+        alternatives: alternatives,
         error: resp['error'] as String?,
       );
     }

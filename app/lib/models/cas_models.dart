@@ -121,6 +121,7 @@ class MathRecognitionResult {
   final String? detectedGeometry;
   final Rect canvasBounds;
   final String engine;
+  final List<String> alternatives;
   final String? error;
 
   const MathRecognitionResult({
@@ -131,6 +132,7 @@ class MathRecognitionResult {
     this.detectedGeometry,
     required this.canvasBounds,
     this.engine = 'rust_stroke_tier_a',
+    this.alternatives = const [],
     this.error,
   });
 }

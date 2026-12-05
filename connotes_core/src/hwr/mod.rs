@@ -1,6 +1,7 @@
 pub mod cas_reranker;
 pub mod cell_recognizer;
 pub mod draculae;
+pub mod online_stroke_onnx;
 pub mod onnx_backend;
 pub mod stroke_recognizer;
 pub mod stroke_segmenter;
@@ -62,7 +63,23 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
         .map(|s| s.iter().map(|p| (p[0], p[1])).collect())
         .collect();
 
-    // 1. Prefer local ONNX end-to-end math model (e.g. Pix2Text-MFR 1.5) when installed
+    // 0. Prefer Online Stroke-Transformer ONNX (Phase 4, < 40 ms) when installed for vector strokes
+    if !converted.is_empty()
+        && online_stroke_onnx::is_online_model_available(req.model_dir.as_deref())
+    {
+        #[cfg(feature = "hwr-onnx")]
+        if let Some(dir) = &req.model_dir {
+            match online_stroke_onnx::recognize_online_with_ort(dir, &converted) {
+                Ok(out) if !out.latex.is_empty() => return out,
+                Ok(_) => {}
+                Err(internal_err) => {
+                    eprintln!("[connotes_hwr] Online HMER ORT error: {internal_err}");
+                }
+            }
+        }
+    }
+
+    // 1. Prefer local ONNX end-to-end math model (e.g. TexTeller INT8 / Pix2Text-MFR 1.5) when installed
     if OnnxModelProbe::is_model_available(req.model_dir.as_deref()) {
         #[cfg(feature = "hwr-onnx")]
         if let Some(dir) = &req.model_dir {
@@ -81,6 +98,7 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
                             detected_degrees: false,
                             detected_geometry: None,
                             engine: "rust_ort_onnx_error".to_string(),
+                            alternatives: Vec::new(),
                             error: Some(
                                 "Nao foi possivel executar o modelo ONNX local. Voce pode digitar ou ajustar a expressao manualmente."
                                     .to_string(),
@@ -108,6 +126,7 @@ pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
             detected_degrees: false,
             detected_geometry: None,
             engine: "onnx_required".to_string(),
+            alternatives: Vec::new(),
             error: Some(
                 "Baixe o modelo ONNX offline acima para ler equacoes em imagens e PDFs."
                     .to_string(),
@@ -128,6 +147,7 @@ pub fn recognize_formula_draculae(strokes: &[Vec<(f32, f32)>]) -> HwrOutput {
         detected_degrees: parsed.detected_degrees,
         detected_geometry: None,
         engine: "rust_draculae_v2".to_string(),
+        alternatives: Vec::new(),
         error: None,
     }
 }
@@ -139,6 +159,7 @@ fn error_output(msg: &str) -> HwrOutput {
         detected_degrees: false,
         detected_geometry: None,
         engine: "validation_error".to_string(),
+        alternatives: Vec::new(),
         error: Some(msg.to_string()),
     }
 }

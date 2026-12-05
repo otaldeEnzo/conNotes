@@ -62,6 +62,7 @@ impl StrokeBox {
         (self.max_y - self.min_y).max(1.0)
     }
 
+    #[allow(dead_code)]
     fn cx(&self) -> f32 {
         0.5 * (self.min_x + self.max_x)
     }
@@ -372,6 +373,26 @@ fn score_candidate(cand: &BeamCandidate, topo: &StrokeTopology, is_repaired: boo
     score
 }
 
+/// Separates fused integral differentials (`\int xdx` -> `\int x \, dx`, `tdt` -> `t \, dt`)
+/// so the CAS parser always recognizes the differential variable instead of multiplying by `d`.
+pub fn normalize_fused_integral_differential(latex: &str) -> String {
+    let trimmed = latex.trim();
+    if !trimmed.contains(r"\int") && !trimmed.contains(r"\oint") {
+        return trimmed.to_string();
+    }
+    for var in ['x', 't', 'y', 'u', 'z'] {
+        let fused = format!("{var}d{var}");
+        if let Some(prefix) = trimmed.strip_suffix(&fused) {
+            let boundary_ok = prefix.is_empty()
+                || prefix.ends_with(|c: char| !c.is_ascii_alphabetic());
+            if boundary_ok {
+                return format!("{prefix}{var} \\, d{var}");
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
 /// Reranks ONNX Beam Search hypotheses using CAS parser validation and stroke topology.
 pub fn rerank_beam_candidates(
     candidates: &[BeamCandidate],
@@ -390,7 +411,7 @@ pub fn rerank_beam_candidates(
     let mut seen: HashSet<String> = HashSet::new();
 
     for c in candidates {
-        let trimmed = c.latex.trim().to_string();
+        let trimmed = normalize_fused_integral_differential(&c.latex);
         if !trimmed.is_empty() && seen.insert(trimmed.clone()) {
             pool.push((
                 BeamCandidate {
@@ -539,6 +560,18 @@ mod tests {
         assert_eq!(
             res.best_latex,
             r"\begin{vmatrix} 2 & 3 \\ 4 & 5 \end{vmatrix}"
+        );
+    }
+
+    #[test]
+    fn normalizes_fused_integral_differentials_xdx_and_tdt() {
+        assert_eq!(
+            normalize_fused_integral_differential(r"\int xdx"),
+            r"\int x \, dx"
+        );
+        assert_eq!(
+            normalize_fused_integral_differential(r"\int_{-1}^{1} \frac{1}{(t^2+1)^{3/2}} tdt"),
+            r"\int_{-1}^{1} \frac{1}{(t^2+1)^{3/2}} t \, dt"
         );
     }
 }

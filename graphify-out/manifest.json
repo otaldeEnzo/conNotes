@@ -14088,21 +14088,21 @@
     "semantic_hash": ""
   },
   "app/lib/models/cas_models.dart": {
-    "mtime": 1795153953.939677,
-    "seen": 1795154279.6588008,
-    "ast_hash": "ab6fbaec823bd82e613f26d6cdba9750",
+    "mtime": 1796428070.7982798,
+    "seen": 1796428286.6299806,
+    "ast_hash": "de5d84de97fb01705bc9493a3fbcf392",
     "semantic_hash": ""
   },
   "app/lib/services/cas/cas_ffi_service.dart": {
-    "mtime": 1796423369.1181326,
-    "seen": 1796423509.7750862,
-    "ast_hash": "8c2e5249cb131c8b6b85ff95218626e0",
+    "mtime": 1796428070.9367518,
+    "seen": 1796428286.630028,
+    "ast_hash": "05df03e67e17dedf9b5dce414651c228",
     "semantic_hash": ""
   },
   "app/lib/services/cas/math_hwr_model_manager.dart": {
-    "mtime": 1796427386.623066,
-    "seen": 1796427410.4469972,
-    "ast_hash": "94b9b087fbfde496a148996615d3df79",
+    "mtime": 1796431508.4577835,
+    "seen": 1796431686.2239132,
+    "ast_hash": "1271586c4b1cf23a50d63da5de4bec50",
     "semantic_hash": ""
   },
   "app/lib/services/cas/math_region_recognizer_service.dart": {
@@ -14118,9 +14118,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_solver_popover.dart": {
-    "mtime": 1796423418.6567984,
-    "seen": 1796423509.7752254,
-    "ast_hash": "c9267b5d6abd80bbdf377855936b964d",
+    "mtime": 1796431508.6034944,
+    "seen": 1796431686.2241793,
+    "ast_hash": "c8f60dbaca5cc8f5d3b25012647b5854",
     "semantic_hash": ""
   },
   "app/test/cas_solver_test.dart": {
@@ -14184,21 +14184,21 @@
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/mod.rs": {
-    "mtime": 1796422422.1725602,
-    "seen": 1796423084.446317,
-    "ast_hash": "43452076afa83d44353f4b7afd306737",
+    "mtime": 1796431508.3117518,
+    "seen": 1796431686.224649,
+    "ast_hash": "64fbeb6215474fddb621be07edf8632a",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/onnx_backend.rs": {
-    "mtime": 1796427250.2536967,
-    "seen": 1796427410.4474618,
-    "ast_hash": "7541e0ccdbf1ee185810c309758e07c3",
+    "mtime": 1796431583.9119165,
+    "seen": 1796431686.224656,
+    "ast_hash": "74fad80e7ab311e0b809c43cece9d36a",
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/stroke_recognizer.rs": {
-    "mtime": 1795151413.659086,
-    "seen": 1795151978.6334858,
-    "ast_hash": "58847175de5c24796f655aeb946f4bca",
+    "mtime": 1796428047.4934278,
+    "seen": 1796428286.6305268,
+    "ast_hash": "354b1d6a7bcc3f95be76fec69a55a5dd",
     "semantic_hash": ""
   },
   "connotes_core/src/cas/complex.rs": {
@@ -14370,9 +14370,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796427181.733403,
-    "seen": 1796427410.4468825,
-    "ast_hash": "e0db95e932f5f275856a18ff6bfa99c0",
+    "mtime": 1796431376.2576413,
+    "seen": 1796431686.223694,
+    "ast_hash": "6bc7401b1642b6b7c94c5adacb600a15",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -14862,9 +14862,27 @@
     "semantic_hash": ""
   },
   "connotes_core/src/hwr/cas_reranker.rs": {
-    "mtime": 1796423290.6288025,
-    "seen": 1796423509.7755456,
-    "ast_hash": "3c1343dca4cc0142290cf9f89b93ba6a",
+    "mtime": 1796428047.244517,
+    "seen": 1796428286.630516,
+    "ast_hash": "1a83c94fe2f3ff4b6db4d4e629da8e8e",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/cas/cas_hwr_alternatives_bar.dart": {
+    "mtime": 1796428197.9204144,
+    "seen": 1796428286.6301668,
+    "ast_hash": "2bb62eff50400ae13705228c1861b508",
+    "semantic_hash": ""
+  },
+  "connotes_core/scripts/train_online_hmer_onnx.py": {
+    "mtime": 1796431474.1007445,
+    "seen": 1796431686.2245958,
+    "ast_hash": "4e089d309600b0189424602900f00fec",
+    "semantic_hash": ""
+  },
+  "connotes_core/src/hwr/online_stroke_onnx.rs": {
+    "mtime": 1796431584.0740597,
+    "seen": 1796431686.2246523,
+    "ast_hash": "c8436a6a57f63a65e2d6708e8fcfe395",
     "semantic_hash": ""
   }
 }

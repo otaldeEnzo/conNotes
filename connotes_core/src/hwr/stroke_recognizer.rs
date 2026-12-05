@@ -73,6 +73,7 @@ pub fn recognize_strokes(raw_strokes: &[Vec<(f32, f32)>]) -> HwrOutput {
             detected_degrees: false,
             detected_geometry: None,
             engine: "rust_stroke_tier_a".to_string(),
+            alternatives: Vec::new(),
             error: None,
         };
     }
@@ -107,6 +108,7 @@ pub fn recognize_strokes(raw_strokes: &[Vec<(f32, f32)>]) -> HwrOutput {
         detected_degrees,
         detected_geometry,
         engine: "rust_stroke_tier_a".to_string(),
+        alternatives: Vec::new(),
         error: None,
     }
 }

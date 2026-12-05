@@ -11,6 +11,8 @@ pub struct HwrOutput {
     pub detected_degrees: bool,
     pub detected_geometry: Option<String>,
     pub engine: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alternatives: Vec<String>,
     #[serde(default)]
     pub error: Option<String>,
 }
@@ -357,6 +359,10 @@ mod ort_impl {
         Ok(guard)
     }
 
+    pub fn ensure_ort_initialized() -> Result<&'static Environment, String> {
+        get_ort_env()
+    }
+
     pub fn recognize_with_ort(
         model_dir: &str,
         strokes: &[Vec<(f32, f32)>],
@@ -405,6 +411,7 @@ mod ort_impl {
                 detected_degrees,
                 detected_geometry: None,
                 engine: profile.engine_name.to_string(),
+                alternatives: reranked.alternatives,
                 error: None,
             });
         }
@@ -415,7 +422,7 @@ mod ort_impl {
             .as_mut()
             .ok_or_else(|| "Modelo ONNX nao carregado".to_string())?;
 
-        let (latex, confidence) = match split_plan {
+        let (latex, confidence, alternatives) = match split_plan {
             StrokeSplitPlan::Single => {
                 let pixel_vec = rasterize_strokes_for_model(strokes, profile);
                 let beams = run_single_ort_inference(
@@ -427,7 +434,7 @@ mod ort_impl {
                     pixel_vec,
                 )?;
                 let reranked = crate::hwr::cas_reranker::rerank_beam_candidates(&beams, strokes);
-                (reranked.best_latex, reranked.confidence)
+                (reranked.best_latex, reranked.confidence, reranked.alternatives)
             }
             StrokeSplitPlan::Equation(lhs_strokes, rhs_strokes) => {
                 let lhs_px = rasterize_strokes_for_model(&lhs_strokes, profile);
@@ -454,13 +461,25 @@ mod ort_impl {
                 let rhs_tex = rhs_res.best_latex;
                 let combined = match (lhs_tex.is_empty(), rhs_tex.is_empty()) {
                     (false, false) => format!("{lhs_tex} = {rhs_tex}"),
-                    (false, true) => lhs_tex,
-                    (true, false) => rhs_tex,
+                    (false, true) => lhs_tex.clone(),
+                    (true, false) => rhs_tex.clone(),
                     (true, true) => String::new(),
                 };
+                let mut eq_alts = Vec::new();
+                if !rhs_tex.is_empty() {
+                    for alt_lhs in lhs_res.alternatives.iter().take(2) {
+                        eq_alts.push(format!("{alt_lhs} = {rhs_tex}"));
+                    }
+                }
+                if !lhs_tex.is_empty() {
+                    for alt_rhs in rhs_res.alternatives.iter().take(1) {
+                        eq_alts.push(format!("{lhs_tex} = {alt_rhs}"));
+                    }
+                }
                 (
                     combined,
                     (0.5_f32 * (lhs_res.confidence + rhs_res.confidence)).clamp(0.0, 1.0),
+                    eq_alts,
                 )
             }
             StrokeSplitPlan::Chunks(chunks) => {
@@ -487,7 +506,7 @@ mod ort_impl {
                 } else {
                     (conf_sum / parts.len() as f32).clamp(0.0, 1.0)
                 };
-                (parts.join(" "), conf)
+                (parts.join(" "), conf, Vec::new())
             }
         };
         let detected_degrees = latex.contains(r"\circ") || latex.contains('°');
@@ -498,6 +517,7 @@ mod ort_impl {
             detected_degrees,
             detected_geometry: None,
             engine: profile.engine_name.to_string(),
+            alternatives,
             error: None,
         })
     }
@@ -1713,7 +1733,7 @@ mod ort_impl {
 }
 
 #[cfg(feature = "hwr-onnx")]
-pub use ort_impl::recognize_with_ort;
+pub use ort_impl::{ensure_ort_initialized, recognize_with_ort};
 
 #[cfg(all(test, feature = "hwr-onnx"))]
 mod tests {
