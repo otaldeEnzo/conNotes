@@ -62,6 +62,9 @@ pub fn try_evaluate_linalg(
         }
         Expr::Func(name, args) => match name.as_str() {
             "det" if args.len() == 1 => Some(eval_det(&args[0], angle_mode, steps)),
+            "abs" if args.len() == 1 && is_matrix_expr(&args[0]) => {
+                Some(eval_det(&args[0], angle_mode, steps))
+            }
             "inv" if args.len() == 1 => Some(eval_inv(&args[0], angle_mode, steps)),
             "transpose" | "T" if args.len() == 1 => Some(eval_transpose(&args[0], angle_mode, steps)),
             "trace" | "tr" if args.len() == 1 => Some(eval_trace(&args[0], angle_mode, steps)),
@@ -78,6 +81,18 @@ pub fn try_evaluate_linalg(
             }
             _ => None,
         },
+        Expr::Neg(inner) => try_evaluate_linalg(inner, angle_mode, steps).map(|res| {
+            res.map(|mut r| {
+                r.latex = format!(r"-\left({}\right)", r.latex);
+                r.plain = format!("-({})", r.plain);
+                if let Some(nv) = r.numeric_value.take() {
+                    if let Ok(v) = nv.parse::<f64>() {
+                        r.numeric_value = Some(format_clean_float(-v));
+                    }
+                }
+                r
+            })
+        }),
         _ => None,
     }
 }
@@ -364,23 +379,104 @@ fn eval_vector_angle(
 }
 
 fn eval_det(arg: &Expr, angle_mode: AngleMode, steps: &mut StepRecorder) -> Result<CasLinalgResult, String> {
-    let m = eval_matrix_nums(arg, angle_mode)?;
-    let n = m.len();
-    if n != m[0].len() {
-        return Err("Determinante requer matriz quadrada".to_string());
+    if let Ok(m) = eval_matrix_nums(arg, angle_mode) {
+        let n = m.len();
+        if n != m[0].len() {
+            return Err("Determinante requer matriz quadrada".to_string());
+        }
+        let det = determinant(&m);
+        let s = format_clean_float(det);
+        if n == 2 {
+            steps.push(
+                "Determinante 2x2",
+                format!(
+                    r"\det(M) = ({})({}) - ({})({}) = {s}",
+                    format_clean_float(m[0][0]),
+                    format_clean_float(m[1][1]),
+                    format_clean_float(m[0][1]),
+                    format_clean_float(m[1][0]),
+                ),
+                "Produto da diagonal principal menos diagonal secundaria",
+            );
+        } else if n == 3 {
+            let c0 = m[1][1] * m[2][2] - m[1][2] * m[2][1];
+            let c1 = m[1][0] * m[2][2] - m[1][2] * m[2][0];
+            let c2 = m[1][0] * m[2][1] - m[1][1] * m[2][0];
+            steps.push(
+                "Expansao por Cofatores (3x3)",
+                format!(
+                    r"\det(M) = ({})({}) - ({})({}) + ({})({}) = {s}",
+                    format_clean_float(m[0][0]),
+                    format_clean_float(c0),
+                    format_clean_float(m[0][1]),
+                    format_clean_float(c1),
+                    format_clean_float(m[0][2]),
+                    format_clean_float(c2),
+                ),
+                "Expansao de Laplace pela primeira linha",
+            );
+        } else {
+            steps.push(
+                format!("Determinante ({n}x{n})"),
+                format!(r"\det(M) = {s}"),
+                "Calculo por eliminacao gaussiana com pivoteamento parcial",
+            );
+        }
+        return Ok(CasLinalgResult {
+            latex: format!(r"\det = {s}"),
+            plain: format!("det = {s}"),
+            numeric_value: Some(s),
+        });
     }
-    let det = determinant(&m);
-    let s = format_clean_float(det);
-    steps.push(
-        "Determinante",
-        format!(r"\det(M) = {s}"),
-        "Calculo por eliminacao gaussiana / cofatores",
-    );
-    Ok(CasLinalgResult {
-        latex: format!(r"\det = {s}"),
-        plain: format!("det = {s}"),
-        numeric_value: Some(s),
-    })
+
+    // Symbolic 2x2 / 3x3 determinant fallback
+    if let Expr::Matrix(rows) = arg {
+        let n = rows.len();
+        if n == 0 || rows.iter().any(|r| r.len() != n) {
+            return Err("Determinante requer matriz quadrada".to_string());
+        }
+        let sym_det = if n == 2 {
+            Expr::sub(
+                Expr::mul(rows[0][0].clone(), rows[1][1].clone()),
+                Expr::mul(rows[0][1].clone(), rows[1][0].clone()),
+            )
+        } else if n == 3 {
+            let c0 = Expr::sub(
+                Expr::mul(rows[1][1].clone(), rows[2][2].clone()),
+                Expr::mul(rows[1][2].clone(), rows[2][1].clone()),
+            );
+            let c1 = Expr::sub(
+                Expr::mul(rows[1][0].clone(), rows[2][2].clone()),
+                Expr::mul(rows[1][2].clone(), rows[2][0].clone()),
+            );
+            let c2 = Expr::sub(
+                Expr::mul(rows[1][0].clone(), rows[2][1].clone()),
+                Expr::mul(rows[1][1].clone(), rows[2][0].clone()),
+            );
+            Expr::add(
+                Expr::sub(
+                    Expr::mul(rows[0][0].clone(), c0),
+                    Expr::mul(rows[0][1].clone(), c1),
+                ),
+                Expr::mul(rows[0][2].clone(), c2),
+            )
+        } else {
+            return Err("Determinante simbolico suportado apenas para matrizes 2x2 e 3x3".to_string());
+        };
+        let simplified = crate::cas::algebra::simplify(&sym_det, angle_mode, steps);
+        steps.push(
+            format!("Determinante simbolico ({n}x{n})"),
+            simplified.to_latex(),
+            "Expansao simbolica por cofatores",
+        );
+        return Ok(CasLinalgResult {
+            latex: simplified.to_latex(),
+            plain: simplified.to_plain(),
+            numeric_value: None,
+        });
+    }
+
+    Err("Determinante requer matriz valida".to_string())
 }
 
 fn determinant(m: &[Vec<f64>]) -> f64 {

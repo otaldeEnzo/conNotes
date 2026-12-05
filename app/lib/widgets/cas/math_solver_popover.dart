@@ -51,6 +51,8 @@ class MathSolverPopover extends StatefulWidget {
   State<MathSolverPopover> createState() => _MathSolverPopoverState();
 }
 
+enum _CasInputKind { empty, equation, matrix, numeric, symbolic }
+
 class _MathSolverPopoverState extends State<MathSolverPopover> {
   late final TextEditingController _exprController;
   late final FocusNode _exprFocusNode;
@@ -59,6 +61,17 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   CasOperation _operation = CasOperation.auto;
   late CasAngleMode _angleMode;
   String _selectedVar = 'x';
+  String _limitTarget = '0';
+  String _limitDir = '';
+  final TextEditingController _limitTargetController = TextEditingController(
+    text: '0',
+  );
+  bool _showNumericResult = false;
+  int _derivOrder = 1;
+  String? _matrixOp;
+  bool _taylorMode = false;
+  final TextEditingController _evalPointController = TextEditingController();
+  final List<String> _history = <String>[];
   CasSolveResult? _result;
   bool _stepsExpanded = false;
   bool _isEditingExpr = false;
@@ -145,6 +158,8 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     }
     _exprFocusNode.dispose();
     _exprController.dispose();
+    _limitTargetController.dispose();
+    _evalPointController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -154,11 +169,105 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     _debounce = Timer(const Duration(milliseconds: 120), _solveNow);
   }
 
+  _CasInputKind _classifyInput(String text, CasSolveResult? res) {
+    final t = text.trim();
+    if (t.isEmpty) return _CasInputKind.empty;
+    if (t.contains(r'\begin{matrix}') ||
+        t.contains(r'\begin{pmatrix}') ||
+        t.contains(r'\begin{bmatrix}') ||
+        t.contains(r'\begin{vmatrix}') ||
+        t.contains('[[')) {
+      return _CasInputKind.matrix;
+    }
+    if (t.contains('=') ||
+        t.contains('<') ||
+        t.contains('>') ||
+        t.contains(r'\le') ||
+        t.contains(r'\ge') ||
+        t.contains(r'\begin{cases}')) {
+      return _CasInputKind.equation;
+    }
+    if (res != null && res.success && res.detectedVariables.isEmpty) {
+      return _CasInputKind.numeric;
+    }
+    return _CasInputKind.symbolic;
+  }
+
+  void _recordHistory(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    _history.remove(t);
+    _history.insert(0, t);
+    if (_history.length > 5) {
+      _history.removeLast();
+    }
+  }
+
   void _solveNow() {
     final text = _exprController.text.trim();
+    var exprToSolve = text;
+    var opToUse = _operation;
+
+    if (text.isNotEmpty) {
+      if (_matrixOp != null) {
+        final isAlreadyDetBars =
+            text.contains(r'\begin{vmatrix}') ||
+            text.contains(r'\begin{Vmatrix}') ||
+            text.startsWith('|') ||
+            text.startsWith(r'\left|') ||
+            text.startsWith(r'\lvert');
+        if (_matrixOp == 'det' && isAlreadyDetBars) {
+          exprToSolve = text;
+        } else {
+          var matExpr = text
+              .replaceAll(r'\begin{vmatrix}', r'\begin{matrix}')
+              .replaceAll(r'\end{vmatrix}', r'\end{matrix}')
+              .replaceAll(r'\begin{Vmatrix}', r'\begin{matrix}')
+              .replaceAll(r'\end{Vmatrix}', r'\end{matrix}')
+              .trim();
+          for (final prefix in const [r'\left|', r'\lvert', '|']) {
+            if (matExpr.startsWith(prefix)) {
+              matExpr = matExpr.substring(prefix.length).trim();
+              break;
+            }
+          }
+          for (final suffix in const [r'\right|', r'\rvert', '|']) {
+            if (matExpr.endsWith(suffix)) {
+              matExpr = matExpr
+                  .substring(0, matExpr.length - suffix.length)
+                  .trim();
+              break;
+            }
+          }
+          exprToSolve = '$_matrixOp($matExpr)';
+        }
+        opToUse = CasOperation.auto;
+      } else if (_taylorMode) {
+        exprToSolve = 'taylor($text, $_selectedVar, 0, 5)';
+        opToUse = CasOperation.auto;
+      } else if (_operation == CasOperation.differentiate && _derivOrder > 1) {
+        exprToSolve = '\\frac{d^$_derivOrder}{d$_selectedVar^$_derivOrder}($text)';
+        opToUse = CasOperation.auto;
+      } else if (_operation == CasOperation.limit &&
+          !text.contains(r'\lim') &&
+          !text.startsWith('lim')) {
+        final target = _limitTarget.trim().isEmpty ? '0' : _limitTarget.trim();
+        exprToSolve = '\\lim_{$_selectedVar \\to $target$_limitDir} ($text)';
+      }
+
+      final evalPt = _evalPointController.text.trim();
+      if (evalPt.isNotEmpty &&
+          _matrixOp == null &&
+          !_taylorMode &&
+          _operation != CasOperation.limit &&
+          !text.contains('=')) {
+        exprToSolve = '($exprToSolve) | $_selectedVar = $evalPt';
+      }
+    }
+
     var res = CasFfiService.instance.solve(
-      expression: text,
-      operation: _operation,
+      expression: exprToSolve,
+      operation: opToUse,
       variable: _selectedVar,
       angleMode: _angleMode,
     );
@@ -166,6 +275,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     if (res.detectedVariables.isNotEmpty &&
         !res.detectedVariables.contains(_selectedVar)) {
       nextVar = res.detectedVariables.first;
+    }
+    if (res.success && text.isNotEmpty) {
+      _recordHistory(text);
     }
     if (mounted) {
       setState(() {
@@ -611,58 +723,331 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                 ],
                 const SizedBox(height: 8),
 
-                // Seletor rapido de operacao
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final entry in const <(CasOperation, String)>[
-                      (CasOperation.auto, 'Auto'),
-                      (CasOperation.solve, 'Resolver'),
-                      (CasOperation.simplify, 'Simplificar'),
-                      (CasOperation.expand, 'Expandir'),
-                      (CasOperation.factor, 'Fatorar'),
-                      (CasOperation.differentiate, 'Derivar'),
-                      (CasOperation.integrate, 'Integrar'),
-                      (CasOperation.limit, 'Limite'),
-                    ])
-                      GestureDetector(
-                        onTap: () {
-                          setState(() => _operation = entry.$1);
-                          _solveNow();
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _operation == entry.$1
-                                ? accent.withValues(alpha: 0.2)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: _operation == entry.$1
-                                  ? accent.withValues(alpha: 0.7)
-                                  : MoscaroTokens.borderSubtle,
+                // Seletor rapido de operacao (contextual ao tipo de input)
+                Builder(
+                  builder: (context) {
+                    final kind = _classifyInput(_exprController.text, res);
+                    if (kind == _CasInputKind.empty) {
+                      return const SizedBox.shrink();
+                    }
+                    if (kind == _CasInputKind.matrix) {
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final mOp in const <(String?, String)>[
+                            (null, 'Auto'),
+                            ('det', 'Determinante'),
+                            ('inv', 'Inversa'),
+                            ('transpose', 'Transposta'),
+                            ('rref', 'RREF'),
+                            ('eigenvalues', 'Autovalores'),
+                          ])
+                            GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _matrixOp = mOp.$1;
+                                  _taylorMode = false;
+                                  _operation = CasOperation.auto;
+                                });
+                                _solveNow();
+                              },
+                              child: _BadgePill(
+                                text: mOp.$2,
+                                color: accent,
+                                filled: _matrixOp == mOp.$1,
+                              ),
+                            ),
+                        ],
+                      );
+                    }
+
+                    final ops = switch (kind) {
+                      _CasInputKind.equation => const <(CasOperation, String)>[
+                        (CasOperation.auto, 'Auto'),
+                        (CasOperation.solve, 'Resolver'),
+                        (CasOperation.simplify, 'Simplificar'),
+                      ],
+                      _CasInputKind.numeric => const <(CasOperation, String)>[
+                        (CasOperation.auto, 'Auto'),
+                        (CasOperation.factor, 'Fatorar'),
+                      ],
+                      _ => const <(CasOperation, String)>[
+                        (CasOperation.auto, 'Auto'),
+                        (CasOperation.simplify, 'Simplificar'),
+                        (CasOperation.expand, 'Expandir'),
+                        (CasOperation.factor, 'Fatorar'),
+                        (CasOperation.differentiate, 'Derivar'),
+                        (CasOperation.integrate, 'Integrar'),
+                        (CasOperation.limit, 'Limite'),
+                      ],
+                    };
+
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final entry in ops)
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _matrixOp = null;
+                                _taylorMode = false;
+                                _operation = entry.$1;
+                              });
+                              _solveNow();
+                            },
+                            child: _BadgePill(
+                              text: entry.$2,
+                              color: accent,
+                              filled: !_taylorMode && _operation == entry.$1,
                             ),
                           ),
-                          child: Text(
-                            entry.$2,
-                            style: TextStyle(
-                              color: _operation == entry.$1
-                                  ? accent
-                                  : MoscaroTokens.textSecondary,
-                              fontSize: 11.5,
-                              fontWeight: _operation == entry.$1
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
+                        if (kind == _CasInputKind.symbolic)
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _matrixOp = null;
+                                _taylorMode = !_taylorMode;
+                                if (_taylorMode) {
+                                  _operation = CasOperation.auto;
+                                }
+                              });
+                              _solveNow();
+                            },
+                            child: _BadgePill(
+                              text: 'Taylor',
+                              color: accent,
+                              filled: _taylorMode,
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                if (_operation == CasOperation.differentiate &&
+                    !_taylorMode &&
+                    _matrixOp == null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Ordem:',
+                        style: TextStyle(
+                          color: MoscaroTokens.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final order in const <int>[1, 2, 3])
+                        GestureDetector(
+                          onTap: () {
+                            setState(() => _derivOrder = order);
+                            _solveNow();
+                          },
+                          child: _BadgePill(
+                            text: '${order}a',
+                            color: accent,
+                            filled: _derivOrder == order,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+                if (_classifyInput(_exprController.text, res) ==
+                        _CasInputKind.symbolic &&
+                    _operation != CasOperation.limit &&
+                    !_taylorMode) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$_selectedVar =',
+                        style: TextStyle(
+                          color: MoscaroTokens.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: 64,
+                        height: 24,
+                        child: TextField(
+                          controller: _evalPointController,
+                          onChanged: (_) => _scheduleSolve(),
+                          style: TextStyle(
+                            color: MoscaroTokens.textPrimary,
+                            fontSize: 11.5,
+                            fontFamily: 'monospace',
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            hintText: 'ponto',
+                            hintStyle: TextStyle(
+                              color: MoscaroTokens.textMuted,
+                              fontSize: 11,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: MoscaroTokens.borderSubtle,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: accent.withValues(alpha: 0.7),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
+                if (_history.length > 1) ...[
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        Text(
+                          'Recentes:',
+                          style: TextStyle(
+                            color: MoscaroTokens.textMuted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        for (final item in _history.skip(1)) ...[
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _exprController.text = item;
+                                _matrixOp = null;
+                                _taylorMode = false;
+                                _isEditingExpr = false;
+                              });
+                              _solveNow();
+                            },
+                            child: _BadgePill(
+                              text: item.length > 18
+                                  ? '${item.substring(0, 18)}...'
+                                  : item,
+                              color: accent,
+                              filled: false,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                if (_operation == CasOperation.limit) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '$_selectedVar →',
+                        style: TextStyle(
+                          color: MoscaroTokens.textSecondary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      for (final preset in const <(String, String)>[
+                        ('0', '0'),
+                        ('1', '1'),
+                        (r'\infty', '∞'),
+                        (r'-\infty', '-∞'),
+                      ])
+                        GestureDetector(
+                          onTap: () {
+                            setState(() {
+                              _limitTarget = preset.$1;
+                              _limitTargetController.text = preset.$1;
+                            });
+                            _solveNow();
+                          },
+                          child: _BadgePill(
+                            text: preset.$2,
+                            color: accent,
+                            filled: _limitTarget == preset.$1,
+                          ),
+                        ),
+                      SizedBox(
+                        width: 56,
+                        height: 24,
+                        child: TextField(
+                          controller: _limitTargetController,
+                          onChanged: (val) {
+                            _limitTarget = val;
+                            _scheduleSolve();
+                          },
+                          style: TextStyle(
+                            color: MoscaroTokens.textPrimary,
+                            fontSize: 11.5,
+                            fontFamily: 'monospace',
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            hintText: 'val',
+                            hintStyle: TextStyle(
+                              color: MoscaroTokens.textMuted,
+                              fontSize: 11,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: MoscaroTokens.borderSubtle,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: accent.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      for (final dir in const <(String, String)>[
+                        ('', '±'),
+                        ('^{+}', '+'),
+                        ('^{-}', '-'),
+                      ])
+                        GestureDetector(
+                          onTap: () {
+                            setState(() => _limitDir = dir.$1);
+                            _solveNow();
+                          },
+                          child: _BadgePill(
+                            text: dir.$2,
+                            color: accent,
+                            filled: _limitDir == dir.$1,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
                 if (res != null && res.detectedVariables.length > 1) ...[
                   const SizedBox(height: 8),
                   Wrap(
@@ -959,6 +1344,12 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   }
 
   Widget _buildResultBody(CasSolveResult? res, Color accent) {
+    if (_exprController.text.trim().isEmpty) {
+      return Text(
+        'Digite uma expressao matematica acima ou abra a paleta (+) para inserir simbolos.',
+        style: TextStyle(color: MoscaroTokens.textMuted, fontSize: 12),
+      );
+    }
     if (res == null) {
       return Text(
         'Aguardando expressao...',
@@ -990,6 +1381,39 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
               ),
             ),
             const Spacer(),
+            if (res.numericValue != null &&
+                res.numericValue != res.resultLatex &&
+                res.numericValue != res.resultPlain) ...[
+              GestureDetector(
+                onTap: () =>
+                    setState(() => _showNumericResult = !_showNumericResult),
+                child: _BadgePill(
+                  text: _showNumericResult ? 'Decimal' : 'Exato',
+                  color: accent,
+                  filled: _showNumericResult,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (res.resultLatex.trim().isNotEmpty) ...[
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    _exprController.text = res.resultLatex;
+                    _operation = CasOperation.auto;
+                    _showNumericResult = false;
+                    _isEditingExpr = false;
+                  });
+                  _solveNow();
+                },
+                child: _BadgePill(
+                  text: 'Usar',
+                  color: accent,
+                  filled: false,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
             if (res.usedNumericFallback)
               _BadgePill(
                 text: 'Numerico (Camada 2)',
@@ -1002,7 +1426,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: _safeTex(
-            res.resultLatex,
+            (_showNumericResult && res.numericValue != null)
+                ? res.numericValue!
+                : res.resultLatex,
             fontSize: 17,
             color: MoscaroTokens.textPrimary,
           ),

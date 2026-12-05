@@ -380,6 +380,12 @@ fn evaluate_auto_or_simplify(
                 format!("{} = {nv}", parsed.to_latex()),
                 "Calculo numerico exato da expressao",
             );
+        } else if simplified != *parsed {
+            steps.push(
+                "Simplificacao algebrica",
+                format!("{} = {}", parsed.to_latex(), simplified.to_latex()),
+                "Reducao simbolica da expressao",
+            );
         }
     }
 
@@ -758,5 +764,50 @@ mod tests {
         let vert_ineq = solve_cas_request(&req(r"( x - 3 ) - \vert \frac { 1 } { x } \vert > 0"));
         assert!(vert_ineq.success, "{:?}", vert_ineq.error);
         assert!(vert_ineq.result_plain.contains("(3.302"), "got {}", vert_ineq.result_plain);
+    }
+
+    #[test]
+    fn test_matrix_bars_det_bracket_grouping_and_ocr_cleanup() {
+        let det3 = solve_cas_request(&req(
+            r"\left|\begin{matrix} 2 & 3 & 4 \\ 5 & 6 & 7 \\ 8 & 9 & 10 \end{matrix}\right|.",
+        ));
+        assert!(det3.success, "{:?}", det3.error);
+        assert_eq!(det3.numeric_value.as_deref(), Some("0"));
+        assert!(!det3.steps.is_empty());
+
+        let vmat = solve_cas_request(&req(r"\begin{vmatrix} 1 & 2 \\ 3 & 4 \end{vmatrix}"));
+        assert!(vmat.success, "{:?}", vmat.error);
+        assert_eq!(vmat.numeric_value.as_deref(), Some("-2"));
+        assert!(!vmat.steps.is_empty());
+
+        // Integral with algebraic square-bracket grouping and implicit multiplication:
+        // int_{-1}^{1} (t^3 + 1)(6t^2 + 3t^3) dt = 4 + 6/7? Wait: (6t^5 + 3t^6 + 6t^2 + 3t^3)
+        // odd terms vanish on [-1, 1], even terms: 2 * (3/7 + 6/3) = 2 * (3/7 + 2) = 34/7 = 4.857142857
+        let int_bracket = solve_cas_request(&req(
+            r"\int_{-1}^{1} (t^3 + 1)[6t^2 + 3t^3]\,\text{d}t",
+        ));
+        assert!(int_bracket.success, "{:?}", int_bracket.error);
+        let val: f64 = int_bracket
+            .numeric_value
+            .as_deref()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!((val - 34.0 / 7.0).abs() < 1e-4, "got {val}");
+        assert!(!int_bracket.steps.is_empty());
+
+        let tg_fused = solve_cas_request(&req(r"\frac{x^8 \cos x - x^7 \sin x}{tgx}"));
+        assert!(tg_fused.success, "{:?}", tg_fused.error);
+        assert!(
+            tg_fused.parsed_latex.contains(r"\tan"),
+            "expected tan in {}",
+            tg_fused.parsed_latex
+        );
+        assert!(
+            !tg_fused.detected_variables.contains(&"t".to_string())
+                && !tg_fused.detected_variables.contains(&"g".to_string()),
+            "unexpected vars {:?}",
+            tg_fused.detected_variables
+        );
     }
 }

@@ -104,9 +104,11 @@ class GraphFfiService {
       return const GraphExplicit2DData(xs: [], ys: [], dy: []);
     }
 
+    final indepVar = _inferExplicitIndependentVar(clean);
     final nativeResp = _callNativePlotJson({
       'mode': 'explicit2d',
       'expression': clean,
+      'var': indepVar,
       'x_min': xMin,
       'x_max': xMax,
       'steps': steps,
@@ -144,13 +146,13 @@ class GraphFfiService {
     for (var i = 0; i < steps; i++) {
       final x = xMin + i * dx;
       xs[i] = x;
-      env['x'] = x;
+      env[indepVar] = x;
       final y = _finiteOrNull(ast.eval(env));
       ys[i] = y;
       if (includeDerivative) {
-        env['x'] = x + h;
+        env[indepVar] = x + h;
         final fp = _finiteOrNull(ast.eval(env));
-        env['x'] = x - h;
+        env[indepVar] = x - h;
         final fm = _finiteOrNull(ast.eval(env));
         if (fp != null && fm != null) {
           dy[i] = _finiteOrNull((fp - fm) / (2.0 * h));
@@ -826,29 +828,56 @@ class GraphFfiService {
     );
   }
 
+  static const Set<String> _reservedPlotIdents = <String>{
+    'x', 'y', 'z', 't', 'u', 'v', 'r', 'theta',
+    'pi', 'e', 'tau',
+    'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
+    'sinh', 'cosh', 'tanh', 'sec', 'csc', 'cot',
+    'exp', 'ln', 'log', 'sqrt', 'cbrt', 'abs',
+    'floor', 'ceil', 'round', 'sign', 'min', 'max',
+    'and', 'or', 'not',
+  };
+
+  /// Infere a variavel independente para graficos 2D explicitos:
+  /// se `x` nao aparecer, mas houver exatamente 1 variavel livre (ex: `n` ou `t`),
+  /// promove essa variavel para o eixo X.
+  String _inferExplicitIndependentVar(String expr) {
+    final cleaned = _stripAssignmentPrefix(expr)
+        .replaceAll(RegExp(r'\\[A-Za-z]+'), ' ');
+    final vars = <String>{};
+    for (final match in RegExp(r'[A-Za-z_][A-Za-z0-9_]*').allMatches(cleaned)) {
+      final token = match.group(0)!;
+      final lower = token.toLowerCase();
+      if (lower == 'x') return 'x';
+      if (!_reservedPlotIdents.contains(lower) &&
+          lower != 'dx' &&
+          lower != 'dy' &&
+          lower != 'dz' &&
+          lower != 'dt') {
+        vars.add(token);
+      } else if (lower == 't' || lower == 'u' || lower == 'theta') {
+        vars.add(token);
+      }
+    }
+    return vars.length == 1 ? vars.first : 'x';
+  }
+
   /// Extrai nomes de parametros livres (ex: a, b, k, m) presentes nas series.
   List<String> extractFreeParameters(List<GraphSeries> series) {
     final found = <String>{};
-    const reserved = <String>{
-      'x', 'y', 'z', 't', 'u', 'v', 'r', 'theta',
-      'pi', 'e', 'tau',
-      'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
-      'sinh', 'cosh', 'tanh', 'sec', 'csc', 'cot',
-      'exp', 'ln', 'log', 'sqrt', 'cbrt', 'abs',
-      'floor', 'ceil', 'round', 'sign', 'min', 'max',
-      'and', 'or', 'not',
-    };
-
     final identRegex = RegExp(r'[A-Za-z_][A-Za-z0-9_]*');
 
-    void scan(String? expr) {
+    void scan(String? expr, {String? promotedIndepVar}) {
       if (expr == null || expr.trim().isEmpty) return;
       final cleaned = _stripAssignmentPrefix(expr)
           .replaceAll(RegExp(r'\\[A-Za-z]+'), ' ');
       for (final match in identRegex.allMatches(cleaned)) {
         final token = match.group(0)!;
         final lower = token.toLowerCase();
-        if (!reserved.contains(lower) &&
+        if (promotedIndepVar != null && token == promotedIndepVar) {
+          continue;
+        }
+        if (!_reservedPlotIdents.contains(lower) &&
             lower != 'dx' &&
             lower != 'dy' &&
             lower != 'dz' &&
@@ -860,7 +889,14 @@ class GraphFfiService {
 
     for (final s in series) {
       if (s.mode == GraphMode.pointTable2d) continue;
-      scan(s.expression);
+      String? promoted;
+      if (s.mode == GraphMode.explicit2d) {
+        final inferred = _inferExplicitIndependentVar(s.expression);
+        if (inferred != 'x') {
+          promoted = inferred;
+        }
+      }
+      scan(s.expression, promotedIndepVar: promoted);
       scan(s.expressionY);
       scan(s.expressionZ);
     }

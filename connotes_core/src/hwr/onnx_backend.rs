@@ -52,8 +52,8 @@ mod ort_impl {
     use std::collections::HashMap;
 
     const MAX_DECODE_TOKENS: usize = 128;
-    const BEAM_WIDTH: usize = 4;
-    const BEAM_PRUNE_MARGIN: f64 = 2.2;
+    const BEAM_WIDTH: usize = 2;
+    const BEAM_PRUNE_MARGIN: f64 = 1.1;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(super) enum ModelKind {
@@ -1698,8 +1698,8 @@ mod ort_impl {
 
         // Aspect-preserving letterbox into (target_w, target_h)
         let mut dst = vec![1.0_f32; target_w * target_h];
-        let margin_x = ((target_w as f32) * 0.05).round() as usize;
-        let margin_y = ((target_h as f32) * 0.06).round() as usize;
+        let margin_x = ((target_w as f32) * 0.10).round() as usize;
+        let margin_y = ((target_h as f32) * 0.10).round() as usize;
         let max_w = target_w.saturating_sub(2 * margin_x).max(1);
         let max_h = target_h.saturating_sub(2 * margin_y).max(1);
         let scale = (max_w as f32 / cw as f32).min(max_h as f32 / ch as f32);

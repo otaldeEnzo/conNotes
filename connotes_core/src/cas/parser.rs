@@ -130,6 +130,11 @@ fn preprocess_input(raw: &str) -> String {
         .replace(r"\textbf", "")
         .replace(r"\textit", "")
         .replace(r"\mathrm{d}", "d")
+        .replace(r"\text{d}", "d")
+        .replace(r"\operatorname{d}", "d")
+        .replace(r"\thinspace", " ")
+        .replace(r"\medspace", " ")
+        .replace(r"\thickspace", " ")
         .replace(r"\cdot", "*")
         .replace(r"\times", "*")
         .replace(r"\div", "/")
@@ -378,7 +383,14 @@ fn tokenize(s: &str) -> Result<Vec<Token>, String> {
             match ident.as_str() {
                 "pi" | "PI" => tokens.push(Token::Pi),
                 "inf" | "infinity" => tokens.push(Token::Inf),
-                _ => tokens.push(Token::Ident(ident)),
+                _ => {
+                    if let Some((func_part, var_part)) = split_fused_func_ident(&ident) {
+                        tokens.push(Token::Ident(func_part.to_string()));
+                        tokens.push(Token::Ident(var_part.to_string()));
+                    } else {
+                        tokens.push(Token::Ident(ident));
+                    }
+                }
             }
             continue;
         }
@@ -621,6 +633,7 @@ impl Parser {
             Some(
                 Token::Ident(_)
                     | Token::LParen
+                    | Token::LBracket
                     | Token::Frac
                     | Token::Sqrt
                     | Token::Binom
@@ -770,7 +783,11 @@ impl Parser {
                 self.pos += 1;
                 let e = self.parse_add_sub()?;
                 self.expect(&Token::Pipe)?;
-                Ok(Expr::Func("abs".to_string(), vec![e]))
+                if matches!(e, Expr::Matrix(_)) {
+                    Ok(Expr::Func("det".to_string(), vec![e]))
+                } else {
+                    Ok(Expr::Func("abs".to_string(), vec![e]))
+                }
             }
             Token::LFloor => {
                 self.pos += 1;
@@ -1115,7 +1132,11 @@ impl Parser {
                 }
             }
             self.expect(&Token::RBracket)?;
-            Ok(Expr::Vector(items))
+            if items.len() == 1 {
+                Ok(items.into_iter().next().unwrap())
+            } else {
+                Ok(Expr::Vector(items))
+            }
         }
     }
 
@@ -1145,7 +1166,12 @@ impl Parser {
         if !current_row.is_empty() {
             rows.push(current_row);
         }
-        Ok(Expr::Matrix(rows))
+        let mat = Expr::Matrix(rows);
+        if env == "vmatrix" || env == "Vmatrix" {
+            Ok(Expr::Func("det".to_string(), vec![mat]))
+        } else {
+            Ok(mat)
+        }
     }
 
     fn consume_subscript_suffix(&mut self) -> Result<Option<String>, String> {
@@ -1427,6 +1453,33 @@ fn build_special_or_func(name: &str, mut args: Vec<Expr>) -> Expr {
         }
         _ => Expr::Func(name.to_string(), args),
     }
+}
+
+/// Splits fused OCR identifiers like `tgx`, `senx`, `cosx`, `lnx` into `(func, var)`
+/// when `ident` is not itself a known function name and ends with a single-letter variable.
+fn split_fused_func_ident(ident: &str) -> Option<(&str, &str)> {
+    let lower = ident.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "sen" | "tg" | "cotg" | "cossec" | "senh" | "tgh" | "sin" | "cos" | "tan" | "cot"
+            | "sec" | "csc" | "sinh" | "cosh" | "tanh" | "asin" | "acos" | "atan" | "asinh"
+            | "acosh" | "atanh" | "ln" | "log" | "exp" | "sqrt" | "abs" | "gcd" | "lcm"
+    ) {
+        return None;
+    }
+    const PREFIXES: &[&str] = &[
+        "cossec", "cotg", "senh", "tgh", "sinh", "cosh", "tanh", "asin", "acos", "atan",
+        "sen", "sin", "cos", "tan", "cot", "sec", "csc", "log", "exp", "tg", "ln",
+    ];
+    for prefix in PREFIXES {
+        if ident.len() == prefix.len() + 1 && lower.starts_with(prefix) {
+            let suffix = &ident[prefix.len()..];
+            if suffix.bytes().all(|b| b.is_ascii_alphabetic()) {
+                return Some((&ident[..prefix.len()], suffix));
+            }
+        }
+    }
+    None
 }
 
 fn normalize_pt_func(name: &str) -> String {
