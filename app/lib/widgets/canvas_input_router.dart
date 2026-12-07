@@ -165,6 +165,53 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
   bool _hasTriggeredTripleSwipe = false;
   bool _hasSeenStylusInSession = false;
 
+  // Alternância Automática Mouse <-> Stylus
+  bool _isStylusModeActive = false;
+  String? _lastMouseTool;
+  String? _lastStylusTool;
+  Offset? _mouseMoveAnchor;
+  int _lastStylusEventTimeMs = 0;
+
+  void _handleAutoSwitchInputMode(PointerEvent event) {
+    if (!SettingsService.instance.currentSettings.autoSwitchInputMode) return;
+    final kind = event.kind;
+    if (kind == PointerDeviceKind.stylus || kind == PointerDeviceKind.invertedStylus) {
+      _lastStylusEventTimeMs = DateTime.now().millisecondsSinceEpoch;
+      _mouseMoveAnchor = null;
+      if (!_isStylusModeActive) {
+        _lastMouseTool = widget.canvasContext.activeTool;
+        _isStylusModeActive = true;
+        final targetTool = _lastStylusTool;
+        if (targetTool != null && targetTool != widget.canvasContext.activeTool) {
+          widget.canvasContext.setActiveTool(targetTool);
+        }
+      }
+      return;
+    }
+
+    if (kind == PointerDeviceKind.mouse && _isStylusModeActive) {
+      bool shouldSwitchToMouse = event is PointerDownEvent;
+      if (!shouldSwitchToMouse && (event is PointerHoverEvent || event is PointerMoveEvent)) {
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        if (nowMs - _lastStylusEventTimeMs >= 350) {
+          _mouseMoveAnchor ??= event.localPosition;
+          if ((event.localPosition - _mouseMoveAnchor!).distance >= 18.0) {
+            shouldSwitchToMouse = true;
+          }
+        }
+      }
+      if (shouldSwitchToMouse) {
+        _lastStylusTool = widget.canvasContext.activeTool;
+        _isStylusModeActive = false;
+        _mouseMoveAnchor = null;
+        final targetTool = _lastMouseTool;
+        if (targetTool != null && targetTool != widget.canvasContext.activeTool) {
+          widget.canvasContext.setActiveTool(targetTool);
+        }
+      }
+    }
+  }
+
   // Gestos de 2 Dedos (Undo / Redo)
   int _lastTwoFingerTapTime = 0;
   int _twoFingerTapCount = 0;
@@ -545,6 +592,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
         },
         onPointerHover: (event) {
+          _handleAutoSwitchInputMode(event);
           _handleButtonTransitions(event.buttons);
           final bool isOverFloatingBar = FloatingBarsSpatialCoordinator.instance.isPointOverAnyBar(event.localPosition);
           globalIsHoveringFloatingPill = isOverFloatingBar || CardFormatFloatingPill.hasActivePopover;
@@ -586,6 +634,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           );
         },
         onPointerDown: (event) {
+          _handleAutoSwitchInputMode(event);
           _handleButtonTransitions(event.buttons);
           _lastPointerLocalPosition = event.localPosition;
           _panZoomHandler.stopInertia();
@@ -724,7 +773,23 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             _activeDrawOverCardId = null;
           }
 
-          final bool isTouchingCard = (cardHit.zone != CardHoverZone.none || ctx.findCardAtPoint(canvasPoint) != null) && !isDrawOverMediaCard;
+          final bool isInsideBulkSelection = ctx.selectionState.hasSelection &&
+              ctx.selectionState.bounds != null &&
+              (SelectionGeometry.getHandleAtPoint(
+                    canvasPoint,
+                    ctx.selectionState.bounds!,
+                    ctx.zoomScale,
+                    rotation: ctx.selectionState.rotationAngle,
+                    isTouch: event.kind == PointerDeviceKind.touch,
+                  ) !=
+                  SelectionHandleType.none ||
+                  ctx.selectionState.bounds!
+                      .inflate((event.kind == PointerDeviceKind.touch ? 20.0 : 10.0) / ctx.zoomScale)
+                      .contains(canvasPoint));
+
+          final bool isTouchingCard = !isInsideBulkSelection &&
+              (cardHit.zone != CardHoverZone.none || ctx.findCardAtPoint(canvasPoint) != null) &&
+              !isDrawOverMediaCard;
           _isInteractingWithCard = isTouchingCard;
 
           CardsTelemetryController.instance.updatePointerEvent(
@@ -773,8 +838,10 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             });
           }
 
-          // Modo Caneta Desenha / Dedo Move (Stylus-Only Mode por Padrão)
-          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing;
+          // Modo Caneta Desenha / Dedo Move (Stylus-Only Mode por Padrão ou Auto-Switch)
+          final settings = SettingsService.instance.currentSettings;
+          final bool isStylusOnlyMode = settings.enableStylusOnlyDrawing ||
+              (settings.autoSwitchInputMode && _isStylusModeActive);
           if (event.kind == PointerDeviceKind.touch &&
               isStylusOnlyMode &&
               !isTouchingCard &&
@@ -1043,6 +1110,7 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
           }
         },
         onPointerMove: (event) {
+          _handleAutoSwitchInputMode(event);
           _handleButtonTransitions(event.buttons);
           if (_activePalmPointerIds.contains(event.pointer)) {
             return;
@@ -1221,7 +1289,9 @@ class _CanvasInputRouterState extends State<CanvasInputRouter> {
             }
           }
 
-          final bool isStylusOnlyMode = SettingsService.instance.currentSettings.enableStylusOnlyDrawing;
+          final settingsMove = SettingsService.instance.currentSettings;
+          final bool isStylusOnlyMode = settingsMove.enableStylusOnlyDrawing ||
+              (settingsMove.autoSwitchInputMode && _isStylusModeActive);
           final bool isTouch = event.kind == PointerDeviceKind.touch;
           final bool canTouchDraw = !isStylusOnlyMode;
           final bool isManipulatingInstrument =

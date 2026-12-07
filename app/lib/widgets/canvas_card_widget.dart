@@ -583,8 +583,15 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
     );
   }
 
+  bool get _isInBulkSelection {
+    final sel = CanvasSelectionController.instance.state;
+    return sel.hasSelection &&
+        sel.selectedCardIds.contains(widget.card.id) &&
+        (sel.selectedCardIds.length + sel.selectedStrokeIds.length) > 1;
+  }
+
   void _startDragAt(Offset globalPosition) {
-    if (_isEditingTitle) return;
+    if (_isEditingTitle || _isInBulkSelection) return;
     widget.onSelectCard(widget.card.id);
     if (widget.card.isPinned) return;
 
@@ -639,6 +646,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   }
 
   void _onHeaderPointerDown(PointerDownEvent event) {
+    if (_isInBulkSelection) return;
     if ((event.buttons & kPrimaryMouseButton) == 0) return;
     _activeDragPointerId = event.pointer;
     _startDragAt(event.position);
@@ -666,6 +674,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
   }
 
   void _onHeaderPanStart(DragStartDetails details) {
+    if (_isInBulkSelection) return;
     if (_dragStartPos != null) return;
     _startDragAt(details.globalPosition);
   }
@@ -1100,7 +1109,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                             return ListenableBuilder(
                               listenable: _overlayStructuralListenable,
                               builder: (context, _) {
-                                if (!_showFloatingPillNotifier.value || isTableCard) {
+                                if (!_showFloatingPillNotifier.value || isTableCard || _isInBulkSelection) {
                                   return const SizedBox.shrink();
                                 }
                                   final coordinator = FloatingBarsSpatialCoordinator.instance;

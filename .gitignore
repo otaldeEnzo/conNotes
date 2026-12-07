@@ -58,6 +58,12 @@ Cadernos/
 *.log
 *.crash
 app.*.symbols
+
+# 5. Datasets / Benchmarks (CROHME)
+crohme/
+**/crohme/
+crohhme/
+**/crohhme/
 app.*.map.json
 
 # 5. Secrets, Environment Variables & Keys

@@ -46,6 +46,7 @@ class SelectionState {
   final double scaleY;             // Escala acumulada no eixo Y
   final Offset? transformPivot;    // Centro/âncora da transformação
   final Rect? transformBounds;   // Caixa delimitadora redimensionada em tempo real pelas alças
+  final bool lockAspectRatio;    // Trava proporção quando há PDF ou card com aspect ratio travado na seleção
 
   const SelectionState({
     this.type = SelectionType.rectangle,
@@ -64,6 +65,7 @@ class SelectionState {
     this.scaleY = 1.0,
     this.transformPivot,
     this.transformBounds,
+    this.lockAspectRatio = false,
   });
 
   bool get hasSelection => (selectedStrokeIds.isNotEmpty || selectedCardIds.isNotEmpty) && bounds != null;
@@ -89,6 +91,7 @@ class SelectionState {
     Offset? transformPivot,
     Rect? transformBounds,
     bool clearTransformBounds = false,
+    bool? lockAspectRatio,
     bool clearTransformPivot = false,
     bool clearPoints = false,
   }) {
@@ -109,6 +112,7 @@ class SelectionState {
       scaleY: scaleY ?? this.scaleY,
       transformPivot: clearTransformPivot ? null : (transformPivot ?? this.transformPivot),
       transformBounds: clearTransformBounds ? null : (transformBounds ?? this.transformBounds),
+      lockAspectRatio: lockAspectRatio ?? this.lockAspectRatio,
     );
   }
 

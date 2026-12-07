@@ -138,6 +138,75 @@ class SelectionInputHandler {
           break;
       }
 
+      if (selectionState.lockAspectRatio && bounds.width > 0 && bounds.height > 0) {
+        final double rawScaleX = (right - left) / bounds.width;
+        final double rawScaleY = (bottom - top) / bounds.height;
+        double scale;
+        switch (selectionState.activeHandle) {
+          case SelectionHandleType.centerLeft:
+          case SelectionHandleType.centerRight:
+            scale = rawScaleX;
+            break;
+          case SelectionHandleType.topCenter:
+          case SelectionHandleType.bottomCenter:
+            scale = rawScaleY;
+            break;
+          default:
+            scale = (rawScaleX - 1.0).abs() >= (rawScaleY - 1.0).abs() ? rawScaleX : rawScaleY;
+            break;
+        }
+        final double minScale = 20.0 / math.min(bounds.width, bounds.height);
+        scale = math.max(minScale, scale);
+        final double targetW = bounds.width * scale;
+        final double targetH = bounds.height * scale;
+
+        switch (selectionState.activeHandle) {
+          case SelectionHandleType.topLeft:
+          case SelectionHandleType.centerLeft:
+          case SelectionHandleType.bottomLeft:
+            left = bounds.right - targetW;
+            right = bounds.right;
+            break;
+          case SelectionHandleType.topRight:
+          case SelectionHandleType.centerRight:
+          case SelectionHandleType.bottomRight:
+            left = bounds.left;
+            right = bounds.left + targetW;
+            break;
+          case SelectionHandleType.topCenter:
+          case SelectionHandleType.bottomCenter:
+            final double cx = bounds.center.dx;
+            left = cx - targetW / 2.0;
+            right = cx + targetW / 2.0;
+            break;
+          default:
+            break;
+        }
+
+        switch (selectionState.activeHandle) {
+          case SelectionHandleType.topLeft:
+          case SelectionHandleType.topCenter:
+          case SelectionHandleType.topRight:
+            top = bounds.bottom - targetH;
+            bottom = bounds.bottom;
+            break;
+          case SelectionHandleType.bottomLeft:
+          case SelectionHandleType.bottomCenter:
+          case SelectionHandleType.bottomRight:
+            top = bounds.top;
+            bottom = bounds.top + targetH;
+            break;
+          case SelectionHandleType.centerLeft:
+          case SelectionHandleType.centerRight:
+            final double cy = bounds.center.dy;
+            top = cy - targetH / 2.0;
+            bottom = cy + targetH / 2.0;
+            break;
+          default:
+            break;
+        }
+      }
+
       final newTransformBounds = Rect.fromLTRB(left, top, right, bottom);
       onUpdateState(selectionState.copyWith(transformBounds: newTransformBounds));
       selectionUpdateNotifier.value++;
@@ -250,6 +319,10 @@ class SelectionInputHandler {
         }
       }
 
+      if (selectionState.selectedCardIds.isNotEmpty && updatedStrokes.isEmpty) {
+        onStrokesCommitted?.call();
+      }
+
       dragPictureCache.invalidate();
       onUpdateState(selectionState.copyWith(
         activeHandle: SelectionHandleType.none,
@@ -312,6 +385,10 @@ class SelectionInputHandler {
             y: card.y + offset.dy,
           );
         }
+      }
+
+      if (selectionState.selectedCardIds.isNotEmpty && updatedStrokes.isEmpty) {
+        onStrokesCommitted?.call();
       }
 
       dragPictureCache.invalidate();
@@ -401,6 +478,12 @@ class SelectionInputHandler {
             type: selectionState.type,
             selectedStrokeIds: selectedIds,
             selectedCardIds: selectedCards,
+            lockAspectRatio: selectedCards.any((cid) {
+              final idx = currentNote.cards.indexWhere((c) => c.id == cid);
+              if (idx == -1) return false;
+              final c = currentNote.cards[idx];
+              return c.cardType == CardType.pdf || c.lockAspectRatio;
+            }),
             bounds: combinedBounds,
           ));
         } else {
@@ -449,6 +532,7 @@ class SelectionInputHandler {
               onUpdateState(SelectionState(
                 type: selectionState.type,
                 selectedCardIds: {hitCardId},
+                lockAspectRatio: c.cardType == CardType.pdf || c.lockAspectRatio,
                 bounds: bounds,
               ));
             } else {

@@ -281,21 +281,18 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                                                 final rawLeft =
                                                                     animatedIndex * (NoteTabBar.tabItemWidth + 6.0) -
                                                                         scrollOffset;
-                                                                final double visLeft = rawLeft.clamp(0.0, areaW);
-                                                                final double visRight =
-                                                                    (rawLeft + NoteTabBar.tabItemWidth).clamp(0.0, areaW);
-                                                                final double visWidth =
-                                                                    (visRight - visLeft).clamp(0.0, NoteTabBar.tabItemWidth);
-                                                                if (visWidth <= 2.0) {
+                                                                if (rawLeft + NoteTabBar.tabItemWidth <= 0.0 ||
+                                                                    rawLeft >= areaW) {
                                                                   return const SizedBox.shrink();
                                                                 }
                                                                 return Align(
                                                                   alignment: Alignment.centerLeft,
                                                                   child: Transform.translate(
-                                                                    offset: Offset(visLeft, 0.0),
-                                                                    child: SizedBox(
-                                                                      width: visWidth,
-                                                                      height: double.infinity,
+                                                                    offset: Offset(rawLeft, 0.0),
+                                                                    child: OverflowBox(
+                                                                      minWidth: NoteTabBar.tabItemWidth,
+                                                                      maxWidth: NoteTabBar.tabItemWidth,
+                                                                      alignment: Alignment.centerLeft,
                                                                       child: child!,
                                                                     ),
                                                                   ),
@@ -308,7 +305,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                                       borderRadius: MoscaroTokens.radiusButton,
                                                     ),
                                                     quality: MoscaroGlassQuality.current,
-                                                    useOwnLayer: false,
+                                                    useOwnLayer: true,
                                                     settings: LiquidGlassSettings(
                                                       blur: 0.0,
                                                       thickness: 14.0,

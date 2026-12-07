@@ -124,9 +124,22 @@ class CanvasCardModel {
         flushCurrentText();
         final calloutLines = <String>[line];
         i++;
-        while (i < lines.length && lines[i].trim().startsWith('>')) {
-          calloutLines.add(lines[i]);
-          i++;
+        while (i < lines.length) {
+          final nextTrim = lines[i].trim();
+          if (nextTrim.startsWith('>')) {
+            if (nextTrim.startsWith('> [!') || nextTrim.startsWith('>[!')) break;
+            calloutLines.add(lines[i]);
+            i++;
+          } else if (nextTrim.isEmpty &&
+              i + 1 < lines.length &&
+              lines[i + 1].trim().startsWith('>') &&
+              !lines[i + 1].trim().startsWith('> [!') &&
+              !lines[i + 1].trim().startsWith('>[!')) {
+            calloutLines.add('>');
+            i++;
+          } else {
+            break;
+          }
         }
         blocks.add(calloutLines.join('\n').trim());
         continue;

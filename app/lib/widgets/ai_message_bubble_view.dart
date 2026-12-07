@@ -1034,9 +1034,17 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
         while (i < rawLines.length) {
           final nextTrim = rawLines[i].trim();
           if (nextTrim.startsWith('>')) {
+            if (nextTrim.startsWith('> [!') || nextTrim.startsWith('>[!')) break;
             var lineContent = nextTrim.substring(1);
             if (lineContent.startsWith(' ')) lineContent = lineContent.substring(1);
             calloutLines.add(lineContent);
+            i++;
+          } else if (nextTrim.isEmpty &&
+              i + 1 < rawLines.length &&
+              rawLines[i + 1].trim().startsWith('>') &&
+              !rawLines[i + 1].trim().startsWith('> [!') &&
+              !rawLines[i + 1].trim().startsWith('>[!')) {
+            calloutLines.add('');
             i++;
           } else if (trimmed.startsWith('[!') && !nextTrim.startsWith('#') && !nextTrim.startsWith('*') && !nextTrim.startsWith('-') && !nextTrim.startsWith(r'$$') && !nextTrim.startsWith('```') && nextTrim.isNotEmpty) {
             calloutLines.add(nextTrim);

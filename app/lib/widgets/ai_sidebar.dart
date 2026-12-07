@@ -266,6 +266,96 @@ class AiSidebarState extends State<AiSidebar> {
   double _calculateSidebarWidth(BuildContext context, double userWidth) =>
       AiSidebar.calculateSidebarWidth(context, userWidth);
 
+  Future<void> _confirmClearChat(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) {
+        final textPrimary = MoscaroTokens.textPrimary;
+        final textSecondary = MoscaroTokens.textSecondary;
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      SvgIcon(
+                        name: 'trash',
+                        color: Colors.redAccent.shade200,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Limpar conversa?',
+                          style: TextStyle(
+                            color: textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Todas as mensagens deste chat serão removidas.',
+                    style: TextStyle(
+                      color: textSecondary,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(false),
+                        child: Text(
+                          'Cancelar',
+                          style: TextStyle(color: textSecondary, fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(true),
+                        style: TextButton.styleFrom(
+                          backgroundColor: Colors.redAccent.withValues(alpha: 0.16),
+                          foregroundColor: Colors.redAccent.shade200,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          'Limpar',
+                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ).moscaroV2(
+              borderRadius: 18.0,
+              enableBlur: true,
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        );
+      },
+    );
+    if (confirmed == true) {
+      widget.onClearChat();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<double>(
@@ -421,7 +511,7 @@ class AiSidebarState extends State<AiSidebar> {
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                                 icon: SvgIcon(name: 'trash', color: textSecondary, size: 17),
-                                onPressed: widget.onClearChat,
+                                onPressed: () => _confirmClearChat(context),
                               ),
                             IconButton(
                               tooltip: 'Fechar',

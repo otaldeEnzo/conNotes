@@ -433,16 +433,40 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
         onDragPositionPreview: widget.onDragPositionPreview,
         );
 
-        if (widget.selectionUpdateNotifier != null) {
+        if (isSelected && widget.selectionUpdateNotifier != null) {
           cardChild = ListenableBuilder(
             key: ValueKey('card_sel_listen_${card.id}'),
             listenable: widget.selectionUpdateNotifier!,
             builder: (context, child) {
               final sel = widget.getSelectionState?.call() ?? widget.selectionState;
-              final isDragging = isSelected && sel.isDraggingSelection;
-              final offset = isDragging ? sel.dragOffset : Offset.zero;
-              if (offset == Offset.zero) return child!;
-              return Transform.translate(offset: offset, child: child);
+              if (!sel.selectedCardIds.contains(card.id)) return child!;
+              if (sel.isDraggingSelection) {
+                if (sel.dragOffset == Offset.zero) return child!;
+                return Transform.translate(offset: sel.dragOffset, child: child);
+              }
+              if (sel.transformBounds != null &&
+                  sel.bounds != null &&
+                  sel.bounds!.width > 0 &&
+                  sel.bounds!.height > 0) {
+                final orig = sel.bounds!;
+                final next = sel.transformBounds!;
+                final sx = next.width / orig.width;
+                final sy = next.height / orig.height;
+                final u = (card.x - orig.left) / orig.width;
+                final v = (card.y - orig.top) / orig.height;
+                final dx = (next.left + u * next.width) - card.x;
+                final dy = (next.top + v * next.height) - card.y;
+                return Transform.translate(
+                  offset: Offset(dx, dy),
+                  child: Transform.scale(
+                    scaleX: sx,
+                    scaleY: sy,
+                    alignment: Alignment.topLeft,
+                    child: child,
+                  ),
+                );
+              }
+              return child!;
             },
             child: cardChild,
           );

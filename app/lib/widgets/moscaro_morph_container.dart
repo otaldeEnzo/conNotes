@@ -63,29 +63,34 @@ class _MoscaroMorphContainerState extends State<MoscaroMorphContainer>
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: !widget.isVisible,
-      child: ListenableBuilder(
-        listenable: _morphController,
-        builder: (context, _) {
-          final double v = _morphController.value.clamp(0.0, 1.0);
-          if (v <= 0.005 && !widget.isVisible) {
-            return const SizedBox.shrink();
-          }
-          final double inv = 1.0 - v;
-          final Offset offset = (widget.originOffset * 2.0) * inv;
-          final double scale = 0.55 + 0.45 * v;
+    final content = ListenableBuilder(
+      listenable: _morphController,
+      builder: (context, _) {
+        final double v = _morphController.value.clamp(0.0, 1.0);
+        if (v <= 0.005 && !widget.isVisible) {
+          return const SizedBox.shrink();
+        }
+        if (v >= 0.999) {
+          return widget.builder(context, 1.0);
+        }
+        final double inv = 1.0 - v;
+        final Offset offset = (widget.originOffset * 2.0) * inv;
+        final double scale = 0.55 + 0.45 * v;
 
-          return Transform.translate(
-            offset: offset,
-            child: Transform.scale(
-              scale: scale,
-              alignment: widget.scaleAlignment,
-              child: widget.builder(context, v),
-            ),
-          );
-        },
-      ),
+        return Transform.translate(
+          offset: offset,
+          child: Transform.scale(
+            scale: scale,
+            alignment: widget.scaleAlignment,
+            child: widget.builder(context, v),
+          ),
+        );
+      },
     );
+
+    if (!widget.isVisible) {
+      return IgnorePointer(ignoring: true, child: content);
+    }
+    return content;
   }
 }

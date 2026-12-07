@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'moscaro_window_title_bar.dart';
 import '../controllers/canvas_input_context.dart';
+import '../controllers/canvas_selection_controller.dart';
 import '../controllers/pdf_provenance_highlight_controller.dart';
 import 'canvas_input_router.dart';
 import 'canvas_layer_stack.dart';
@@ -32,6 +33,7 @@ import 'canvas_layers.dart';
 import '../models/bar_orientation.dart';
 import 'ephemeral_zoom_toast.dart';
 import 'selection_models.dart';
+import 'bulk_selection_dock.dart';
 import 'selection_overlay_painter.dart';
 import 'selection_action_bar.dart';
 import 'selection_sub_bar.dart';
@@ -240,6 +242,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   @override
   String get activeTool => _activeTool;
   @override
+  void setActiveTool(String tool) => _activeTool = tool;
+  @override
   SelectionState get selectionState => _selectionState;
   @override
   SelectionType get selectionType => _selectionType;
@@ -276,19 +280,31 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   @override
   void updateSelectionState(SelectionState state) {
+    final bool finishedBulkCardTransform =
+        (_selectionState.isDraggingSelection || _selectionState.transformBounds != null) &&
+            !state.isDraggingSelection &&
+            state.transformBounds == null &&
+            state.selectedCardIds.isNotEmpty;
     _selectionState = state;
+    CanvasSelectionController.instance.updateState(state);
+    final bool isBulkSelection =
+        !state.isSelectingArea && (state.selectedCardIds.length + state.selectedStrokeIds.length) > 1;
     if (!state.isSelectingArea && state.selectedCardIds.length == 1 && state.selectedStrokeIds.isEmpty) {
       if (_selectedCardId != state.selectedCardIds.first) {
         setState(() {
           _selectedCardId = state.selectedCardIds.first;
         });
+      } else if (finishedBulkCardTransform) {
+        setState(() {});
       }
-    } else if (state.isEmpty) {
-      if (_selectedCardId != null) {
+    } else if (state.isEmpty || isBulkSelection) {
+      if (_selectedCardId != null || finishedBulkCardTransform) {
         setState(() {
           _selectedCardId = null;
         });
       }
+    } else if (finishedBulkCardTransform) {
+      setState(() {});
     }
     _selectionUpdateNotifier.value++;
   }
@@ -3083,7 +3099,57 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             duration: const Duration(milliseconds: 140),
                             scale: isCategoryDragging ? 1.025 : (isEvadingStroke ? 0.985 : 1.0),
                             curve: Curves.easeOutCubic,
-                            child: SelectionActionBar(
+                            child: _selectionState.selectedCardIds.isNotEmpty
+                                ? BulkSelectionDock(
+                                    selectedCards: _currentNote?.cards
+                                            .where((c) => _selectionState.selectedCardIds.contains(c.id))
+                                            .toList() ??
+                                        const [],
+                                    selectedStrokeCount: _selectionState.selectedStrokeIds.length,
+                                    availableColors: _penSlots.map((s) => s.color).toSet().toList(),
+                                    direction: placement.effectiveAxis,
+                                    isDetached: isDetached,
+                                    isEvadingStroke: isEvadingStroke,
+                                    onDragStart: (details) => coordinator.startCategoryDrag(
+                                      'stroke_selection',
+                                      placement.screenOffset,
+                                      cursorGlobalPosition: details.globalPosition,
+                                      targetElementScreenAABB: targetScreenRect,
+                                    ),
+                                    onDragUpdate: (details) {
+                                      coordinator.updateCategoryDragWithCursor(
+                                        'stroke_selection',
+                                        details.globalPosition,
+                                        barSize,
+                                      );
+                                    },
+                                    onDragEnd: (details) => coordinator.endCategoryDrag('stroke_selection'),
+                                    onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis('stroke_selection', gripCenter: gripCenter),
+                                    onReattach: () => coordinator.reattachCategory('stroke_selection'),
+                                    onReset: () => coordinator.resetCategory('stroke_selection'),
+                                    onDuplicateAll: _duplicateSelectedStrokes,
+                                    onDeleteAll: _deleteSelection,
+                                    onDeselect: _deselect,
+                                    onChangeStrokesColor: _changeSelectedStrokesColor,
+                                    onRotateStrokes90: () => _rotateSelectedStrokesBy(math.pi / 2.0),
+                                    onScaleStrokesWidth: _scaleSelectedStrokesWidth,
+                                    onAskAi: _settings.enableAiSelectionActions
+                                        ? () {
+                                            _isAIOpen = true;
+                                            _handleSubmitAiPrompt('O que significa ou como resolver o conteúdo selecionado?');
+                                          }
+                                        : null,
+                                    onPlotMath: () => _handlePlotLassoSelection(targetScreenRect),
+                                    onCardsMutated: () {
+                                      _canvasUpdateNotifier.value++;
+                                      if (mounted) setState(() {});
+                                      final note = _currentNote;
+                                      if (note != null) {
+                                        WorkspaceStorageService.instance.scheduleAutoSave(note);
+                                      }
+                                    },
+                                  )
+                                : SelectionActionBar(
                               availableColors: _penSlots.map((s) => s.color).toSet().toList(),
                               onDuplicate: _duplicateSelectedStrokes,
                               onChangeColor: _changeSelectedStrokesColor,
@@ -3177,6 +3243,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         orElse: () => null,
                       );
                   if (card == null || card.cardType != CardType.table) {
+                    return const SizedBox.shrink();
+                  }
+                  if ((_selectionState.selectedCardIds.length + _selectionState.selectedStrokeIds.length) > 1) {
                     return const SizedBox.shrink();
                   }
                   final tableData = card.tableData ?? TableCardData.initial();
@@ -3326,6 +3395,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     return const SizedBox.shrink();
                   }
 
+                  if ((_selectionState.selectedCardIds.length + _selectionState.selectedStrokeIds.length) > 1) {
+                    return const SizedBox.shrink();
+                  }
                   final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
                   final graphData = card.graphData ?? GraphCardData.initial();
 
@@ -4475,6 +4547,58 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         if (strokeImg != null) {
           imagesList.add(strokeImg);
           scopeContext += '(Traços e caligrafia manuscrita da nota atual incluídos como imagem em anexo. Leia e interprete os traços desenhados)\n';
+        }
+      }
+    } else if (_activeAiScope == AiScopeType.currentNotebook && note != null) {
+      final currentDir = note.filePath != null ? File(note.filePath!).parent.path : null;
+      final notebookNotes = currentDir != null
+          ? _notes.where((n) => n.filePath != null && File(n.filePath!).parent.path == currentDir).toList()
+          : <NoteDocument>[note];
+      final notebookName = currentDir != null
+          ? currentDir.split(Platform.pathSeparator).last
+          : 'Caderno Atual';
+      scopeContext += '\n--- CADERNO ATUAL: [$notebookName] (${notebookNotes.length} notas) ---\n';
+      for (final n in notebookNotes) {
+        scopeContext += '\nNota: [${n.title}]\n';
+        if (n.cards.isNotEmpty) {
+          final deepContextEnabled = SettingsService.instance.settings.enableDeepNoteContext;
+          for (final c in n.cards) {
+            if (c.cardType == CardType.pdf && c.pdfPath != null) {
+              scopeContext += '- [Documento PDF em ${n.title}: ${c.title}]\n';
+              if (deepContextEnabled) {
+                try {
+                  final totalPages = math.min(c.totalPdfPages, 20);
+                  for (int p = 1; p <= totalPages; p++) {
+                    final pageText = await PdfDocumentService.instance.loadPageText(c.pdfPath!, p);
+                    if (pageText != null && pageText.fullText.trim().isNotEmpty) {
+                      scopeContext += '  Página $p:\n${pageText.fullText}\n';
+                    }
+                  }
+                } catch (_) {}
+              } else {
+                try {
+                  final pageText = await PdfDocumentService.instance.loadPageText(c.pdfPath!, c.currentPdfPage);
+                  if (pageText != null && pageText.fullText.trim().isNotEmpty) {
+                    scopeContext += '  Página atual (${c.currentPdfPage}):\n${pageText.fullText}\n';
+                  }
+                } catch (_) {}
+              }
+            } else if (c.cardType == CardType.media && c.mediaData != null && c.mediaData!.isNotEmpty) {
+              if (!hasUserAttachedImages && !imagesList.contains(c.mediaData!)) {
+                imagesList.add(c.mediaData!);
+                scopeContext += '- [Imagem/Mídia em ${n.title}]: ${c.title}\n';
+              }
+            } else if (c.content.isNotEmpty) {
+              scopeContext += '- [${c.title}]: ${c.content}\n';
+            }
+          }
+        }
+        if (n.strokes.isNotEmpty && !hasUserAttachedImages) {
+          final strokeImg = await _renderNoteStrokesToBase64(n);
+          if (strokeImg != null) {
+            imagesList.add(strokeImg);
+            scopeContext += '(Traços e caligrafia manuscrita da nota [${n.title}] incluídos como imagem em anexo.)\n';
+          }
         }
       }
     } else if (_activeAiScope == AiScopeType.allNotes) {
@@ -5944,6 +6068,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       final erased = _pendingErasures.values.toList(growable: false);
       _pendingErasures.clear();
       _undoManager.pushCommand(RemoveStrokesCommand(erased), execute: false, note: note);
+      incrementStrokesVersion();
       WorkspaceStorageService.instance.scheduleAutoSave(note);
     });
   }

@@ -17,6 +17,7 @@ abstract class CanvasInputContext {
   // Getters do Estado
   NoteDocument? get currentNote;
   String get activeTool;
+  void setActiveTool(String tool) {}
   SelectionState get selectionState;
   SelectionType get selectionType;
   Offset get panOffset;

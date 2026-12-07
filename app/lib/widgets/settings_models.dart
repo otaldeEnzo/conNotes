@@ -278,6 +278,7 @@ class AppSettingsState {
   final bool enableStylusHoverPreview;
   final bool enablePalmRejection;
   final bool enableStylusOnlyDrawing;
+  final bool autoSwitchInputMode;
   final bool keepScreenAwake;
 
   // Getters auxiliares
@@ -358,6 +359,7 @@ class AppSettingsState {
     this.enableStylusHoverPreview = true,
     this.enablePalmRejection = true,
     this.enableStylusOnlyDrawing = true,
+    this.autoSwitchInputMode = true,
     this.keepScreenAwake = true,
     this.angleSnapStepDegrees = 15.0,
     this.inkSnapTolerance = 24.0,
@@ -428,6 +430,7 @@ class AppSettingsState {
     bool? enableStylusHoverPreview,
     bool? enablePalmRejection,
     bool? enableStylusOnlyDrawing,
+    bool? autoSwitchInputMode,
     bool? keepScreenAwake,
     double? angleSnapStepDegrees,
     double? inkSnapTolerance,
@@ -494,6 +497,7 @@ class AppSettingsState {
       enableStylusHoverPreview: enableStylusHoverPreview ?? this.enableStylusHoverPreview,
       enablePalmRejection: enablePalmRejection ?? this.enablePalmRejection,
       enableStylusOnlyDrawing: enableStylusOnlyDrawing ?? this.enableStylusOnlyDrawing,
+      autoSwitchInputMode: autoSwitchInputMode ?? this.autoSwitchInputMode,
       keepScreenAwake: keepScreenAwake ?? this.keepScreenAwake,
       angleSnapStepDegrees: angleSnapStepDegrees ?? this.angleSnapStepDegrees,
       inkSnapTolerance: (inkSnapTolerance ?? this.inkSnapTolerance).clamp(12.0, 40.0),
@@ -563,6 +567,7 @@ class AppSettingsState {
       'enableStylusHoverPreview': enableStylusHoverPreview,
       'enablePalmRejection': enablePalmRejection,
       'enableStylusOnlyDrawing': enableStylusOnlyDrawing,
+      'autoSwitchInputMode': autoSwitchInputMode,
       'keepScreenAwake': keepScreenAwake,
       'angleSnapStepDegrees': angleSnapStepDegrees,
       'inkSnapTolerance': inkSnapTolerance,
@@ -700,6 +705,7 @@ class AppSettingsState {
       enableStylusHoverPreview: json['enableStylusHoverPreview'] as bool? ?? true,
       enablePalmRejection: json['enablePalmRejection'] as bool? ?? true,
       enableStylusOnlyDrawing: json['enableStylusOnlyDrawing'] as bool? ?? true,
+      autoSwitchInputMode: json['autoSwitchInputMode'] as bool? ?? true,
       keepScreenAwake: json['keepScreenAwake'] as bool? ?? true,
       angleSnapStepDegrees: (json['angleSnapStepDegrees'] as num?)?.toDouble() ?? 15.0,
       inkSnapTolerance: (json['inkSnapTolerance'] as num?)?.toDouble() ?? 24.0,

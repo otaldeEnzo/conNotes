@@ -1284,6 +1284,15 @@ class _SettingsPageViewState extends State<SettingsPageView> {
               widget.settings.copyWith(enableStylusOnlyDrawing: val),
             ),
           ),
+          const SizedBox(height: 12),
+          _buildInlineStylusToggle(
+            title: 'Alternar automaticamente entre Mouse e Caneta',
+            description: 'Lembra a última ferramenta usada em cada dispositivo (mouse ou stylus) e protege contra traços acidentais de dedo no modo caneta.',
+            value: widget.settings.autoSwitchInputMode,
+            onChanged: (val) => widget.onUpdateSettings(
+              widget.settings.copyWith(autoSwitchInputMode: val),
+            ),
+          ),
         ],
       ),
     );

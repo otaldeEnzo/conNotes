@@ -209,6 +209,26 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     var opToUse = _operation;
 
     if (text.isNotEmpty) {
+      // Para operações de cálculo (Derivar, Integrar, Limite, Taylor), se a
+      // entrada for uma definição de função (ex: y = 5.tan(5t) ou f(x) = ...),
+      // extrai apenas o lado direito e normaliza ponto multiplicativo solto (5.tan -> 5 * tan).
+      String calcExpr = text.replaceAllMapped(
+        RegExp(r'(\d)\.\s*([a-zA-Z\\(])'),
+        (m) => '${m.group(1)} * ${m.group(2)}',
+      );
+      if (_operation == CasOperation.differentiate ||
+          _operation == CasOperation.integrate ||
+          _operation == CasOperation.limit ||
+          _taylorMode) {
+        final fnMatch = RegExp(
+          r'^[a-zA-Z](?:_[a-zA-Z0-9]+)?(?:\([a-zA-Z,\s]+\))?\s*=\s*(.+)$',
+        ).firstMatch(calcExpr);
+        if (fnMatch != null) {
+          calcExpr = fnMatch.group(1)!.trim();
+          exprToSolve = calcExpr;
+        }
+      }
+
       if (_matrixOp != null) {
         final isAlreadyDetBars =
             text.contains(r'\begin{vmatrix}') ||
@@ -243,16 +263,16 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
         }
         opToUse = CasOperation.auto;
       } else if (_taylorMode) {
-        exprToSolve = 'taylor($text, $_selectedVar, 0, 5)';
+        exprToSolve = 'taylor($calcExpr, $_selectedVar, 0, 5)';
         opToUse = CasOperation.auto;
       } else if (_operation == CasOperation.differentiate && _derivOrder > 1) {
-        exprToSolve = '\\frac{d^$_derivOrder}{d$_selectedVar^$_derivOrder}($text)';
+        exprToSolve = '\\frac{d^$_derivOrder}{d$_selectedVar^$_derivOrder}($calcExpr)';
         opToUse = CasOperation.auto;
       } else if (_operation == CasOperation.limit &&
-          !text.contains(r'\lim') &&
-          !text.startsWith('lim')) {
+          !calcExpr.contains(r'\lim') &&
+          !calcExpr.startsWith('lim')) {
         final target = _limitTarget.trim().isEmpty ? '0' : _limitTarget.trim();
-        exprToSolve = '\\lim_{$_selectedVar \\to $target$_limitDir} ($text)';
+        exprToSolve = '\\lim_{$_selectedVar \\to $target$_limitDir} ($calcExpr)';
       }
 
       final evalPt = _evalPointController.text.trim();
@@ -767,6 +787,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                         (CasOperation.auto, 'Auto'),
                         (CasOperation.solve, 'Resolver'),
                         (CasOperation.simplify, 'Simplificar'),
+                        (CasOperation.differentiate, 'Derivar'),
+                        (CasOperation.integrate, 'Integrar'),
+                        (CasOperation.limit, 'Limite'),
                       ],
                       _CasInputKind.numeric => const <(CasOperation, String)>[
                         (CasOperation.auto, 'Auto'),
