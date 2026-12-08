@@ -57,3 +57,7 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
+}

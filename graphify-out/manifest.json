@@ -354,15 +354,15 @@
     "semantic_hash": "393c4f769b3fd434a0916d125f48b038"
   },
   "app/android/app/build.gradle.kts": {
-    "mtime": 1795030858.9891741,
-    "seen": 1795031779.6957042,
-    "ast_hash": "8658bbde8c7cb0c93fea0f8cf6bb4960",
+    "mtime": 1796699869.0644145,
+    "seen": 1796700023.5700877,
+    "ast_hash": "c0f6a645c5b25cf8d9100be2f669e656",
     "semantic_hash": ""
   },
   "app/android/app/src/main/kotlin/com/connotes/connotes_app/MainActivity.kt": {
-    "mtime": 1795030853.8563344,
-    "seen": 1795031779.6957076,
-    "ast_hash": "1cec47f39cc95ba8b42bde4ce84ac2aa",
+    "mtime": 1796699869.36722,
+    "seen": 1796700023.5700905,
+    "ast_hash": "c7e34998a1adcef823a15a3c4b87db50",
     "semantic_hash": ""
   },
   "app/android/build.gradle.kts": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "app/ios/Runner/AppDelegate.swift": {
-    "mtime": 1786022044.0,
-    "seen": 1794716577.612386,
-    "ast_hash": "9e1de9c329a3fe4931876063de95132b",
+    "mtime": 1796699904.4761777,
+    "seen": 1796700023.570114,
+    "ast_hash": "c60d0e93628d88de2dbd5920e428213b",
     "semantic_hash": ""
   },
   "app/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json": {
@@ -1254,9 +1254,9 @@
     "semantic_hash": ""
   },
   "app/macos/Runner/MainFlutterWindow.swift": {
-    "mtime": 1786022044.0,
-    "seen": 1794716577.6132298,
-    "ast_hash": "93c22dae2d93f3dc1402e121901f582b",
+    "mtime": 1796699904.6285026,
+    "seen": 1796700023.57096,
+    "ast_hash": "650adc8db04f6ec0ccbdb728189d4773",
     "semantic_hash": ""
   },
   "app/test/canvas_input_router_test.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796694922.3136292,
-    "seen": 1796694925.2620854,
-    "ast_hash": "63c2d9756cb08bf3f48cd27f7e255b88",
+    "mtime": 1796699768.8067374,
+    "seen": 1796700023.5700796,
+    "ast_hash": "ae9183fd495bf0a4c7786d2319dbbeda",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -14376,9 +14376,9 @@
     "semantic_hash": ""
   },
   "app/lib/services/handwriting_recognizer_service.dart": {
-    "mtime": 1796443984.302837,
-    "seen": 1796445487.5335877,
-    "ast_hash": "e0314ec1ec59601dd8eeebd4082910af",
+    "mtime": 1796699945.4425378,
+    "seen": 1796700023.5703363,
+    "ast_hash": "d2b1d4c2d2ce94e7bb3902d89189e2c5",
     "semantic_hash": ""
   },
   "app/lib/widgets/table/table_cell_ink_overlay.dart": {
@@ -14895,6 +14895,24 @@
     "mtime": 1796616858.968968,
     "seen": 1796693932.3725295,
     "ast_hash": "964b43a115b82868f9a204bfeb1ba260",
+    "semantic_hash": ""
+  },
+  "app/android/app/src/main/kotlin/com/connotes/connotes_app/NativeInkChannel.kt": {
+    "mtime": 1796699869.2193277,
+    "seen": 1796700023.570094,
+    "ast_hash": "e8ff1fcded81d96c90751a002e1dde24",
+    "semantic_hash": ""
+  },
+  "app/lib/services/platform_ink_recognizer_service.dart": {
+    "mtime": 1796699945.2809772,
+    "seen": 1796700023.5703852,
+    "ast_hash": "ec45c903537ced5f4d00ef1f6b26e6fe",
+    "semantic_hash": ""
+  },
+  "app/test/platform_ink_recognizer_service_test.dart": {
+    "mtime": 1796699964.246751,
+    "seen": 1796700023.5710394,
+    "ast_hash": "dcc7c49ae8db6abe12ffbdac31d5ceb4",
     "semantic_hash": ""
   }
 }

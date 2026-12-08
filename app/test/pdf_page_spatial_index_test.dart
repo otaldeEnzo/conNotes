@@ -52,19 +52,19 @@ void main() {
         _FakePdfPageTextFragment(
           index: 0,
           length: 11,
-          bounds: const PdfRect(10, 270, 120, 290),
+          bounds: const PdfRect(10, 290, 120, 270),
           charRects: List.generate(
             11,
-            (i) => PdfRect(10.0 + (i * 10.0), 270.0, 20.0 + (i * 10.0), 290.0),
+            (i) => PdfRect(10.0 + (i * 10.0), 290.0, 20.0 + (i * 10.0), 270.0),
           ),
         ),
         _FakePdfPageTextFragment(
           index: 12,
           length: 11,
-          bounds: const PdfRect(10, 240, 120, 260),
+          bounds: const PdfRect(10, 260, 120, 240),
           charRects: List.generate(
             11,
-            (i) => PdfRect(10.0 + (i * 10.0), 240.0, 20.0 + (i * 10.0), 260.0),
+            (i) => PdfRect(10.0 + (i * 10.0), 260.0, 20.0 + (i * 10.0), 240.0),
           ),
         ),
       ];
@@ -120,10 +120,10 @@ void main() {
         _FakePdfPageTextFragment(
           index: 0,
           length: 11,
-          bounds: const PdfRect(0, 0, 110, 20),
+          bounds: const PdfRect(0, 20, 110, 0),
           charRects: List.generate(
             11,
-            (i) => PdfRect(i * 10.0, 0.0, (i + 1) * 10.0, 20.0),
+            (i) => PdfRect(i * 10.0, 20.0, (i + 1) * 10.0, 0.0),
           ),
         ),
       ];
@@ -160,10 +160,10 @@ void main() {
         _FakePdfPageTextFragment(
           index: 0,
           length: text.length,
-          bounds: const PdfRect(10, 100, 25, 250),
+          bounds: const PdfRect(10, 250, 25, 100),
           charRects: List.generate(
             text.length,
-            (i) => PdfRect(10.0, 240.0 - (i * 10.0), 25.0, 250.0 - (i * 10.0)),
+            (i) => PdfRect(10.0, 250.0 - (i * 10.0), 25.0, 240.0 - (i * 10.0)),
           ),
         ),
       ];

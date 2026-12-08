@@ -64,22 +64,22 @@ void main() {
       const text = 'Teorema Fundamental do Calculo\nintegral de a ate b';
       
       final line1CharRects = List<PdfRect>.generate(31, (i) {
-        return PdfRect(50.0 + (i * 8.0), 100.0, 50.0 + ((i + 1) * 8.0), 114.0);
+        return PdfRect(50.0 + (i * 8.0), 114.0, 50.0 + ((i + 1) * 8.0), 100.0);
       });
       final line1Fragment = _MockPdfPageTextFragment(
         index: 0,
         length: 31,
-        bounds: const PdfRect(50.0, 100.0, 298.0, 114.0),
+        bounds: const PdfRect(50.0, 114.0, 298.0, 100.0),
         charRects: line1CharRects,
       );
 
       final line2CharRects = List<PdfRect>.generate(19, (i) {
-        return PdfRect(50.0 + (i * 8.0), 130.0, 50.0 + ((i + 1) * 8.0), 144.0);
+        return PdfRect(50.0 + (i * 8.0), 144.0, 50.0 + ((i + 1) * 8.0), 130.0);
       });
       final line2Fragment = _MockPdfPageTextFragment(
         index: 32,
         length: 19,
-        bounds: const PdfRect(50.0, 130.0, 202.0, 144.0),
+        bounds: const PdfRect(50.0, 144.0, 202.0, 130.0),
         charRects: line2CharRects,
       );
 
@@ -107,7 +107,7 @@ void main() {
       expect(selection.pageNumber, equals(1));
       expect(selection.rects.length, equals(1));
       expect(selection.bounds.left, equals(50.0));
-      expect(selection.bounds.top, equals(100.0));
+      expect(selection.bounds.top, equals(114.0));
       expect(selection.bounds.width, equals(56.0)); // 7 chars * 8.0
     });
 

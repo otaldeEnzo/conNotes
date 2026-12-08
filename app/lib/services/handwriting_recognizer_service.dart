@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import '../ffi/native_bridge.dart';
+import 'platform_ink_recognizer_service.dart';
 
 /// Resultado do reconhecimento offline de uma célula de tabela.
 class TableCellRecognitionResult {
@@ -34,10 +36,14 @@ class HandwritingRecognizerService {
   bool? _cachedHasWindowsInk;
   bool _modelLoaded = false;
 
-  /// Garante que o modelo Zinnia `assets/models/math_crohme.model` esteja carregado em memória.
+  /// Garante que o modelo Zinnia `assets/models/math_crohme.model` esteja carregado em memória
+  /// e inicia o aquecimento do reconhecedor nativo da plataforma (Android ML Kit / Apple Vision).
   Future<void> ensureModelLoaded() async {
     if (_modelLoaded) return;
     _modelLoaded = true;
+    if (PlatformInkRecognizerService.instance.isSupportedPlatform) {
+      unawaited(PlatformInkRecognizerService.instance.ensureModelReady());
+    }
     try {
       final data = await rootBundle.load('assets/models/math_crohme.model');
       initZinniaModel(data.buffer.asUint8List());
@@ -52,9 +58,14 @@ class HandwritingRecognizerService {
     return _cachedHasWindowsInk ??= ConnotesNativeBridge.instance.hasWindowsInk();
   }
 
+  /// Retorna `true` se a plataforma atual possui reconhecedor de escrita nativo do SO
+  /// (WinRT no Windows, ML Kit no Android, Vision no iOS/macOS).
+  bool get hasNativePlatformInk =>
+      hasWindowsInk || PlatformInkRecognizerService.instance.isSupportedPlatform;
+
   /// Indica quando a UI deve exibir guias sutis (Comb Box) dentro da célula
-  /// para caracteres separados (Linux, Android ou Windows sem Language Pack).
-  bool get needsCombBox => !hasWindowsInk;
+  /// para caracteres separados (Linux ou Windows sem Language Pack).
+  bool get needsCombBox => !hasNativePlatformInk;
 
   /// Carrega os bytes de um modelo Zinnia `.model` para memória alinhada no núcleo Rust.
   bool initZinniaModel(Uint8List modelBytes) {
@@ -70,6 +81,24 @@ class HandwritingRecognizerService {
   }) async {
     if (strokes.isEmpty) return null;
     await ensureModelLoaded();
+
+    if (PlatformInkRecognizerService.instance.isSupportedPlatform) {
+      final nativeRes = await PlatformInkRecognizerService.instance.recognizeStrokes(
+        strokes: strokes,
+        cellWidth: cellWidth,
+        cellHeight: cellHeight,
+        columnHint: columnHint,
+      );
+      if (nativeRes != null && nativeRes.text.isNotEmpty) {
+        return TableCellRecognitionResult(
+          text: nativeRes.text,
+          candidates: nativeRes.candidates,
+          engine: nativeRes.engine,
+          usedFallback: false,
+        );
+      }
+    }
+
     final map = ConnotesNativeBridge.instance.recognizeTableCell(
       strokes: strokes,
       columnHint: columnHint,

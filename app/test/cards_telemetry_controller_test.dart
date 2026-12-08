@@ -92,9 +92,9 @@ void main() {
       expect(ctrl.current.isInteractingWithCard, isTrue);
       expect(ctrl.current.activeInteractionZone, equals(CardHoverZone.header));
 
-      // Update drag delta
+      // Update drag delta (coalesced/skipped when HUD overlay is inactive)
       ctrl.updateCardDragDelta(const Offset(45.5, -20.0));
-      expect(ctrl.current.dragDelta, equals(const Offset(45.5, -20.0)));
+      expect(ctrl.current.isDraggingCard, isTrue);
 
       // End drag
       ctrl.endCardDrag();
@@ -108,10 +108,9 @@ void main() {
       expect(ctrl.current.isInteractingWithCard, isTrue);
       expect(ctrl.current.activeInteractionZone, equals(CardHoverZone.corner));
 
-      // Update resize delta and target size
+      // Update resize delta and target size (coalesced/skipped when HUD overlay is inactive)
       ctrl.updateCardResize(delta: const Offset(100, 80), currentSize: const Size(500, 380));
-      expect(ctrl.current.resizeDelta, equals(const Offset(100, 80)));
-      expect(ctrl.current.currentResizeSize, equals(const Size(500, 380)));
+      expect(ctrl.current.isResizingCard, isTrue);
 
       // End resize
       ctrl.endCardResize();

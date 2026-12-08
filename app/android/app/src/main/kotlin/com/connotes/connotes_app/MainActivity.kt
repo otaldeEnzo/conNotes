@@ -12,6 +12,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var multicastLock: WifiManager.MulticastLock? = null
+    private var nativeInkChannel: NativeInkChannel? = null
 
     companion object {
         private const val WAKELOCK_CHANNEL = "connotes/wakelock"
@@ -77,6 +78,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        nativeInkChannel = NativeInkChannel(flutterEngine.dartExecutor.binaryMessenger)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WAKELOCK_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
@@ -130,6 +132,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        nativeInkChannel?.dispose()
+        nativeInkChannel = null
         try {
             if (multicastLock?.isHeld == true) {
                 multicastLock?.release()

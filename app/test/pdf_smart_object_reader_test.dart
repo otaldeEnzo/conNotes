@@ -83,10 +83,10 @@ void main() {
         _FakePdfPageTextFragment(
           index: 0,
           length: 15,
-          bounds: const PdfRect(20, 20, 150, 40),
+          bounds: const PdfRect(20, 40, 150, 20),
           charRects: List.generate(
             15,
-            (i) => PdfRect(20.0 + (i * 8.0), 20.0, 28.0 + (i * 8.0), 40.0),
+            (i) => PdfRect(20.0 + (i * 8.0), 40.0, 28.0 + (i * 8.0), 20.0),
           ),
         ),
       ];

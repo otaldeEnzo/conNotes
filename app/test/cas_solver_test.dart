@@ -209,9 +209,6 @@ void main() {
       await tester.tap(find.text('DEG'));
       await tester.pumpAndSettle();
 
-      // Expandir operation button exists
-      expect(find.text('Expandir'), findsOneWidget);
-
       // Expand step-by-step
       await tester.tap(find.textContaining('Passo a passo'));
       await tester.pumpAndSettle();

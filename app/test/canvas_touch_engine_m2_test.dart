@@ -31,6 +31,11 @@ class _FakeCanvasInputContext implements CanvasInputContext {
   String activeTool = 'pen';
 
   @override
+  void setActiveTool(String tool) {
+    activeTool = tool;
+  }
+
+  @override
   SelectionState selectionState = SelectionState.empty();
 
   @override

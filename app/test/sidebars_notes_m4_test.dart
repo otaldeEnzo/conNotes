@@ -179,7 +179,7 @@ void main() {
       expect(draggableFinder, findsOneWidget);
 
       final LongPressDraggable<NoteDocument> draggable = tester.widget(draggableFinder);
-      expect(draggable.delay, equals(const Duration(milliseconds: 450)));
+      expect(draggable.delay, equals(const Duration(milliseconds: 160)));
       expect(draggable.hapticFeedbackOnStart, isTrue);
       expect(draggable.data?.id, equals('test_note_m4'));
 
