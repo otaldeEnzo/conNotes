@@ -8,6 +8,7 @@ import '../theme/moscaro_theme_controller.dart';
 import 'moscaro_sleek_scrollbar.dart';
 import 'moscaro_window_title_bar.dart';
 import 'note_models.dart';
+import 'notebook_customization_dialog.dart';
 import 'svg_icon.dart';
 import '../services/workspace_storage_service.dart';
 import '../models/canvas_card_model.dart';
@@ -59,6 +60,7 @@ class NoteSidebar extends StatefulWidget {
 
 class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStateMixin {
   final Set<String> _expandedFolderIds = {};
+  bool _notebookSortAsc = true;
   final Set<String> _expandedNoteIds = {};
   bool _isSelectionMode = false;
   final Set<String> _selectedNoteIds = {};
@@ -320,11 +322,9 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                   Divider(height: 1, color: isLight ? Colors.black12 : Colors.white12),
                   const SizedBox(height: 10),
 
-                  // Lista de Cadernos e Notas com GlassScrollEdgeEffect
+                  // Lista de Cadernos e Notas
                   Expanded(
-                    child: GlassScrollEdgeEffect(
-                      child: _buildNotebooksAndNotesTree(storage),
-                    ),
+                    child: _buildNotebooksAndNotesTree(storage),
                   ),
                   const SizedBox(height: 8),
 
@@ -409,7 +409,12 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
   }
 
   Widget _buildNotebooksAndNotesTree(WorkspaceStorageService storage) {
-    final notebooks = storage.notebooks;
+    final notebooks = List<NotebookFolder>.from(storage.notebooks)
+      ..sort((a, b) {
+        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+        final cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return _notebookSortAsc ? cmp : -cmp;
+      });
     final rootNotes = storage.rootNotes;
 
     final filteredNotebooks = notebooks.where((nb) {
@@ -457,6 +462,77 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             children: [
               // 1. Cadernos / Disciplinas
+              if (filteredNotebooks.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, right: 2, bottom: 6),
+                  child: Row(
+                    children: [
+                      Text(
+                        'CADERNOS',
+                        style: TextStyle(
+                          color: MoscaroTokens.textSecondary.withValues(alpha: 0.65),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const Spacer(),
+                      Tooltip(
+                        message: _expandedFolderIds.isEmpty
+                            ? 'Expandir todos os cadernos'
+                            : 'Recolher todos os cadernos',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            _closeActiveMenu();
+                            setState(() {
+                              if (_expandedFolderIds.isEmpty) {
+                                void addAll(List<NotebookFolder> list) {
+                                  for (final f in list) {
+                                    _expandedFolderIds.add(f.id);
+                                    addAll(f.subFolders);
+                                  }
+                                }
+                                addAll(storage.notebooks);
+                              } else {
+                                _expandedFolderIds.clear();
+                              }
+                            });
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: SvgIcon(
+                              name: _expandedFolderIds.isEmpty ? 'chevron_down' : 'chevron_up',
+                              size: 13,
+                              color: MoscaroTokens.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Tooltip(
+                        message: _notebookSortAsc ? 'Ordenação: A → Z' : 'Ordenação: Z → A',
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            _closeActiveMenu();
+                            setState(() => _notebookSortAsc = !_notebookSortAsc);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: SvgIcon(
+                              name: _notebookSortAsc ? 'chevron_down' : 'chevron_up',
+                              size: 13,
+                              color: _notebookSortAsc
+                                  ? MoscaroTokens.textSecondary
+                                  : MoscaroTokens.auroraBlue,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               for (final notebook in filteredNotebooks)
                 _buildNotebookItem(notebook, storage),
 
@@ -484,7 +560,11 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildNotebookItem(NotebookFolder notebook, WorkspaceStorageService storage) {
+  Widget _buildNotebookItem(
+    NotebookFolder notebook,
+    WorkspaceStorageService storage, {
+    int depth = 0,
+  }) {
     final isExpanded = _expandedFolderIds.contains(notebook.id);
     final isLight = MoscaroTokens.isLight;
     final themeAccent = MoscaroTokens.auroraBlue;
@@ -503,12 +583,19 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
         final isHoveredByDrag = _isDragging && candidateData.isNotEmpty;
 
         return Container(
-          margin: const EdgeInsets.only(bottom: 4),
+          margin: EdgeInsets.only(left: depth * 12.0, bottom: 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Cabeçalho do Caderno com ESPESSURA EXATA DE UMA NOTA (38px)
-              Container(
+              GestureDetector(
+                onSecondaryTapDown: (details) => _openNotebookContextMenu(
+                  notebook,
+                  storage,
+                  details.globalPosition,
+                  depth: depth,
+                ),
+                child: Container(
                 height: 38,
                 decoration: BoxDecoration(
                   color: isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.04),
@@ -516,7 +603,9 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                   border: Border.all(
                     color: isHoveredByDrag
                         ? themeAccent
-                        : (isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.08)),
+                        : (notebook.isPinned
+                            ? themeAccent.withValues(alpha: 0.45)
+                            : (isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.08))),
                     width: isHoveredByDrag ? 1.5 : 1.0,
                   ),
                 ),
@@ -549,14 +638,31 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            notebook.name,
-                            style: TextStyle(
-                              color: MoscaroTokens.textPrimary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            overflow: TextOverflow.ellipsis,
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  notebook.name,
+                                  style: TextStyle(
+                                    color: MoscaroTokens.textPrimary,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (notebook.isPinned) ...[
+                                const SizedBox(width: 5),
+                                Tooltip(
+                                  message: 'Fixado no topo',
+                                  child: SvgIcon(
+                                    name: 'pin',
+                                    size: 11,
+                                    color: themeAccent,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         // Botão + (Adicionar Nota ao Caderno)
@@ -588,10 +694,43 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                             ),
                           ),
                         ),
+                        const SizedBox(width: 4),
+                        Builder(
+                          builder: (btnCtx) => Tooltip(
+                            message: 'Opções do Caderno',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                final box = btnCtx.findRenderObject() as RenderBox?;
+                                final pos = box != null
+                                    ? box.localToGlobal(Offset(box.size.width, 0))
+                                    : const Offset(340, 120);
+                                _openNotebookContextMenu(
+                                  notebook,
+                                  storage,
+                                  pos,
+                                  depth: depth,
+                                );
+                              },
+                              child: SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: Center(
+                                  child: SvgIcon(
+                                    name: 'more_vertical',
+                                    size: 14,
+                                    color: MoscaroTokens.textPrimary.withValues(alpha: 0.75),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
+              ),
               ),
 
               // Sub-notas dentro do Caderno
@@ -600,7 +739,7 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                   padding: const EdgeInsets.only(left: 10, top: 4),
                   child: Column(
                     children: [
-                      if (notebook.notes.isEmpty)
+                      if (notebook.notes.isEmpty && notebook.subFolders.isEmpty)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Text(
@@ -608,9 +747,12 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                             style: TextStyle(color: MoscaroTokens.textSecondary.withValues(alpha: 0.5), fontSize: 11),
                           ),
                         )
-                      else
+                      else ...[
+                        for (final sub in notebook.subFolders)
+                          _buildNotebookItem(sub, storage, depth: depth + 1),
                         for (final note in notebook.notes)
                           _buildDraggableNoteItem(note, storage, indent: 4, folderName: notebook.name),
+                      ],
                     ],
                   ),
                 ),
@@ -619,6 +761,377 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
           ),
         );
       },
+    );
+  }
+
+  Widget _buildGlassDialogShell({required Widget child, double maxWidth = 380}) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: child,
+        ).moscaroV2(borderRadius: 20),
+      ),
+    );
+  }
+
+  void _openNotebookContextMenu(
+    NotebookFolder notebook,
+    WorkspaceStorageService storage,
+    Offset offset, {
+    int depth = 0,
+  }) {
+    _closeActiveMenu();
+    final overlay = Overlay.of(context);
+    final size = MediaQuery.of(context).size;
+    final isLight = MoscaroTokens.isLight;
+    final themeAccent = MoscaroTokens.auroraBlue;
+    final glassTint = MoscaroTokens.glassTint;
+    final blur = (MoscaroTokens.enableSidebarBlur && MoscaroTokens.blurSigma > 0)
+        ? MoscaroTokens.blurSigma
+        : 0.0;
+
+    final double left = offset.dx.clamp(16.0, size.width - 230.0);
+    final double top = offset.dy.clamp(24.0, size.height - 230.0);
+
+    _activeMenuOverlay = OverlayEntry(
+      builder: (ctx) {
+        Widget menuContent = Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) {},
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildMenuItem(
+                  icon: 'pin',
+                  iconColor: themeAccent,
+                  label: notebook.isPinned ? 'Desafixar do topo' : 'Fixar no topo',
+                  onTap: () async {
+                    _closeActiveMenu();
+                    await storage.updateNotebookMeta(
+                      notebook,
+                      isPinned: !notebook.isPinned,
+                    );
+                  },
+                ),
+                const SizedBox(height: 2),
+                _buildMenuItem(
+                  icon: 'edit',
+                  iconColor: themeAccent,
+                  label: 'Renomear',
+                  onTap: () {
+                    _closeActiveMenu();
+                    _showRenameNotebookDialog(notebook, storage);
+                  },
+                ),
+                if (depth < 3) ...[
+                  const SizedBox(height: 2),
+                  _buildMenuItem(
+                    icon: 'folder',
+                    iconColor: themeAccent,
+                    label: 'Novo subcaderno',
+                    onTap: () {
+                      _closeActiveMenu();
+                      _showCreateSubNotebookDialog(notebook, storage);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 2),
+                _buildMenuItem(
+                  icon: 'palette',
+                  iconColor: themeAccent,
+                  label: 'Personalizar cor e ícone',
+                  onTap: () {
+                    _closeActiveMenu();
+                    showDialog(
+                      context: context,
+                      builder: (_) => NotebookCustomizationDialog(
+                        notebook: notebook,
+                        onSave: (color, iconKey) => storage.updateNotebookMeta(
+                          notebook,
+                          color: color,
+                          iconKey: iconKey,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 2),
+                _buildMenuItem(
+                  icon: 'trash',
+                  iconColor: Colors.redAccent,
+                  label: 'Excluir caderno',
+                  onTap: () {
+                    _closeActiveMenu();
+                    _confirmDeleteNotebook(notebook, storage);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+
+        Widget container = SizedBox(
+          width: 210,
+          child: menuContent,
+        ).moscaroV2(borderRadius: 14);
+
+        return TapRegion(
+          groupId: 'note_sidebar_region',
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeActiveMenu,
+                ),
+              ),
+              Positioned(
+                left: left,
+                top: top,
+                child: Material(
+                  color: Colors.transparent,
+                  child: container,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    overlay.insert(_activeMenuOverlay!);
+  }
+
+  void _showRenameNotebookDialog(NotebookFolder notebook, WorkspaceStorageService storage) {
+    final ctrl = TextEditingController(text: notebook.name);
+    final accent = MoscaroTokens.auroraBlue;
+    showDialog(
+      context: context,
+      builder: (ctx) => _buildGlassDialogShell(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SvgIcon(name: 'edit', size: 18, color: accent),
+                const SizedBox(width: 8),
+                Text(
+                  'Renomear Caderno',
+                  style: TextStyle(
+                    color: MoscaroTokens.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              style: TextStyle(color: MoscaroTokens.textPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Nome do caderno',
+                hintStyle: TextStyle(color: MoscaroTokens.textSecondary.withValues(alpha: 0.6), fontSize: 12),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.05),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: accent, width: 1.4),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+              onSubmitted: (_) async {
+                await storage.renameNotebook(notebook, ctrl.text);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Cancelar', style: TextStyle(color: MoscaroTokens.textSecondary)),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () async {
+                    await storage.renameNotebook(notebook, ctrl.text);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('Salvar'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCreateSubNotebookDialog(NotebookFolder parent, WorkspaceStorageService storage) {
+    final ctrl = TextEditingController();
+    final accent = MoscaroTokens.auroraBlue;
+    showDialog(
+      context: context,
+      builder: (ctx) => _buildGlassDialogShell(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SvgIcon(name: 'folder', size: 18, color: accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Novo Subcaderno em "${parent.name}"',
+                    style: TextStyle(
+                      color: MoscaroTokens.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              style: TextStyle(color: MoscaroTokens.textPrimary, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Nome do subcaderno',
+                hintStyle: TextStyle(color: MoscaroTokens.textSecondary.withValues(alpha: 0.6), fontSize: 12),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.05),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: accent, width: 1.4),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+              onSubmitted: (_) async {
+                final name = ctrl.text.trim();
+                if (name.isNotEmpty) {
+                  await storage.createSubNotebook(parent, name);
+                  setState(() => _expandedFolderIds.add(parent.id));
+                }
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+            ),
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Cancelar', style: TextStyle(color: MoscaroTokens.textSecondary)),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    foregroundColor: Colors.black,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () async {
+                    final name = ctrl.text.trim();
+                    if (name.isNotEmpty) {
+                      await storage.createSubNotebook(parent, name);
+                      setState(() => _expandedFolderIds.add(parent.id));
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('Criar'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmDeleteNotebook(NotebookFolder notebook, WorkspaceStorageService storage) {
+    showDialog(
+      context: context,
+      builder: (ctx) => _buildGlassDialogShell(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const SvgIcon(name: 'trash', size: 18, color: Colors.redAccent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Excluir "${notebook.name}"?',
+                    style: TextStyle(
+                      color: MoscaroTokens.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'O caderno será removido e todas as suas notas serão movidas para a Lixeira.',
+              style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Cancelar', style: TextStyle(color: MoscaroTokens.textSecondary)),
+                ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.redAccent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () async {
+                    await storage.deleteNotebookToTrash(notebook);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('Mover para Lixeira'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -707,7 +1220,7 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
 
               return LongPressDraggable<NoteDocument>(
                 data: note,
-                delay: const Duration(milliseconds: 450),
+                delay: const Duration(milliseconds: 160),
                 hapticFeedbackOnStart: true,
                 onDragStarted: () {
                   _closeActiveMenu();
@@ -1152,40 +1665,10 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
               top: top,
               child: Material(
                 color: Colors.transparent,
-                child: Container(
+                child: SizedBox(
                   width: 195,
-                  decoration: BoxDecoration(
-                    color: isLight
-                        ? const Color(0xFFF8FAFC).withValues(alpha: 0.94)
-                        : glassTint,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isLight
-                          ? Colors.black12
-                          : Colors.white.withValues(alpha: 0.1),
-                      width: 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        blurRadius: 16,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: blur > 0
-                        ? BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: blur,
-                              sigmaY: blur,
-                            ),
-                            child: content,
-                          )
-                        : content,
-                  ),
-                ),
+                  child: content,
+                ).moscaroV2(borderRadius: 14),
               ),
             ),
           ],
@@ -1376,13 +1859,9 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-          child: Container(
-            constraints: const BoxConstraints(maxWidth: 420),
-            padding: const EdgeInsets.all(24),
-            child: Column(
+        builder: (ctx, setDialogState) => _buildGlassDialogShell(
+          maxWidth: 420,
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1496,7 +1975,6 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

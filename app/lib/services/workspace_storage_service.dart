@@ -491,16 +491,24 @@ class WorkspaceStorageService extends ChangeNotifier {
       final localPaths = <String>[];
       Color folderColor = const Color(0xFF00E1FF);
       String folderIcon = 'book';
+      String displayName = name;
+      bool isPinned = false;
 
       final metaFile = File('${dir.path}/.notebook_meta.json');
       if (metaFile.existsSync()) {
         try {
           final metaJson = jsonDecode(metaFile.readAsStringSync()) as Map<String, dynamic>;
+          if (metaJson['name'] is String && (metaJson['name'] as String).trim().isNotEmpty) {
+            displayName = (metaJson['name'] as String).trim();
+          }
           if (metaJson['color'] != null) {
             folderColor = Color(metaJson['color'] as int);
           }
           if (metaJson['icon'] != null) {
             folderIcon = metaJson['icon'] as String;
+          }
+          if (metaJson['isPinned'] is bool) {
+            isPinned = metaJson['isPinned'] as bool;
           }
         } catch (_) {}
       }
@@ -519,10 +527,11 @@ class WorkspaceStorageService extends ChangeNotifier {
 
       final folder = NotebookFolder(
         id: 'folder_${dir.path.hashCode}',
-        name: name,
+        name: displayName,
         folderPath: dir.path,
         color: folderColor,
         iconKey: folderIcon,
+        isPinned: isPinned,
         notes: <NoteDocument>[],
         subFolders: subFolders,
       );
@@ -533,6 +542,10 @@ class WorkspaceStorageService extends ChangeNotifier {
     for (final spec in folderSpecs) {
       scannedNotebooks.add(collectFolderTree(spec.dir, spec.name));
     }
+    scannedNotebooks.sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
 
     // Fase 1 (Instantânea, ~5–15ms): resolve do `_mtimeCache` ou cria stubs leves do `.workspace_index.json`
     // sem abrir nem parsear NENHUM `.cncanvas` inalterado!
@@ -900,6 +913,129 @@ class WorkspaceStorageService extends ChangeNotifier {
     notifyListeners();
     notesListNotifier.notifyListeners();
     return folder;
+  }
+
+  /// Cria um subcaderno dentro de [parent].
+  Future<NotebookFolder> createSubNotebook(
+    NotebookFolder parent,
+    String name, {
+    Color? color,
+    String iconKey = 'book',
+  }) async {
+    final safeName = sanitizeFileSystemName(name);
+    final folderPath = '${parent.folderPath}/$safeName';
+    final dir = Directory(folderPath);
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+    final effectiveColor = color ?? parent.color;
+    final sub = NotebookFolder(
+      id: 'folder_${folderPath.hashCode}',
+      name: name,
+      folderPath: folderPath,
+      color: effectiveColor,
+      iconKey: iconKey,
+    );
+    _writeNotebookMeta(sub);
+    parent.subFolders.add(sub);
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+    return sub;
+  }
+
+  /// Atualiza metadados visuais (cor, ícone, fixado) de um caderno.
+  Future<void> updateNotebookMeta(
+    NotebookFolder notebook, {
+    Color? color,
+    String? iconKey,
+    bool? isPinned,
+  }) async {
+    if (color != null) notebook.color = color;
+    if (iconKey != null) notebook.iconKey = iconKey;
+    if (isPinned != null) notebook.isPinned = isPinned;
+    _writeNotebookMeta(notebook);
+    _notebooks.sort((a, b) {
+      if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+  }
+
+  /// Renomeia um caderno (preservando notas e metadados).
+  Future<void> renameNotebook(NotebookFolder notebook, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    notebook.name = trimmed;
+    _writeNotebookMeta(notebook);
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+  }
+
+  /// Exclui um caderno movendo todas as suas notas (e subcadernos) para a Lixeira.
+  Future<void> deleteNotebookToTrash(NotebookFolder notebook) async {
+    final allNotes = <NoteDocument>[];
+    void collectNotes(NotebookFolder folder) {
+      allNotes.addAll(folder.notes);
+      for (final sub in folder.subFolders) {
+        collectNotes(sub);
+      }
+    }
+
+    collectNotes(notebook);
+    if (allNotes.isNotEmpty) {
+      await moveMultipleToTrash(allNotes);
+    }
+
+    final dir = Directory(notebook.folderPath);
+    if (dir.existsSync()) {
+      try {
+        await dir.delete(recursive: true);
+      } catch (e) {
+        debugPrint('[WorkspaceStorage] Erro ao deletar pasta do caderno, movendo para .Lixeira: $e');
+        try {
+          final trashDir = Directory('$_workspacePath/.Lixeira');
+          if (!trashDir.existsSync()) {
+            await trashDir.create(recursive: true);
+          }
+          await dir.rename(
+            '${trashDir.path}/.removed_notebook_${DateTime.now().millisecondsSinceEpoch}',
+          );
+        } catch (e2) {
+          debugPrint('[WorkspaceStorage] Falha ao mover pasta do caderno para .Lixeira: $e2');
+        }
+      }
+    }
+
+    await _loadTrashNotes();
+
+    bool removeFromList(List<NotebookFolder> list) {
+      for (final f in list) {
+        if (f.subFolders.any((s) => s.id == notebook.id)) {
+          f.subFolders.removeWhere((s) => s.id == notebook.id);
+          return true;
+        }
+        if (removeFromList(f.subFolders)) return true;
+      }
+      return false;
+    }
+
+    _notebooks.removeWhere((f) => f.id == notebook.id);
+    removeFromList(_notebooks);
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+  }
+
+  void _writeNotebookMeta(NotebookFolder notebook) {
+    final metaFile = File('${notebook.folderPath}/.notebook_meta.json');
+    try {
+      metaFile.writeAsStringSync(jsonEncode({
+        'name': notebook.name,
+        'color': notebook.color.toARGB32(),
+        'icon': notebook.iconKey,
+        'isPinned': notebook.isPinned,
+      }));
+    } catch (_) {}
   }
 
   /// Cria uma nova nota .cncanvas em um caderno específico ou na raiz (resolvendo título único como 'a (2)' se já existir)

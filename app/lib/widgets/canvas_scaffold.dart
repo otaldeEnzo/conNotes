@@ -3519,9 +3519,20 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                 right: _isSettingsOpen ? 8 : 16,
                 child: Center(
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
+                    duration: const Duration(milliseconds: 220),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      return ClipRect(
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0.0, -0.35),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      );
+                    },
                     child: _isSettingsOpen
                         ? SettingsTabBar(
                             key: const ValueKey('settings_tab_bar'),
@@ -3535,7 +3546,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           )
                         : NoteTabBar(
                             key: const ValueKey('note_tab_bar'),
-                            activeNoteIds: _activeNoteIds,
+                            activeNoteIds: List<String>.from(_activeNoteIds),
                             noteTitles: noteTitles,
                             selectedNoteId: _selectedNoteId,
                             isSidebarOpen: _isSidebarOpen,
