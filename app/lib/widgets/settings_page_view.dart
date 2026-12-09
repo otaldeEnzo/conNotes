@@ -508,11 +508,84 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: themeAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: SvgIcon(
+                        name: 'cas_math',
+                        color: themeAccent,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Separador Decimal (CAS & Planilhas)',
+                            style: TextStyle(
+                              color: textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'Define se números decimais usam vírgula (0,x) ou ponto (0.x).',
+                            style: TextStyle(
+                              color: textSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStartupOption(
+                        title: '0,x (Vírgula — Padrão BR)',
+                        subtitle: 'Ponto entre dígitos é tratado como multiplicação',
+                        isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.comma,
+                        icon: 'check',
+                        onTap: () {
+                          widget.onUpdateSettings(
+                            widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.comma),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildStartupOption(
+                        title: '0.x (Ponto — Internacional)',
+                        subtitle: 'Ponto simples é decimal; cadeias viram multiplicação',
+                        isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.dot,
+                        icon: 'check',
+                        onTap: () {
+                          widget.onUpdateSettings(
+                            widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.dot),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ],
-            ),
           ),
         ),
       ),
+    ),
     );
   }
 

@@ -6,7 +6,10 @@ import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../models/ai_message_model.dart';
 import '../models/graph_models.dart';
+import '../models/table_models.dart';
+import '../services/table_markdown_parser.dart';
 import 'graph/graph_canvas_view.dart';
+import 'table/table_card_widget.dart';
 import 'ai/ai_canvas_insert_button.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -713,6 +716,19 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
           continue;
         }
 
+        // Renderizador especializado para Tabelas Nativas (```table)
+        if (lang.toLowerCase() == 'table') {
+          final parsedTable = TableMarkdownParser.parse(code);
+          if (parsedTable != null) {
+            commitBlock(
+              _buildNativeTableCard(code.trim(), accent, parsedTable),
+              i,
+              isComplete: isCodeClosed,
+            );
+            continue;
+          }
+        }
+
         // Renderizador especializado para Gráficos Nativos 2D/3D (```graph / ```plot)
         if (lang.toLowerCase() == 'graph' || lang.toLowerCase() == 'plot') {
           final trimmedGraph = code.trim();
@@ -1177,7 +1193,29 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
         continue;
       }
 
-      // 4. Cabeçalhos (#, ##, ###, ####)
+      // 4. Tabelas Markdown Nativas (| col1 | col2 | + | --- | --- |)
+      if (TableMarkdownParser.isTableRowLine(trimmed) &&
+          i + 1 < rawLines.length &&
+          TableMarkdownParser.isTableSeparatorLine(rawLines[i + 1])) {
+        final tableLines = <String>[line, rawLines[i + 1]];
+        i += 2;
+        while (i < rawLines.length && rawLines[i].trim().contains('|')) {
+          tableLines.add(rawLines[i]);
+          i++;
+        }
+        final rawTable = tableLines.join('\n').trim();
+        final parsedTable = TableMarkdownParser.parse(rawTable);
+        if (parsedTable != null) {
+          commitBlock(
+            _buildNativeTableCard(rawTable, accent, parsedTable),
+            i,
+            isComplete: i < rawLines.length,
+          );
+          continue;
+        }
+      }
+
+      // 5. Cabeçalhos (#, ##, ###, ####)
       if (trimmed.startsWith('# ') || trimmed.startsWith('## ') || trimmed.startsWith('### ') || trimmed.startsWith('#### ')) {
         int level = 1;
         String hText = trimmed;
@@ -1371,6 +1409,136 @@ class _AiMessageBubbleViewState extends State<AiMessageBubbleView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: widgets,
+    );
+  }
+
+  Widget _buildNativeTableCard(
+    String rawTableContent,
+    Color accent,
+    TableCardData initialData,
+  ) {
+    var tableData = initialData;
+    final double tableHeight = TableMarkdownParser.estimateHeight(tableData);
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: MoscaroTokens.glassTint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.35),
+          width: 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: StatefulBuilder(
+        builder: (context, setTableState) {
+          final serializedMarkdown = TableMarkdownParser.toMarkdownBlock(tableData);
+          final dragPayload = AiMediaDragData(
+            mediaType: 'table',
+            rawContent: serializedMarkdown.isNotEmpty ? serializedMarkdown : rawTableContent,
+            title: 'Tabela Nativa',
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    SvgIcon(name: 'grid', size: 13, color: accent),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Tabela Nativa',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: MoscaroTokens.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (widget.onInsertMediaIntoCanvas != null)
+                      AiCanvasInsertButton<AiMediaDragData>(
+                        data: dragPayload,
+                        label: 'Inserir Tabela',
+                        dragFeedbackLabel: 'Solte para criar Tabela Nativa',
+                        iconName: 'grid',
+                        accentColor: accent,
+                        glassColor: MoscaroTokens.glassTint,
+                        textPrimaryColor: MoscaroTokens.textPrimary,
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          widget.onInsertMediaIntoCanvas?.call(dragPayload);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SvgIcon(
+                                name: 'grid',
+                                size: 11,
+                                color: accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Inserir Tabela',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: tableHeight,
+                child: SelectionContainer.disabled(
+                  child: Listener(
+                    onPointerSignal: (event) {
+                      if (event is PointerScrollEvent) {
+                        GestureBinding.instance.pointerSignalResolver
+                            .register(event, (_) {});
+                      }
+                    },
+                    child: TableCardWidget(
+                      data: tableData,
+                      isSelected: false,
+                      onChanged: (nextData) {
+                        setTableState(() {
+                          tableData = nextData;
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 

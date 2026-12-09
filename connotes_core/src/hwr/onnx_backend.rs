@@ -1143,7 +1143,7 @@ mod ort_impl {
             if aspect <= 8.5 {
                 return StrokeSplitPlan::Single;
             }
-        } else if aspect <= 5.8 {
+        } else if aspect <= 3.2 {
             return StrokeSplitPlan::Single;
         }
 
@@ -1195,36 +1195,92 @@ mod ort_impl {
             }
         }
 
-        // Priority 2: Only for extremely wide non-equations (`W/H > 7.5`), split once at cleanest central gap
-        if aspect <= 7.5 || clusters.len() < 6 {
+        // Priority 2: For wide non-equations (square: W/H > 3.2, rectangular: W/H > 8.5),
+        // split into 2..=4 balanced chunks at the widest horizontal gaps so each chunk stays <= ~2.6 W/H
+        // and preserves small punctuation (`.`, `,`) inside 448x448 ViT patches.
+        let non_eq_threshold = if is_rectangular { 8.5 } else { 3.2 };
+        if aspect <= non_eq_threshold || clusters.len() < 6 {
             return StrokeSplitPlan::Single;
         }
-        let mut best_split = None;
-        let mut best_dist = f32::INFINITY;
-        for i in 1..clusters.len() {
-            let gap_mid = 0.5 * (clusters[i - 1].1 + clusters[i].0);
-            let dist = (gap_mid - center_x).abs();
-            if dist < best_dist {
-                best_dist = dist;
-                best_split = Some(i);
+        let target_chunk_aspect = if is_rectangular { 6.5 } else { 2.6 };
+        let desired_chunks = ((aspect / target_chunk_aspect).ceil() as usize)
+            .clamp(2, 4)
+            .min(clusters.len() / 2);
+
+        // Pick (desired_chunks - 1) split indices near target X positions, favoring wider gaps.
+        let mut split_indices: Vec<usize> = Vec::with_capacity(desired_chunks - 1);
+        let mut prev_split = 0usize;
+        for k in 1..desired_chunks {
+            let target_x = min_x + w * (k as f32 / desired_chunks as f32);
+            let search_window = w * (0.35 / desired_chunks as f32);
+            let min_i = prev_split + 1;
+            let max_i = clusters.len().saturating_sub(desired_chunks - k);
+            if min_i >= max_i {
+                break;
+            }
+            let mut best_i: Option<usize> = None;
+            let mut best_score = f32::NEG_INFINITY;
+            for i in min_i..max_i {
+                let gap = (clusters[i].0 - clusters[i - 1].1).max(0.0);
+                let gap_mid = 0.5 * (clusters[i - 1].1 + clusters[i].0);
+                let dist = (gap_mid - target_x).abs();
+                // Prefer gaps close to target_x, with bonus for wider horizontal whitespace
+                let score = gap * 1.8 - dist * if dist <= search_window { 0.6 } else { 1.4 };
+                if score > best_score {
+                    best_score = score;
+                    best_i = Some(i);
+                }
+            }
+            if let Some(idx) = best_i {
+                split_indices.push(idx);
+                prev_split = idx;
             }
         }
-        if let Some(split_i) = best_split {
-            let mut left = Vec::new();
-            for c in &clusters[..split_i] {
+
+        if split_indices.is_empty() {
+            return StrokeSplitPlan::Single;
+        }
+
+        let mut raw_chunks: Vec<Vec<Vec<(f32, f32)>>> = Vec::with_capacity(split_indices.len() + 1);
+        let mut start = 0usize;
+        for &end in &split_indices {
+            let mut chunk = Vec::new();
+            for c in &clusters[start..end] {
                 for &si in &c.2 {
-                    left.push(strokes[si].clone());
+                    chunk.push(strokes[si].clone());
                 }
             }
-            let mut right = Vec::new();
-            for c in &clusters[split_i..] {
-                for &si in &c.2 {
-                    right.push(strokes[si].clone());
+            raw_chunks.push(chunk);
+            start = end;
+        }
+        let mut tail = Vec::new();
+        for c in &clusters[start..] {
+            for &si in &c.2 {
+                tail.push(strokes[si].clone());
+            }
+        }
+        raw_chunks.push(tail);
+
+        // Merge any tiny chunk (< 3 strokes) into its neighbor so isolated symbols never break recognition.
+        let mut merged: Vec<Vec<Vec<(f32, f32)>>> = Vec::with_capacity(raw_chunks.len());
+        for chunk in raw_chunks {
+            if chunk.len() < 3 {
+                if let Some(last) = merged.last_mut() {
+                    last.extend(chunk);
+                    continue;
                 }
             }
-            if left.len() >= 3 && right.len() >= 3 {
-                return StrokeSplitPlan::Chunks(vec![left, right]);
-            }
+            merged.push(chunk);
+        }
+        if merged.len() >= 2 && merged[0].len() < 3 {
+            let first = merged.remove(0);
+            let mut combined = first;
+            combined.extend(merged[0].drain(..));
+            merged[0] = combined;
+        }
+
+        if merged.len() >= 2 && merged.iter().all(|c| c.len() >= 3) {
+            return StrokeSplitPlan::Chunks(merged);
         }
         StrokeSplitPlan::Single
     }
@@ -1590,7 +1646,7 @@ mod ort_impl {
         let off_y = (target_h as f32 - src_h * scale) * 0.5;
 
         let median_h = crate::hwr::cas_reranker::estimate_typographic_median_height(strokes);
-        let radius = (median_h * scale * 0.055).clamp(1.4, 3.2);
+        let radius = (median_h * scale * 0.048).clamp(1.1, 2.8);
 
         for s in strokes {
             if s.is_empty() {

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../services/table_markdown_parser.dart';
 import 'card_annotation_models.dart';
 import 'graph_models.dart';
 import 'table_models.dart';
@@ -28,6 +29,30 @@ enum PdfDisplayMode {
 class CanvasCardModel {
   static const double mediaHeaderHeight = 28.0;
   static const double textHeaderHeight = 36.0;
+
+  /// Calcula o tamanho inicial em coordenadas do mundo para um card de mídia
+  /// proporcional ao tamanho atual da janela (`viewportSize`) e ao zoom (`zoomScale`).
+  static Size computeViewportMediaSize({
+    required double aspectRatio,
+    required double zoomScale,
+    Size? viewportSize,
+  }) {
+    final double safeZoom = zoomScale > 0 ? zoomScale : 1.0;
+    final double safeAspect = aspectRatio > 0 ? aspectRatio : 1.6;
+    final double winW = viewportSize?.width ?? 1280.0;
+    final double winH = viewportSize?.height ?? 800.0;
+
+    double visualWidth = (winW * 0.42).clamp(380.0, 960.0);
+    final double maxVisualHeight = (winH * 0.68).clamp(280.0, 820.0);
+    final double visualContentHeight = visualWidth / safeAspect;
+    if (visualContentHeight > maxVisualHeight) {
+      visualWidth = (maxVisualHeight * safeAspect).clamp(260.0, 960.0);
+    }
+
+    final double worldWidth = (visualWidth / safeZoom).clamp(120.0, 3200.0);
+    final double worldHeight = (worldWidth / safeAspect) + mediaHeaderHeight;
+    return Size(worldWidth, worldHeight);
+  }
 
   static final RegExp _latexBeginEnvRegex = RegExp(r'\\begin\{(?:aligned|gathered|matrix|bmatrix|pmatrix|cases)\}');
   static final RegExp _latexEndEnvRegex = RegExp(r'\\end\{(?:aligned|gathered|matrix|bmatrix|pmatrix|cases)\}');
@@ -153,6 +178,18 @@ class CanvasCardModel {
         blocks.add(trimmed);
         i++;
         continue;
+      } else if (TableMarkdownParser.isTableRowLine(trimmed) &&
+          i + 1 < lines.length &&
+          TableMarkdownParser.isTableSeparatorLine(lines[i + 1])) {
+        flushCurrentText();
+        final tableLines = <String>[line, lines[i + 1]];
+        i += 2;
+        while (i < lines.length && lines[i].trim().contains('|')) {
+          tableLines.add(lines[i]);
+          i++;
+        }
+        blocks.add(tableLines.join('\n').trim());
+        continue;
       } else {
         currentTextLines.add(line);
         i++;
@@ -196,7 +233,9 @@ class CanvasCardModel {
     final rawChunks = splitContentIntoBlocks(content);
     for (final chunk in rawChunks) {
       final trimmed = chunk.trim();
-      if (trimmed.startsWith(r'$$')) {
+      if (TableMarkdownParser.isNativeTableBlock(trimmed)) {
+        minW = math.max(minW, 380.0);
+      } else if (trimmed.startsWith(r'$$')) {
         final texLen = trimmed.replaceAll(RegExp(r'\s+'), ' ').length;
         if (texLen > 80) {
           minW = math.max(minW, 340.0);
@@ -499,7 +538,14 @@ class CanvasCardModel {
       final trimmed = chunk.trim();
       if (trimmed.isEmpty && rawChunks.length > 1) continue;
 
-      if (trimmed.startsWith('```mermaid')) {
+      if (TableMarkdownParser.isNativeTableBlock(trimmed)) {
+        final parsedTable = TableMarkdownParser.parse(trimmed);
+        final tableFontSize = (fontSize * 0.88).clamp(10.0, 26.0);
+        final tableH = parsedTable != null
+            ? TableMarkdownParser.estimateHeight(parsedTable, fontSize: tableFontSize)
+            : 140.0;
+        contentHeight += tableH + 16.0;
+      } else if (trimmed.startsWith('```mermaid')) {
         final lineCount = trimmed.split('\n').length;
         contentHeight += math.max(150.0, lineCount * 20.0) + 16.0;
       } else if (trimmed.startsWith('```svg') || trimmed.startsWith('<svg') || trimmed.contains('<svg')) {
@@ -705,7 +751,14 @@ class CanvasCardModel {
       final trimmed = chunk.trim();
       if (trimmed.isEmpty && totalChunks > 1) continue;
 
-      if (trimmed.startsWith('```mermaid')) {
+      if (TableMarkdownParser.isNativeTableBlock(trimmed)) {
+        final parsedTable = TableMarkdownParser.parse(trimmed);
+        final tableFontSize = (fontSize * 0.88).clamp(10.0, 26.0);
+        final tableH = parsedTable != null
+            ? TableMarkdownParser.estimateHeight(parsedTable, fontSize: tableFontSize)
+            : 140.0;
+        contentHeight += tableH + 16.0;
+      } else if (trimmed.startsWith('```mermaid')) {
         final lineCount = trimmed.split('\n').length;
         contentHeight += math.max(160.0, lineCount * 22.0) + 20.0;
       } else if (trimmed.startsWith('```svg') || (trimmed.startsWith('<svg') && trimmed.endsWith('</svg>'))) {

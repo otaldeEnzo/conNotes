@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import '../../models/canvas_card_model.dart';
 import '../../models/cas_models.dart';
 import '../../services/cas/cas_ffi_service.dart';
+import '../../services/cas/math_decimal_disambiguator.dart';
 import '../../services/cas/math_hwr_model_manager.dart';
 import '../../services/cas/math_vision_ai_service.dart';
+import '../../services/settings_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
@@ -83,10 +86,17 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   String? _downloadStatus;
   Timer? _debounce;
 
+  static String _normalizeDisplayLatex(String raw) {
+    final decimalSep = SettingsService.instance.currentSettings.decimalSeparator;
+    return MathDecimalDisambiguator.normalizeDisplayLatex(raw, decimalSep);
+  }
+
   @override
   void initState() {
     super.initState();
-    _exprController = TextEditingController(text: widget.recognition.latex);
+    _exprController = TextEditingController(
+      text: _normalizeDisplayLatex(widget.recognition.latex),
+    );
     _exprFocusNode = FocusNode()
       ..addListener(() {
         globalIsEditingText = _exprFocusNode.hasFocus;
@@ -144,8 +154,12 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   @override
   void didUpdateWidget(covariant MathSolverPopover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.recognition.latex != widget.recognition.latex) {
-      _exprController.text = widget.recognition.latex;
+    if (oldWidget.recognition.latex != widget.recognition.latex ||
+        !listEquals(
+          oldWidget.recognition.alternatives,
+          widget.recognition.alternatives,
+        )) {
+      _exprController.text = _normalizeDisplayLatex(widget.recognition.latex);
       _solveNow();
     }
   }
@@ -211,11 +225,13 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     if (text.isNotEmpty) {
       // Para operações de cálculo (Derivar, Integrar, Limite, Taylor), se a
       // entrada for uma definição de função (ex: y = 5.tan(5t) ou f(x) = ...),
-      // extrai apenas o lado direito e normaliza ponto multiplicativo solto (5.tan -> 5 * tan).
-      String calcExpr = text.replaceAllMapped(
-        RegExp(r'(\d)\.\s*([a-zA-Z\\(])'),
-        (m) => '${m.group(1)} * ${m.group(2)}',
+      // extrai apenas o lado direito e prepara a expressão respeitando o separador decimal.
+      final decimalSep = SettingsService.instance.currentSettings.decimalSeparator;
+      String calcExpr = MathDecimalDisambiguator.prepareForCasSolver(
+        text,
+        decimalSep,
       );
+      exprToSolve = calcExpr;
       if (_operation == CasOperation.differentiate ||
           _operation == CasOperation.integrate ||
           _operation == CasOperation.limit ||
@@ -716,21 +732,54 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                   ),
                 ),
 
-                if (widget.recognition.alternatives.isNotEmpty)
-                  CasHwrAlternativesBar(
-                    activeLatex: _exprController.text,
-                    primaryLatex: widget.recognition.latex,
-                    alternatives: widget.recognition.alternatives,
-                    accent: accent,
-                    isLight: isLight,
-                    onSelect: (selectedLatex) {
-                      setState(() {
-                        _exprController.text = selectedLatex;
-                        _isEditingExpr = false;
-                      });
-                      _solveNow();
-                    },
-                  ),
+                Builder(
+                  builder: (context) {
+                    final decimalSep =
+                        SettingsService.instance.currentSettings.decimalSeparator;
+                    final primaryDisplay =
+                        _normalizeDisplayLatex(widget.recognition.latex);
+                    final effectiveAlternatives = <String>[];
+                    void addAlt(String rawAlt) {
+                      final normalizedAlt = _normalizeDisplayLatex(rawAlt);
+                      if (normalizedAlt.isNotEmpty &&
+                          !effectiveAlternatives.contains(normalizedAlt)) {
+                        effectiveAlternatives.add(normalizedAlt);
+                      }
+                    }
+
+                    for (final alt in widget.recognition.alternatives) {
+                      addAlt(alt);
+                    }
+                    final extraVariants =
+                        MathDecimalDisambiguator.generateCandidateVariants(
+                          _exprController.text,
+                          decimalSep,
+                          StrokePunctuationProfile.empty,
+                        );
+                    for (final (variantLatex, _) in extraVariants) {
+                      if (variantLatex != _exprController.text.trim()) {
+                        addAlt(variantLatex);
+                      }
+                    }
+                    if (effectiveAlternatives.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return CasHwrAlternativesBar(
+                      activeLatex: _exprController.text,
+                      primaryLatex: primaryDisplay,
+                      alternatives: effectiveAlternatives,
+                      accent: accent,
+                      isLight: isLight,
+                      onSelect: (selectedLatex) {
+                        setState(() {
+                          _exprController.text = selectedLatex;
+                          _isEditingExpr = false;
+                        });
+                        _solveNow();
+                      },
+                    );
+                  },
+                ),
 
                 if (_showLatexPalette) ...[
                   const SizedBox(height: 8),

@@ -846,6 +846,8 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                       ? TableCardWidget(
                           data: widget.card.tableData ?? TableCardData.initial(),
                           isSelected: isSelected,
+                          fontFamily: widget.card.fontFamily,
+                          fontSize: (widget.card.fontSize * 0.88).clamp(10.0, 26.0),
                           onChanged: (nextData) {
                             widget.onUpdateCard(
                               widget.card.copyWith(tableData: nextData),

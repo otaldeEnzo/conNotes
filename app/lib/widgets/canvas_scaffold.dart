@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:async';
 import 'canvas_snap_guides_overlay.dart';
 import '../models/table_models.dart';
+import '../services/table_markdown_parser.dart';
 import 'table/table_card_contextual_bar.dart';
 import '../services/ai/home_ai_chat_controller.dart';
 import 'dart:convert';
@@ -1607,13 +1608,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     if (pastedInsideTextCard) return;
 
     final hadInternal = CanvasClipboardService.instance.hasInternalClipboard;
-    final mousePos = _mousePosNotifier.value ?? const Offset(400, 300);
+    final viewportSize = MediaQuery.sizeOf(context);
+    final mousePos = _mousePosNotifier.value ?? Offset(viewportSize.width / 2, viewportSize.height / 2);
     final canvasMousePos = (mousePos - _panOffset) / _zoomScale;
 
     final result = await CanvasClipboardService.instance.paste(
       note: note,
       canvasMousePos: canvasMousePos,
       zoomScale: _zoomScale,
+      viewportSize: viewportSize,
       selectionType: _selectionType,
       undoManager: _undoManager,
       ingestStrokesAdaptively: _ingestStrokesAdaptively,
@@ -2137,13 +2140,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       );
       if (compressed != null) {
         final id = 'card_media_${DateTime.now().millisecondsSinceEpoch}';
-        const visualDesiredWidth = 420.0;
-        final zoomScaledWidth = visualDesiredWidth / (_zoomScale > 0 ? _zoomScale : 1.0);
-        final targetWidth = zoomScaledWidth.clamp(160.0, 1400.0);
-        final targetHeight = (compressed.aspectRatio > 0
-                ? (targetWidth / compressed.aspectRatio)
-                : 220.0) +
-            CanvasCardModel.mediaHeaderHeight;
+        final viewportSize = mounted ? MediaQuery.sizeOf(context) : null;
+        final cardSize = CanvasCardModel.computeViewportMediaSize(
+          aspectRatio: compressed.aspectRatio,
+          zoomScale: _zoomScale,
+          viewportSize: viewportSize,
+        );
         final newCard = CanvasCardModel(
           id: id,
           cardType: CardType.media,
@@ -2153,8 +2155,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           lockAspectRatio: true,
           x: canvasPoint.dx,
           y: canvasPoint.dy,
-          width: targetWidth,
-          height: targetHeight,
+          width: cardSize.width,
+          height: cardSize.height,
         );
         _undoManager.pushCommand(
           AddCardCommand(newCard),
@@ -5074,11 +5076,11 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       final double cropLeft = (screenRect.left * pixelRatio).clamp(0.0, math.max(0.0, fullImage.width - cropW)).toDouble();
       final double cropTop = (screenRect.top * pixelRatio).clamp(0.0, math.max(0.0, fullImage.height - cropH)).toDouble();
 
-      // Scale down to max 420px edge to bound FFI payload & maximize ONNX throughput
-      const double maxEdge = 420.0;
+      // Preserve high resolution (up to 1280px edge) so small punctuation like `.` and `,` stays crisp
+      const double maxEdge = 1280.0;
       final double scale = math.min(1.0, maxEdge / math.max(cropW, cropH));
-      final int outW = (cropW * scale).round().clamp(1, 420);
-      final int outH = (cropH * scale).round().clamp(1, 420);
+      final int outW = (cropW * scale).round().clamp(1, 1280);
+      final int outH = (cropH * scale).round().clamp(1, 1280);
 
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
@@ -5154,6 +5156,32 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     });
   }
 
+  Future<void> _rescanActiveCasSelection({bool forceVisionAi = false}) async {
+    final baseSelection = _activeCasSelection;
+    if (baseSelection == null) return;
+    final canvasBounds = _activeCasRecognition?.canvasBounds;
+    if (canvasBounds == null || canvasBounds.isEmpty) {
+      await _handleCasRegionSelected(baseSelection, forceVisionAi: forceVisionAi);
+      return;
+    }
+    final safeZoom = _zoomScale <= 0 ? 1.0 : _zoomScale;
+    final updatedScreenRect = Rect.fromLTRB(
+      canvasBounds.left * safeZoom + _panOffset.dx,
+      canvasBounds.top * safeZoom + _panOffset.dy,
+      canvasBounds.right * safeZoom + _panOffset.dx,
+      canvasBounds.bottom * safeZoom + _panOffset.dy,
+    );
+    final updatedSelection = MathRegionSelection(
+      screenRect: updatedScreenRect,
+      screenLassoPoints: baseSelection.screenLassoPoints,
+      isLasso: false,
+    );
+    await _handleCasRegionSelected(
+      updatedSelection,
+      forceVisionAi: forceVisionAi,
+    );
+  }
+
   Future<void> _handlePlotLassoSelection(Rect screenRect) async {
     if (_isPlottingLasso) return;
     setState(() => _isPlottingLasso = true);
@@ -5200,13 +5228,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           isRecognizing: _isRecognizingCas,
           onRescan: _activeCasSelection == null
               ? null
-              : () => _handleCasRegionSelected(_activeCasSelection!),
+              : () => _rescanActiveCasSelection(),
           onRefineWithAi: _activeCasSelection == null
               ? null
-              : () => _handleCasRegionSelected(
-                    _activeCasSelection!,
-                    forceVisionAi: true,
-                  ),
+              : () => _rescanActiveCasSelection(forceVisionAi: true),
           onDragDelta: (delta) {
             final cur = _casPopoverOffsetNotifier.value ?? initialPos;
             final next = Offset(
@@ -5458,6 +5483,25 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
         cardType: CardType.graph,
         content: '',
         graphData: graphData,
+      );
+    } else if (mediaData.mediaType == 'table') {
+      final parsedTable =
+          TableMarkdownParser.parse(mediaData.rawContent) ?? TableCardData.initial();
+      final double tableW = TableMarkdownParser.estimateWidth(parsedTable);
+      final double tableH = (TableMarkdownParser.estimateHeight(parsedTable) +
+              CanvasCardModel.textHeaderHeight +
+              12.0)
+          .clamp(180.0, 460.0);
+      newCard = CanvasCardModel(
+        id: 'card_table_${DateTime.now().millisecondsSinceEpoch}',
+        title: mediaData.title.isNotEmpty ? mediaData.title : 'Tabela Nativa',
+        x: worldX,
+        y: worldY,
+        width: tableW,
+        height: tableH,
+        cardType: CardType.table,
+        content: '',
+        tableData: parsedTable,
       );
     } else if (mediaData.mediaType == 'mermaid') {
       // Mermaid: Card de Texto vivo e editável com auto-fit exato

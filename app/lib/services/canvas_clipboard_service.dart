@@ -227,6 +227,7 @@ class CanvasClipboardService {
     required NoteDocument note,
     required Offset canvasMousePos,
     required double zoomScale,
+    Size? viewportSize,
     required SelectionType selectionType,
     required AppUndoManager undoManager,
     required void Function(NoteDocument note, List<InkStroke> strokes) ingestStrokesAdaptively,
@@ -254,9 +255,13 @@ class CanvasClipboardService {
           ? Rect.fromLTRB(minX, minY, maxX, maxY)
           : const Rect.fromLTWH(0, 0, 300, 200);
 
-      final offsetToMouse = canvasMousePos.dx > 0
-          ? (canvasMousePos - originalBounds.center)
-          : const Offset(30.0, 30.0);
+      final bool isSingleMediaCard = _clipboardCards.length == 1 &&
+          _clipboardStrokes.isEmpty &&
+          _clipboardCards.first.cardType == CardType.media;
+      final Offset anchorPoint = isSingleMediaCard
+          ? originalBounds.topLeft + const Offset(16.5, CanvasCardModel.mediaHeaderHeight / 2)
+          : originalBounds.center;
+      final offsetToMouse = canvasMousePos - anchorPoint;
 
       final nowMicro = DateTime.now().microsecondsSinceEpoch;
       final allNewCards = <CanvasCardModel>[];
@@ -414,12 +419,11 @@ class CanvasClipboardService {
           final nowMicro = DateTime.now().microsecondsSinceEpoch;
           final newId = 'card_media_${nowMicro}_${_counter++}';
 
-          const visualDesiredWidth = 420.0;
-          final zoomScaledWidth = visualDesiredWidth / (zoomScale > 0 ? zoomScale : 1.0);
-          final targetWidth = zoomScaledWidth.clamp(160.0, 1400.0);
-          final targetHeight = compressed.aspectRatio > 0
-              ? (targetWidth / compressed.aspectRatio)
-              : 220.0;
+          final cardSize = CanvasCardModel.computeViewportMediaSize(
+            aspectRatio: compressed.aspectRatio,
+            zoomScale: zoomScale,
+            viewportSize: viewportSize,
+          );
 
           final newCard = CanvasCardModel(
             id: newId,
@@ -428,10 +432,10 @@ class CanvasClipboardService {
             mediaData: compressed.dataUri,
             originalAspectRatio: compressed.aspectRatio,
             lockAspectRatio: true,
-            x: canvasMousePos.dx - (targetWidth / 2),
-            y: canvasMousePos.dy - (targetHeight / 2),
-            width: targetWidth,
-            height: targetHeight,
+            x: canvasMousePos.dx - 16.5,
+            y: canvasMousePos.dy - (CanvasCardModel.mediaHeaderHeight / 2),
+            width: cardSize.width,
+            height: cardSize.height,
           );
 
           undoManager.pushCommand(

@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../../models/canvas_card_model.dart';
 import '../../models/cas_models.dart';
 import '../../widgets/ink_models.dart';
+import '../settings_service.dart';
 import 'cas_ffi_service.dart';
+import 'math_decimal_disambiguator.dart';
 import 'math_stroke_rasterizer.dart';
 import 'math_vision_ai_service.dart';
 
@@ -106,9 +108,15 @@ class MathRegionRecognizerService {
         if (aiRes != null) return aiRes;
       }
 
-      final localRes = await CasFfiService.instance.recognizeStrokes(
-        normalizedStrokes,
-        canvasBounds: canvasRect,
+      final decimalSep =
+          SettingsService.instance.currentSettings.decimalSeparator;
+      final localRes = MathDecimalDisambiguator.rerankRecognition(
+        await CasFfiService.instance.recognizeStrokes(
+          normalizedStrokes,
+          canvasBounds: canvasRect,
+        ),
+        strokes: normalizedStrokes,
+        mode: decimalSep,
       );
 
       if (_shouldEscalateToVisionAi(localRes) &&
@@ -139,11 +147,17 @@ class MathRegionRecognizerService {
           if (aiRes != null) return aiRes;
         }
 
-        final localRes = await CasFfiService.instance.recognizeRgbaImage(
-          captured.rgba,
-          captured.width,
-          captured.height,
-          canvasBounds: canvasRect,
+        final decimalSep =
+            SettingsService.instance.currentSettings.decimalSeparator;
+        final localRes = MathDecimalDisambiguator.rerankRecognition(
+          await CasFfiService.instance.recognizeRgbaImage(
+            captured.rgba,
+            captured.width,
+            captured.height,
+            canvasBounds: canvasRect,
+          ),
+          strokes: const [],
+          mode: decimalSep,
         );
 
         if (_shouldEscalateToVisionAi(localRes) &&
@@ -196,7 +210,13 @@ class MathRegionRecognizerService {
 
     // Operacoes algebricas simples que o motor local resolve ficam 100% locais;
     // se o motor local falhar no parsing ou na resolucao, escala para IA Visual.
-    final solveRes = CasFfiService.instance.solve(expression: expr);
+    final decimalSep =
+        SettingsService.instance.currentSettings.decimalSeparator;
+    final preparedExpr = MathDecimalDisambiguator.prepareForCasSolver(
+      expr,
+      decimalSep,
+    );
+    final solveRes = CasFfiService.instance.solve(expression: preparedExpr);
     if (!solveRes.success) {
       return true;
     }

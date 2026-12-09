@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../models/table_models.dart';
 import 'cas/graph_ffi_service.dart';
+import 'settings_service.dart';
+import '../widgets/settings_models.dart';
 
 /// Motor híbrido de avaliação de fórmulas para o Card de Tabela / Planilha Científica.
 /// Suporta agregações (=SUM, =AVG, =MIN, =MAX, =COUNT), referências de célula (=A1, =A1:B4),
@@ -82,7 +84,7 @@ class TableFormulaEngine {
                   cycleHit = true;
                   break;
                 }
-                final v = double.tryParse(vStr);
+                final v = _tryParseCellNumber(vStr);
                 if (v != null && v.isFinite) vals.add(v);
               }
               if (cycleHit) break;
@@ -110,7 +112,7 @@ class TableFormulaEngine {
               cycleError = true;
               return '0';
             }
-            final v = double.tryParse(vStr);
+            final v = _tryParseCellNumber(vStr);
             if (v == null) {
               refError = true;
               return '0';
@@ -246,5 +248,15 @@ class TableFormulaEngine {
       }
     }
     return points;
+  }
+
+  static double? _tryParseCellNumber(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (SettingsService.instance.currentSettings.decimalSeparator ==
+        DecimalSeparatorMode.comma) {
+      return double.tryParse(trimmed.replaceAll(',', '.'));
+    }
+    return double.tryParse(trimmed);
   }
 }

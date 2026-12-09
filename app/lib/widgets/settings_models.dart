@@ -3,6 +3,11 @@ import '../models/theme_models.dart';
 import 'ink_models.dart';
 
 /// Comportamento de Inicialização do Aplicativo
+enum DecimalSeparatorMode {
+  comma,
+  dot,
+}
+
 enum AppStartupBehavior {
   lastOpenedNote,
   homePage;
@@ -243,6 +248,7 @@ class AppSettingsState {
   final bool showTelemetryHud;
   final bool enableNativeRendering;
   final AppStartupBehavior startupBehavior;
+  final DecimalSeparatorMode decimalSeparator;
 
   // Presets de Caneta e Borracha do Usuário
   final List<PenSlotPreset> penSlots;
@@ -340,6 +346,7 @@ class AppSettingsState {
     this.showTelemetryHud = true,
     this.enableNativeRendering = true,
     this.startupBehavior = AppStartupBehavior.lastOpenedNote,
+    this.decimalSeparator = DecimalSeparatorMode.comma,
     this.penSlots = const [],
     this.activePenSlotId,
     this.lastEraserRadius = 24.0,
@@ -411,6 +418,7 @@ class AppSettingsState {
     bool? showTelemetryHud,
     bool? enableNativeRendering,
     AppStartupBehavior? startupBehavior,
+    DecimalSeparatorMode? decimalSeparator,
     List<PenSlotPreset>? penSlots,
     String? activePenSlotId,
     double? lastEraserRadius,
@@ -479,6 +487,7 @@ class AppSettingsState {
       showTelemetryHud: showTelemetryHud ?? this.showTelemetryHud,
       enableNativeRendering: enableNativeRendering ?? this.enableNativeRendering,
       startupBehavior: startupBehavior ?? this.startupBehavior,
+      decimalSeparator: decimalSeparator ?? this.decimalSeparator,
       penSlots: penSlots ?? this.penSlots,
       activePenSlotId: activePenSlotId ?? this.activePenSlotId,
       lastEraserRadius: (lastEraserRadius ?? this.lastEraserRadius).clamp(8.0, 64.0),
@@ -549,6 +558,7 @@ class AppSettingsState {
       'showTelemetryHud': showTelemetryHud,
       'enableNativeRendering': enableNativeRendering,
       'startupBehavior': startupBehavior.name,
+      'decimalSeparator': decimalSeparator.name,
       'penSlots': effectivePenSlots.map((s) => s.toJson()).toList(),
       'activePenSlotId': activePenSlotId,
       'lastEraserRadius': lastEraserRadius,
@@ -655,6 +665,11 @@ class AppSettingsState {
       (e) => e.name == startupStr,
       orElse: () => AppStartupBehavior.lastOpenedNote,
     );
+    final decimalSepStr = json['decimalSeparator'] as String?;
+    final decimalSeparator = DecimalSeparatorMode.values.firstWhere(
+      (e) => e.name == decimalSepStr,
+      orElse: () => DecimalSeparatorMode.comma,
+    );
 
     final rawPenSlots = json['penSlots'] as List<dynamic>?;
     final List<PenSlotPreset> parsedPenSlots = <PenSlotPreset>[];
@@ -686,6 +701,7 @@ class AppSettingsState {
       showTelemetryHud: json['showTelemetryHud'] as bool? ?? true,
       enableNativeRendering: json['enableNativeRendering'] as bool? ?? true,
       startupBehavior: startupBehavior,
+      decimalSeparator: decimalSeparator,
       penSlots: parsedPenSlots,
       activePenSlotId: json['activePenSlotId'] as String?,
       lastEraserRadius: ((json['lastEraserRadius'] as num?)?.toDouble() ?? 24.0).clamp(8.0, 64.0),

@@ -2,16 +2,17 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_math_fork/flutter_math.dart';
 import '../../models/table_models.dart';
 import '../../services/cards_telemetry_controller.dart';
 import '../../services/handwriting_recognizer_service.dart';
 import '../../services/table_formula_engine.dart';
+import '../../services/table_markdown_parser.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../svg_icon.dart';
 import 'table_cell_ink_overlay.dart';
+import 'table_rich_cell_view.dart';
 
 /// Widget interativo do Card de Tabela / Planilha Científica Híbrida.
 class TableCardWidget extends StatefulWidget {
@@ -19,6 +20,8 @@ class TableCardWidget extends StatefulWidget {
   final bool isSelected;
   final ValueChanged<TableCardData> onChanged;
   final VoidCallback? onRequestInkCell;
+  final String? fontFamily;
+  final double? fontSize;
 
   const TableCardWidget({
     super.key,
@@ -26,6 +29,8 @@ class TableCardWidget extends StatefulWidget {
     required this.isSelected,
     required this.onChanged,
     this.onRequestInkCell,
+    this.fontFamily,
+    this.fontSize,
   });
 
   @override
@@ -241,17 +246,41 @@ class _TableCardWidgetState extends State<TableCardWidget> {
         final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
         final isLight = MoscaroTokens.isLight;
         final colCount = widget.data.columns.length;
-        final rowCount = widget.data.rows.length;
         const double rowIndexWidth = 34.0;
+        final double effectiveFontSize = (widget.fontSize ?? 12.0).clamp(9.0, 28.0);
+        final String effectiveFontFamily =
+            (widget.fontFamily != null && widget.fontFamily!.trim().isNotEmpty)
+                ? widget.fontFamily!
+                : 'Inter';
 
         return LayoutBuilder(
           builder: (context, constraints) {
             final availW = constraints.maxWidth.isFinite
                 ? constraints.maxWidth
                 : (rowIndexWidth + colCount * 96.0);
+            final naturalHeaderH = TableMarkdownParser.estimateRowHeight(
+              widget.data.columns,
+              fontSize: effectiveFontSize,
+            );
+            final naturalRowHeights = [
+              for (final row in widget.data.rows)
+                TableMarkdownParser.estimateRowHeight(
+                  row.map((c) => c.displayValue).toList(),
+                  fontSize: effectiveFontSize,
+                ),
+            ];
+            final naturalTotalH = naturalHeaderH +
+                naturalRowHeights.fold<double>(0.0, (a, b) => a + b);
             final availH = constraints.maxHeight.isFinite
                 ? constraints.maxHeight
-                : ((rowCount + 1) * 32.0);
+                : naturalTotalH;
+            final double heightScale =
+                availH > naturalTotalH && naturalTotalH > 0
+                    ? (availH / naturalTotalH)
+                    : 1.0;
+            final double headerHeight = naturalHeaderH * heightScale;
+            double rowHeightFor(int r) => naturalRowHeights[r] * heightScale;
+
             final double defaultColWidth = math.max(
               56.0,
               (availW - rowIndexWidth) / math.max(1, colCount),
@@ -263,10 +292,6 @@ class _TableCardWidgetState extends State<TableCardWidget> {
               }
               return defaultColWidth;
             }
-            final double rowHeight = math.max(
-              26.0,
-              availH / math.max(1, rowCount + 1),
-            );
 
             return MoscaroSleekScrollbar(
           controller: _vController,
@@ -286,7 +311,7 @@ class _TableCardWidgetState extends State<TableCardWidget> {
                       children: [
                         Container(
                           width: rowIndexWidth,
-                          height: rowHeight,
+                          height: headerHeight,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: isLight
@@ -310,9 +335,11 @@ class _TableCardWidgetState extends State<TableCardWidget> {
                             label: widget.data.columns[c],
                             width: widthForCol(c),
                             nextColWidth: c + 1 < colCount ? widthForCol(c + 1) : null,
-                            height: rowHeight,
+                            height: headerHeight,
                             accent: accent,
                             isLight: isLight,
+                            fontFamily: effectiveFontFamily,
+                            fontSize: effectiveFontSize,
                           ),
                       ],
                     ),
@@ -322,7 +349,7 @@ class _TableCardWidgetState extends State<TableCardWidget> {
                         children: [
                           Container(
                             width: rowIndexWidth,
-                            height: rowHeight,
+                            height: rowHeightFor(r),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
                               color: isLight
@@ -337,7 +364,7 @@ class _TableCardWidgetState extends State<TableCardWidget> {
                               '${r + 1}',
                               style: TextStyle(
                                 fontFamily: 'JetBrains Mono',
-                                fontSize: 10.5,
+                                fontSize: (effectiveFontSize * 0.85).clamp(9.0, 18.0),
                                 color: MoscaroTokens.textMuted,
                               ),
                             ),
@@ -350,8 +377,10 @@ class _TableCardWidgetState extends State<TableCardWidget> {
                                   ? widget.data.rows[r][c]
                                   : const TableCellData(),
                               width: widthForCol(c),
-                              height: rowHeight,
+                              height: rowHeightFor(r),
                               accent: accent,
+                              fontFamily: effectiveFontFamily,
+                              fontSize: effectiveFontSize,
                             ),
                         ],
                       ),
@@ -376,6 +405,8 @@ class _TableCardWidgetState extends State<TableCardWidget> {
     required double height,
     required Color accent,
     required bool isLight,
+    required String fontFamily,
+    required double fontSize,
   }) {
     final isX = widget.data.selectedColX == colIndex;
     final isY = widget.data.selectedColY == colIndex;
@@ -409,15 +440,12 @@ class _TableCardWidgetState extends State<TableCardWidget> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: (isX || isY) ? accent : MoscaroTokens.textPrimary,
-                    ),
+                  child: TableRichCellView(
+                    text: label,
+                    fontFamily: fontFamily,
+                    fontSize: (fontSize * 0.96).clamp(9.0, 26.0),
+                    baseFontWeight: FontWeight.w600,
+                    textColor: (isX || isY) ? accent : MoscaroTokens.textPrimary,
                   ),
                 ),
                 if (isX || isY)
@@ -478,6 +506,8 @@ class _TableCardWidgetState extends State<TableCardWidget> {
     required double width,
     required double height,
     required Color accent,
+    required String fontFamily,
+    required double fontSize,
   }) {
     final isEditing =
         _editingCell?.row == row && _editingCell?.col == col;
@@ -531,8 +561,8 @@ class _TableCardWidgetState extends State<TableCardWidget> {
           focusNode: _cellFocusNode,
           onSubmitted: (_) => _commitCellEdit(),
           style: TextStyle(
-            fontFamily: 'JetBrains Mono',
-            fontSize: 11.5,
+            fontFamily: fontFamily,
+            fontSize: fontSize,
             color: MoscaroTokens.textPrimary,
           ),
           decoration: const InputDecoration(
@@ -545,7 +575,13 @@ class _TableCardWidgetState extends State<TableCardWidget> {
     }
 
     final display = cell.displayValue.trim();
-    final isLatex = display.startsWith(r'$') && display.endsWith(r'$') && display.length > 2;
+    final hasRichMarkup = display.contains(r'$') ||
+        display.contains(r'\(') ||
+        display.contains('<br') ||
+        display.contains('**') ||
+        display.contains('*') ||
+        display.contains('`') ||
+        display.contains('\n');
 
     return Listener(
       behavior: HitTestBehavior.opaque,
@@ -567,7 +603,7 @@ class _TableCardWidgetState extends State<TableCardWidget> {
         child: Container(
           width: width,
           height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
             border: Border(
@@ -575,32 +611,21 @@ class _TableCardWidgetState extends State<TableCardWidget> {
               bottom: BorderSide(color: MoscaroTokens.borderSubtle),
             ),
           ),
-          child: isLatex
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Math.tex(
-                    display.substring(1, display.length - 1),
-                    textStyle: TextStyle(
-                      fontSize: 12,
-                      color: MoscaroTokens.textPrimary,
-                    ),
-                    onErrorFallback: (_) => Text(
-                      display,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 11.5,
-                        color: MoscaroTokens.textPrimary,
-                      ),
-                    ),
-                  ),
+          child: hasRichMarkup
+              ? TableRichCellView(
+                  text: display,
+                  fontFamily: fontFamily,
+                  fontSize: fontSize,
+                  textColor: cell.hasError
+                      ? Colors.redAccent
+                      : (cell.isFormula ? accent : MoscaroTokens.textPrimary),
                 )
               : Text(
                   display,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontSize: 11.5,
+                    fontFamily: cell.isFormula ? 'JetBrains Mono' : fontFamily,
+                    fontSize: fontSize,
                     color: cell.hasError
                         ? Colors.redAccent
                         : (cell.isFormula ? accent : MoscaroTokens.textPrimary),

@@ -36,6 +36,7 @@ class AiServiceBridge {
     buffer.writeln('   - Para fluxos, relações conceituais, topologias e estruturas: gere OBRIGATORIAMENTE um bloco ```mermaid ... ```.');
     buffer.writeln('   - Para QUALQUER gráfico matemático 2D/3D (funções, inequações, integrais, superfícies, curvas, séries): gere OBRIGATORIAMENTE um bloco ```graph ... ``` com JSON válido no formato {"expression": "sin(x)", "is3D": false} (ou {"expressions": ["x^2", "2*x"], "is3D": false}). NUNCA gere gráficos de funções em ```svg, a menos que o usuário peça explicitamente por SVG.');
     buffer.writeln('   - Para figuras geométricas, esquemas físicos, circuitos, forças e vetores (e somente quando NÃO for gráfico de função ou quando o usuário pedir SVG): gere uma ilustração vetorial em bloco ```svg ... ``` com viewBox apropriado (ex: viewBox="0 0 500 350").');
+    buffer.writeln('   - Para tabelas, quadros comparativos, tabelas-verdade, planilhas de dados, cronogramas ou valores tabulados: gere uma tabela Markdown padrão (`| Coluna A | Coluna B |\\n| --- | --- |\\n| valor 1 | valor 2 |`) ou um bloco ```table ... ```. O conNotes renderiza essas tabelas como tabelas nativas interativas (suportando inclusive fórmulas como `=SUM(A1:A3)`, `=AVG(B1:B4)` ou `=A1*B1` nas células quando houver cálculos).');
 
     if (settings.enableAiSocraticMode) {
       buffer.writeln('8. Modo Socrático: Guie o estudante com dicas passo a passo e perguntas reflexivas em problemas de exatas.');

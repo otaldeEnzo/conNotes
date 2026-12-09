@@ -18,7 +18,9 @@ import '../services/media_compression_service.dart';
 import 'package:flutter/gestures.dart';
 import 'mermaid_diagram_painter_view.dart';
 import '../models/graph_models.dart';
+import '../services/table_markdown_parser.dart';
 import 'graph/graph_canvas_view.dart';
+import 'table/table_card_widget.dart';
 import 'moscaro_rich_text_controller.dart';
 import 'card_slash_command_popover.dart';
 import 'card_format_floating_pill.dart';
@@ -43,6 +45,7 @@ enum BlockType {
   codeBlock,
   mermaidBlock,
   graphBlock,
+  tableBlock,
   calloutBlock,
   mediaBlock,
   markdownText,
@@ -454,6 +457,8 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mediaBlock, rawText: chunk));
       } else if (trimmed.startsWith('```graph') || trimmed.startsWith('```plot')) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.graphBlock, rawText: trimmed, language: 'graph'));
+      } else if (TableMarkdownParser.isNativeTableBlock(trimmed)) {
+        resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.tableBlock, rawText: trimmed, language: 'table'));
       } else if (trimmed.startsWith('```mermaid')) {
         resultBlocks.add(ParsedContentBlock(index: resultBlocks.length, type: BlockType.mermaidBlock, rawText: trimmed, language: 'mermaid'));
       } else if (trimmed.startsWith('```')) {
@@ -2240,6 +2245,7 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
         },
         onDoubleTap: () {
           widget.onSelectCard?.call();
+          if (block.type == BlockType.tableBlock) return;
           _startEditingBlock(block);
         },
         child: Stack(
@@ -2425,6 +2431,8 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
           textPrimary: textPrimary,
           fontSize: fontSize,
         );
+      case BlockType.tableBlock:
+        return _buildEmbeddedTableBlockView(block, themeAccent);
       case BlockType.calloutBlock:
         return _buildCalloutBlockView(block, isLight, themeAccent, textPrimary, fontFamily, fontSize);
       case BlockType.heading:
@@ -2433,6 +2441,79 @@ class MarkdownLatexBlockViewState extends State<MarkdownLatexBlockView> {
       case BlockType.mediaBlock:
         return _buildMediaBlockView(block, isLight, themeAccent, textPrimary, fontFamily, fontSize);
     }
+  }
+
+  Widget _buildEmbeddedTableBlockView(ParsedContentBlock block, Color themeAccent) {
+    final parsed = TableMarkdownParser.parse(block.rawText);
+    if (parsed == null) {
+      return _buildCodeBlockView(
+        block,
+        MoscaroTokens.isLight,
+        themeAccent,
+        MoscaroTokens.textPrimary,
+        widget.card.fontSize,
+      );
+    }
+
+    var currentTable = parsed;
+    final double tableFontSize = (widget.card.fontSize * 0.88).clamp(10.0, 26.0);
+    final double tableHeight = TableMarkdownParser.estimateHeight(
+      currentTable,
+      fontSize: tableFontSize,
+    );
+
+    return Container(
+      height: tableHeight,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: MoscaroTokens.glassTint,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: themeAccent.withValues(alpha: 0.35),
+          width: 1.0,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SelectionContainer.disabled(
+        child: StatefulBuilder(
+          builder: (context, setTableState) {
+            return Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent) {
+                  GestureBinding.instance.pointerSignalResolver
+                      .register(event, (_) {});
+                }
+              },
+              child: TableCardWidget(
+                data: currentTable,
+                isSelected: widget.isSelected,
+                fontFamily: widget.card.fontFamily,
+                fontSize: tableFontSize,
+                onChanged: (nextData) {
+                  setTableState(() {
+                    currentTable = nextData;
+                  });
+                  final updatedMarkdown = TableMarkdownParser.toMarkdownBlock(nextData);
+                  if (updatedMarkdown.isNotEmpty &&
+                      updatedMarkdown != block.rawText.trim()) {
+                    final currentBlocks = _parseContentIntoBlocks(widget.card.content);
+                    if (block.index >= 0 && block.index < currentBlocks.length) {
+                      final updatedBlocks = <String>[
+                        for (int idx = 0; idx < currentBlocks.length; idx++)
+                          idx == block.index
+                              ? updatedMarkdown
+                              : currentBlocks[idx].rawText,
+                      ];
+                      widget.onContentChanged(updatedBlocks.join('\n---\n'));
+                    }
+                  }
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   bool _isSafeLocalFilePath(String path) {
