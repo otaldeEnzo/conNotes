@@ -34,8 +34,8 @@ sha2 = "0.10"
 rand = "0.8"
 k256 = { version = "0.13", default-features = false, features = ["schnorr", "sha256", "std"] }
 
-# HWR ONNX Inference (dynamic load de onnxruntime.dll / libonnxruntime.so)
-ort = { version = "2.0.0-rc.6", default-features = false, features = ["load-dynamic"], optional = true }
+# HWR ONNX Inference (dynamic load de onnxruntime.dll / libonnxruntime.so + DirectML GPU no Windows)
+ort = { version = "2.0.0-rc.6", default-features = false, features = ["load-dynamic", "directml"], optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.58"

@@ -311,7 +311,266 @@ fn generate_topological_repairs(latex: &str, topo: &StrokeTopology) -> Vec<Strin
         }
     }
 
+    if let Some(matrix_fixed) = try_repair_multiline_matrix(&cur, topo) {
+        repairs.push(matrix_fixed);
+    }
+
     repairs
+}
+
+fn strip_row_delimiters(row: &str, env: &str) -> String {
+    let mut s = row.trim();
+    loop {
+        let before = s;
+        s = s.trim();
+        match env {
+            "vmatrix" => {
+                for pat in [r"\left|", r"\right|", "|"] {
+                    if let Some(rest) = s.strip_prefix(pat) {
+                        s = rest.trim();
+                    }
+                    if let Some(rest) = s.strip_suffix(pat) {
+                        s = rest.trim();
+                    }
+                }
+            }
+            "bmatrix" => {
+                for pat in [r"\left[", "["] {
+                    if let Some(rest) = s.strip_prefix(pat) {
+                        s = rest.trim();
+                    }
+                }
+                for pat in [r"\right]", "]"] {
+                    if let Some(rest) = s.strip_suffix(pat) {
+                        s = rest.trim();
+                    }
+                }
+            }
+            "pmatrix" => {
+                for pat in [r"\left(", "("] {
+                    if let Some(rest) = s.strip_prefix(pat) {
+                        s = rest.trim();
+                    }
+                }
+                for pat in [r"\right)", ")"] {
+                    if let Some(rest) = s.strip_suffix(pat) {
+                        s = rest.trim();
+                    }
+                }
+            }
+            _ => {}
+        }
+        if s == before {
+            break;
+        }
+    }
+    s.to_string()
+}
+
+fn split_top_level_char(s: &str, sep: char) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth_brace = 0i32;
+    let mut depth_paren = 0i32;
+    let mut depth_bracket = 0i32;
+    let mut start = 0usize;
+    let mut escaped = false;
+    for (idx, ch) in s.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        match ch {
+            '{' => depth_brace += 1,
+            '}' => depth_brace = (depth_brace - 1).max(0),
+            '(' => depth_paren += 1,
+            ')' => depth_paren = (depth_paren - 1).max(0),
+            '[' => depth_bracket += 1,
+            ']' => depth_bracket = (depth_bracket - 1).max(0),
+            c if c == sep && depth_brace == 0 && depth_paren == 0 && depth_bracket == 0 => {
+                let part = s[start..idx].trim();
+                if !part.is_empty() {
+                    out.push(part.to_string());
+                }
+                start = idx + ch.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    let tail = s[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail.to_string());
+    }
+    out
+}
+
+/// Splits fused adjacent math atoms such as `y_{1}^{\prime}y_{2}^{\prime}` into
+/// `["y_{1}^{\\prime}", "y_{2}^{\\prime}"]` when no explicit separator was emitted.
+fn split_adjacent_latex_atoms(s: &str) -> Vec<String> {
+    let bytes = s.as_bytes();
+    let n = bytes.len();
+    let mut out = Vec::new();
+    let mut i = 0usize;
+
+    let skip_ws = |idx: &mut usize| {
+        while *idx < n && bytes[*idx].is_ascii_whitespace() {
+            *idx += 1;
+        }
+    };
+
+    let consume_group = |idx: &mut usize, open: u8, close: u8| {
+        if *idx < n && bytes[*idx] == open {
+            let mut depth = 0i32;
+            while *idx < n {
+                let b = bytes[*idx];
+                if b == b'\\' && *idx + 1 < n {
+                    *idx += 2;
+                    continue;
+                }
+                if b == open {
+                    depth += 1;
+                } else if b == close {
+                    depth -= 1;
+                    if depth == 0 {
+                        *idx += 1;
+                        break;
+                    }
+                }
+                *idx += 1;
+            }
+        }
+    };
+
+    let consume_atom = |idx: &mut usize| {
+        if *idx >= n {
+            return;
+        }
+        if bytes[*idx] == b'\\' {
+            *idx += 1;
+            while *idx < n && bytes[*idx].is_ascii_alphabetic() {
+                *idx += 1;
+            }
+            while *idx < n && bytes[*idx] == b'{' {
+                consume_group(idx, b'{', b'}');
+            }
+        } else if bytes[*idx] == b'{' {
+            consume_group(idx, b'{', b'}');
+        } else if bytes[*idx] == b'(' {
+            consume_group(idx, b'(', b')');
+        } else {
+            *idx += 1;
+        }
+    };
+
+    while i < n {
+        skip_ws(&mut i);
+        if i >= n {
+            break;
+        }
+        let start = i;
+        consume_atom(&mut i);
+        loop {
+            let mut probe = i;
+            skip_ws(&mut probe);
+            if probe < n && (bytes[probe] == b'_' || bytes[probe] == b'^') {
+                i = probe + 1;
+                skip_ws(&mut i);
+                consume_atom(&mut i);
+            } else {
+                break;
+            }
+        }
+        let token = s[start..i].trim();
+        if !token.is_empty() {
+            out.push(token.to_string());
+        }
+    }
+    out
+}
+
+fn try_repair_multiline_matrix(cur: &str, topo: &StrokeTopology) -> Option<String> {
+    if cur.contains(r"\begin{") || !cur.contains(r"\\") {
+        return None;
+    }
+
+    let trimmed = cur.trim();
+    let env = if topo.flanking_vertical_bars_multiline
+        || trimmed.contains('|')
+        || trimmed.contains(r"\left|")
+        || trimmed.contains(r"\right|")
+    {
+        "vmatrix"
+    } else if (trimmed.starts_with('[') || trimmed.starts_with(r"\left["))
+        && (trimmed.ends_with(']') || trimmed.ends_with(r"\right]"))
+    {
+        "bmatrix"
+    } else if (trimmed.starts_with('(') || trimmed.starts_with(r"\left("))
+        && (trimmed.ends_with(')') || trimmed.ends_with(r"\right)"))
+    {
+        "pmatrix"
+    } else {
+        return None;
+    };
+
+    let stripped = strip_row_delimiters(trimmed, env);
+    let raw_rows: Vec<&str> = stripped.split(r"\\").collect();
+    if raw_rows.len() < 2 {
+        return None;
+    }
+
+    let mut parsed_rows: Vec<Vec<String>> = Vec::with_capacity(raw_rows.len());
+    for raw in raw_rows {
+        let r = strip_row_delimiters(raw, env);
+        if r.is_empty() {
+            continue;
+        }
+        let cols = if r.contains('&') {
+            split_top_level_char(&r, '&')
+        } else {
+            let comma_cols = split_top_level_char(&r, ',');
+            if comma_cols.len() >= 2 {
+                comma_cols
+            } else {
+                let space_cols = split_top_level_char(&r, ' ');
+                if space_cols.len() >= 2 {
+                    space_cols
+                } else {
+                    vec![r]
+                }
+            }
+        };
+        if !cols.is_empty() {
+            parsed_rows.push(cols);
+        }
+    }
+
+    if parsed_rows.len() < 2 {
+        return None;
+    }
+
+    let max_cols = parsed_rows.iter().map(|r| r.len()).max().unwrap_or(1);
+    if max_cols >= 2 {
+        for row in &mut parsed_rows {
+            if row.len() == 1 {
+                let atoms = split_adjacent_latex_atoms(&row[0]);
+                if atoms.len() == max_cols {
+                    *row = atoms;
+                }
+            }
+        }
+    }
+
+    let formatted_rows: Vec<String> = parsed_rows
+        .into_iter()
+        .map(|cols| cols.join(" & "))
+        .collect();
+    Some(format!(
+        r"\begin{{{env}}} {} \end{{{env}}}",
+        formatted_rows.join(r" \\ ")
+    ))
 }
 
 fn score_candidate(cand: &BeamCandidate, topo: &StrokeTopology, is_repaired: bool) -> f64 {
@@ -572,6 +831,57 @@ mod tests {
         assert_eq!(
             normalize_fused_integral_differential(r"\int_{-1}^{1} \frac{1}{(t^2+1)^{3/2}} tdt"),
             r"\int_{-1}^{1} \frac{1}{(t^2+1)^{3/2}} t \, dt"
+        );
+    }
+
+    #[test]
+    fn reranker_repairs_broken_wronskian_vmatrix_with_bars_and_fused_row() {
+        let strokes = vec![
+            // Left vertical bar
+            vec![(10.0, 0.0), (10.0, 200.0)],
+            // Row 1
+            vec![(40.0, 20.0), (60.0, 50.0)],
+            vec![(90.0, 20.0), (110.0, 50.0)],
+            // Row 2
+            vec![(40.0, 120.0), (60.0, 150.0)],
+            vec![(90.0, 120.0), (110.0, 150.0)],
+            // Right vertical bar
+            vec![(150.0, 0.0), (150.0, 200.0)],
+        ];
+        let beams = vec![BeamCandidate {
+            latex: r"|y_{1},y_{2}|\\ y_{1}^{\prime}y_{2}^{\prime}".to_string(),
+            avg_log_prob: -0.20,
+            confidence: 0.82,
+        }];
+        let res = rerank_beam_candidates(&beams, &strokes);
+        assert_eq!(
+            res.best_latex,
+            r"\begin{vmatrix} y_{1} & y_{2} \\ y_{1}^{\prime} & y_{2}^{\prime} \end{vmatrix}"
+        );
+    }
+
+    #[test]
+    fn reranker_repairs_broken_pmatrix_and_bmatrix() {
+        let beams_p = vec![BeamCandidate {
+            latex: r"\left( a, b \\ c, d \right)".to_string(),
+            avg_log_prob: -0.20,
+            confidence: 0.82,
+        }];
+        let res_p = rerank_beam_candidates(&beams_p, &[]);
+        assert_eq!(
+            res_p.best_latex,
+            r"\begin{pmatrix} a & b \\ c & d \end{pmatrix}"
+        );
+
+        let beams_b = vec![BeamCandidate {
+            latex: r"[1, 2 \\ 3, 4]".to_string(),
+            avg_log_prob: -0.20,
+            confidence: 0.82,
+        }];
+        let res_b = rerank_beam_candidates(&beams_b, &[]);
+        assert_eq!(
+            res_b.best_latex,
+            r"\begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}"
         );
     }
 }

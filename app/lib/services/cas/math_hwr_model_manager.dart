@@ -22,11 +22,17 @@ class _ModelFileSpec {
   final String fileName;
   final String url;
   final String? expectedSha256;
+  final String? fallbackUrl;
+  final String? fallbackSha256;
+  final bool optional;
 
   const _ModelFileSpec({
     required this.fileName,
     required this.url,
     this.expectedSha256,
+    this.fallbackUrl,
+    this.fallbackSha256,
+    this.optional = false,
   });
 }
 
@@ -85,9 +91,21 @@ class MathHwrModelManager {
         _ModelFileSpec(
           fileName: 'decoder.onnx',
           url:
-              'https://huggingface.co/onnx-community/TexTeller-ONNX/resolve/main/onnx/decoder_model_int8.onnx',
+              'https://github.com/otaldeEnzo/conNotes/releases/download/cas-models-v1/decoder.onnx',
           expectedSha256:
+              '3b9fb6dcf9873eb225bceb2ec83259213673a51f8fb9db55dfa84e11b9dd16bb',
+          fallbackUrl:
+              'https://huggingface.co/onnx-community/TexTeller-ONNX/resolve/main/onnx/decoder_model_int8.onnx',
+          fallbackSha256:
               '0ec884e7ea9c1858c49c4f0b7b2460b3997ba8fa871eec054dd501cce552d29c',
+        ),
+        _ModelFileSpec(
+          fileName: 'decoder_with_past.onnx',
+          url:
+              'https://github.com/otaldeEnzo/conNotes/releases/download/cas-models-v1/decoder_with_past.onnx',
+          expectedSha256:
+              '2e70122b2c2580f355db48eb5bee2791835adfcf3307d08e090e5bf4fed47dba',
+          optional: true,
         ),
         _ModelFileSpec(
           fileName: 'tokenizer.json',
@@ -131,7 +149,10 @@ class MathHwrModelManager {
     return host == 'huggingface.co' ||
         host.endsWith('.huggingface.co') ||
         host.endsWith('.hf.co') ||
-        host.endsWith('.xethub.hf.co');
+        host.endsWith('.xethub.hf.co') ||
+        host == 'github.com' ||
+        host == 'objects.githubusercontent.com' ||
+        host == 'release-assets.githubusercontent.com';
   }
 
   Future<String?> getModelDirectoryPath({
@@ -156,6 +177,7 @@ class MathHwrModelManager {
     final dirPath = await getModelDirectoryPath(profile: profile);
     if (dirPath == null) return false;
     for (final fileSpec in spec.files) {
+      if (fileSpec.optional) continue;
       final file = File(p.join(dirPath, fileSpec.fileName));
       if (!await file.exists()) return false;
       if (await file.length() <= _minValidBytes) return false;
@@ -271,53 +293,75 @@ class MathHwrModelManager {
       final files = spec.files;
       for (int i = 0; i < files.length; i++) {
         final fileSpec = files[i];
-        final uri = Uri.parse(fileSpec.url);
-        if (!isAllowedModelUri(uri)) return false;
+        final attempts = <(String url, String? expectedSha)>[
+          (fileSpec.url, fileSpec.expectedSha256),
+          if (fileSpec.fallbackUrl != null && fileSpec.fallbackUrl!.isNotEmpty)
+            (fileSpec.fallbackUrl!, fileSpec.fallbackSha256),
+        ];
 
         final targetPath = p.join(dirPath, fileSpec.fileName);
         final partFile = File('$targetPath.part');
-        if (await partFile.exists()) {
-          await partFile.delete();
-        }
+        var downloadedOk = false;
 
-        onProgress?.call(
-          i / files.length,
-          'Conectando para ${fileSpec.fileName} (${spec.displayName})...',
-        );
-        final computedSha256 = await _streamToPartFileWithSha256(
-          client: client,
-          uri: uri,
-          partFile: partFile,
-          onChunk: (received, total) {
-            final fileFrac = (total != null && total > 0)
-                ? (received / total).clamp(0.0, 1.0)
-                : 0.5;
-            final overall = (i + fileFrac) / files.length;
-            final mb = (received / (1024 * 1024)).toStringAsFixed(1);
-            onProgress?.call(overall, 'Baixando ${fileSpec.fileName} ($mb MB)...');
-          },
-        );
+        for (final (attemptUrl, expectedSha) in attempts) {
+          final uri = Uri.parse(attemptUrl);
+          if (!isAllowedModelUri(uri)) continue;
 
-        if (computedSha256 == null || await partFile.length() <= _minValidBytes) {
-          if (await partFile.exists()) await partFile.delete();
-          return false;
-        }
+          if (await partFile.exists()) {
+            await partFile.delete();
+          }
 
-        final expectedSha = fileSpec.expectedSha256;
-        if (expectedSha != null &&
-            expectedSha.isNotEmpty &&
-            computedSha256.toLowerCase() != expectedSha.toLowerCase()) {
-          if (await partFile.exists()) await partFile.delete();
           onProgress?.call(
             i / files.length,
-            'Falha de integridade SHA-256 em ${fileSpec.fileName}',
+            'Conectando para ${fileSpec.fileName} (${spec.displayName})...',
           );
-          return false;
+          final computedSha256 = await _streamToPartFileWithSha256(
+            client: client,
+            uri: uri,
+            partFile: partFile,
+            onChunk: (received, total) {
+              final fileFrac = (total != null && total > 0)
+                  ? (received / total).clamp(0.0, 1.0)
+                  : 0.5;
+              final overall = (i + fileFrac) / files.length;
+              final mb = (received / (1024 * 1024)).toStringAsFixed(1);
+              onProgress?.call(
+                overall,
+                'Baixando ${fileSpec.fileName} ($mb MB)...',
+              );
+            },
+          );
+
+          if (computedSha256 == null ||
+              await partFile.length() <= _minValidBytes) {
+            if (await partFile.exists()) await partFile.delete();
+            continue;
+          }
+
+          if (expectedSha != null &&
+              expectedSha.isNotEmpty &&
+              computedSha256.toLowerCase() != expectedSha.toLowerCase()) {
+            if (await partFile.exists()) await partFile.delete();
+            onProgress?.call(
+              i / files.length,
+              'Falha de integridade SHA-256 em ${fileSpec.fileName}',
+            );
+            continue;
+          }
+
+          final finalFile = File(targetPath);
+          if (await finalFile.exists()) await finalFile.delete();
+          await partFile.rename(targetPath);
+          downloadedOk = true;
+          break;
         }
 
-        final finalFile = File(targetPath);
-        if (await finalFile.exists()) await finalFile.delete();
-        await partFile.rename(targetPath);
+        if (!downloadedOk) {
+          if (fileSpec.optional) {
+            continue;
+          }
+          return false;
+        }
       }
       await _ensureProfileMetadata(dirPath, spec);
       onProgress?.call(1.0, '${spec.displayName} verificado (SHA-256) e pronto');

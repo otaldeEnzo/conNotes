@@ -993,6 +993,26 @@ pub fn solve_equation(
         "Movendo todos os termos para o lado esquerdo da equacao",
     );
 
+    if diff_expr.free_vars().is_empty() {
+        if let Ok(val) =
+            crate::cas::numeric::eval_expr(&diff_expr, &std::collections::HashMap::new(), angle_mode)
+        {
+            if val.abs() < 1e-9 {
+                return Ok(SolveOutcome {
+                    latex: r"\text{Identidade verdadeira } (0 = 0)".to_string(),
+                    plain: "Identidade verdadeira (0 = 0)".to_string(),
+                    numeric_value: None,
+                    used_numeric_fallback: false,
+                });
+            }
+            return Err(format!(
+                "Igualdade falsa ({} = {})",
+                lhs.to_latex(),
+                rhs.to_latex()
+            ));
+        }
+    }
+
     // 2. Univariate polynomial solver (any degree via Bhaskara + Rational Roots + Aberth-Ehrlich)
     if let Some(coeffs) = extract_poly_coeffs(&diff_expr, var, angle_mode) {
         return solve_univariate_poly(&coeffs, var, angle_mode, steps);

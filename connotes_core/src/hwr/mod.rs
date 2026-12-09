@@ -32,10 +32,29 @@ pub struct HwrRequest {
     pub image_height: Option<u32>,
     #[serde(default)]
     pub model_dir: Option<String>,
+    #[serde(default)]
+    pub warmup: Option<bool>,
 }
 
 /// Recognizes handwritten math strokes or cropped RGBA math regions into structured LaTeX.
 pub fn recognize_region(req: &HwrRequest) -> HwrOutput {
+    if req.warmup.unwrap_or(false) {
+        #[cfg(feature = "hwr-onnx")]
+        if let Some(dir) = &req.model_dir {
+            if OnnxModelProbe::is_model_available(Some(dir)) {
+                let _ = onnx_backend::warmup_ort(dir);
+            }
+        }
+        return HwrOutput {
+            latex: String::new(),
+            confidence: 1.0,
+            detected_degrees: false,
+            detected_geometry: None,
+            engine: "warmup".to_string(),
+            alternatives: Vec::new(),
+            error: None,
+        };
+    }
     if req.strokes.len() > MAX_STROKES {
         return error_output("Limite de tracos excedido na selecao.");
     }

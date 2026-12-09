@@ -18,6 +18,7 @@ import 'services/app_session_service.dart';
 import 'services/screen_wakelock_service.dart';
 import 'services/window_controls_service.dart';
 import 'services/sync/family_sync_controller.dart';
+import 'services/cas/cas_ffi_service.dart';
 import 'widgets/settings_models.dart';
 
 import 'package:flutter/services.dart';
@@ -186,6 +187,12 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
       }
     });
     _restoreStartupSession();
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 800),
+        () => CasFfiService.instance.warmUpHwr(),
+      ),
+    );
     if (!WorkspaceStorageService.instance.isInitialized &&
         SettingsService.instance.currentSettings.startupBehavior ==
             AppStartupBehavior.lastOpenedNote) {
@@ -256,6 +263,12 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
     WorkspaceStorageService.instance.removeListener(_onWorkspaceInitializedForSession);
     if (!mounted || _isShowingCanvas) return;
     _restoreStartupSession();
+    unawaited(
+      Future<void>.delayed(
+        const Duration(milliseconds: 800),
+        () => CasFfiService.instance.warmUpHwr(),
+      ),
+    );
     if (_isShowingCanvas && mounted) {
       setState(() {});
     }

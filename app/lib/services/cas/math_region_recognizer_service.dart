@@ -90,6 +90,7 @@ class MathRegionRecognizerService {
     }
 
     if (matchedStrokes.isNotEmpty) {
+      final swTotal = Stopwatch()..start();
       final origin = canvasRect.topLeft;
       final normalizedStrokes = matchedStrokes
           .map(
@@ -110,17 +111,27 @@ class MathRegionRecognizerService {
 
       final decimalSep =
           SettingsService.instance.currentSettings.decimalSeparator;
+      final swFfi = Stopwatch()..start();
+      final rawLocal = await CasFfiService.instance.recognizeStrokes(
+        normalizedStrokes,
+        canvasBounds: canvasRect,
+      );
+      swFfi.stop();
+
+      final swDisambig = Stopwatch()..start();
       final localRes = MathDecimalDisambiguator.rerankRecognition(
-        await CasFfiService.instance.recognizeStrokes(
-          normalizedStrokes,
-          canvasBounds: canvasRect,
-        ),
+        rawLocal,
         strokes: normalizedStrokes,
         mode: decimalSep,
       );
+      swDisambig.stop();
 
-      if (_shouldEscalateToVisionAi(localRes) &&
-          MathVisionAiService.instance.isVisionAiAvailable) {
+      final escalate = _shouldEscalateToVisionAi(localRes);
+      debugPrint(
+        '[CAS_SCAN_TIMING] strokes=${matchedStrokes.length} ffi=${swFfi.elapsedMilliseconds}ms disambig=${swDisambig.elapsedMilliseconds}ms total=${swTotal.elapsedMilliseconds}ms escalate=$escalate engine=${localRes.engine}',
+      );
+
+      if (escalate && MathVisionAiService.instance.isVisionAiAvailable) {
         final aiRes = await _tryVisionAiFromPng(
           () => MathStrokeRasterizer.rasterizeStrokesToPng(normalizedStrokes),
           source: MathRecognitionSource.handwriting,

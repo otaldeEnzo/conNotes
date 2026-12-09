@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -15,6 +16,27 @@ class CasFfiService {
   static final CasFfiService instance = CasFfiService._();
 
   bool get isNativeAvailable => ConnotesNativeBridge.instance.isCasSymbolsAvailable;
+
+  bool _warmedUp = false;
+
+  /// Pre-loads ONNX Runtime sessions and warms up DirectML shaders in the
+  /// persistent background isolate so the very first CAS scan runs at warm speed.
+  Future<void> warmUpHwr() async {
+    if (_warmedUp) return;
+    _warmedUp = true;
+    try {
+      final modelDir = await MathHwrModelManager.instance
+          .getBestModelDirectoryForStrokes();
+      if (modelDir == null) return;
+      final sw = Stopwatch()..start();
+      await _CasHwrWorker.instance.recognize({
+        'strokes': const <List<List<double>>>[],
+        'model_dir': modelDir,
+        'warmup': true,
+      });
+      debugPrint('[CAS_HWR] warmup completed in ${sw.elapsedMilliseconds}ms');
+    } catch (_) {}
+  }
 
   CasSolveResult solve({
     required String expression,
@@ -70,12 +92,15 @@ class CasFfiService {
         .map((stroke) => stroke.map((pt) => [pt.dx, pt.dy]).toList())
         .toList();
 
-    final resp = await Isolate.run(() {
-      return ConnotesNativeBridge.instance.hwrRecognizeStrokes({
-        'strokes': serialized,
-        if (modelDir != null) 'model_dir': modelDir,
-      });
+    final sw = Stopwatch()..start();
+    final resp = await _CasHwrWorker.instance.recognize({
+      'strokes': serialized,
+      if (modelDir != null) 'model_dir': modelDir,
     });
+    sw.stop();
+    debugPrint(
+      '[CAS_HWR] strokes=${strokes.length} engine=${resp?['engine']} elapsed=${sw.elapsedMilliseconds}ms latex=${resp?['latex']}',
+    );
 
     return _mapHwrResponse(
       resp,
@@ -105,15 +130,18 @@ class CasFfiService {
         .getBestModelDirectoryForImage();
     final b64 = base64Encode(rgbaBytes);
 
-    final resp = await Isolate.run(() {
-      return ConnotesNativeBridge.instance.hwrRecognizeStrokes({
-        'strokes': const <List<List<double>>>[],
-        'image_rgba_base64': b64,
-        'image_width': width,
-        'image_height': height,
-        if (modelDir != null) 'model_dir': modelDir,
-      });
+    final sw = Stopwatch()..start();
+    final resp = await _CasHwrWorker.instance.recognize({
+      'strokes': const <List<List<double>>>[],
+      'image_rgba_base64': b64,
+      'image_width': width,
+      'image_height': height,
+      if (modelDir != null) 'model_dir': modelDir,
     });
+    sw.stop();
+    debugPrint(
+      '[CAS_HWR] image=${width}x$height engine=${resp?['engine']} elapsed=${sw.elapsedMilliseconds}ms latex=${resp?['latex']}',
+    );
 
     return _mapHwrResponse(
       resp,
@@ -202,5 +230,75 @@ class CasFfiService {
       detectedDegrees: hasDeg,
       error: 'Motor nativo connotes_core indisponivel para avaliacao simbolica completa.',
     );
+  }
+}
+
+/// Persistent background isolate that keeps [ConnotesNativeBridge] loaded once
+/// across scans instead of re-spawning an isolate and re-resolving DLL/FFI symbols.
+class _CasHwrWorker {
+  _CasHwrWorker._();
+  static final _CasHwrWorker instance = _CasHwrWorker._();
+
+  SendPort? _workerPort;
+  Future<SendPort>? _spawnFuture;
+  Future<void> _queue = Future<void>.value();
+
+  Future<SendPort> _ensureWorker() {
+    final port = _workerPort;
+    if (port != null) return Future<SendPort>.value(port);
+    return _spawnFuture ??= _spawn();
+  }
+
+  Future<SendPort> _spawn() async {
+    final readyPort = ReceivePort();
+    await Isolate.spawn(_workerMain, readyPort.sendPort);
+    final workerPort = await readyPort.first as SendPort;
+    readyPort.close();
+    _workerPort = workerPort;
+    return workerPort;
+  }
+
+  Future<Map<String, dynamic>?> recognize(Map<String, dynamic> payload) {
+    final completer = Completer<Map<String, dynamic>?>();
+    _queue = _queue.then((_) async {
+      try {
+        final workerPort = await _ensureWorker();
+        final replyPort = ReceivePort();
+        workerPort.send(<Object?>[replyPort.sendPort, payload]);
+        final raw = await replyPort.first;
+        replyPort.close();
+        if (raw is Map<String, dynamic>) {
+          completer.complete(raw);
+        } else if (raw is Map) {
+          completer.complete(Map<String, dynamic>.from(raw));
+        } else {
+          completer.complete(null);
+        }
+      } catch (e) {
+        _workerPort = null;
+        _spawnFuture = null;
+        completer.completeError(e);
+      }
+    });
+    return completer.future;
+  }
+
+  static void _workerMain(SendPort mainPort) {
+    final inbox = ReceivePort();
+    // Initialize native DLL + FFI symbols once in this persistent isolate
+    final bridge = ConnotesNativeBridge.instance;
+    mainPort.send(inbox.sendPort);
+
+    inbox.listen((message) {
+      if (message is! List || message.length != 2) return;
+      final replyPort = message[0] as SendPort;
+      final payload = message[1] as Map<String, dynamic>;
+      try {
+        final result = bridge.hwrRecognizeStrokes(payload);
+        replyPort.send(result);
+      } catch (_) {
+        replyPort.send(null);
+      }
+    });
   }
 }
