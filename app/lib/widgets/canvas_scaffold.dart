@@ -3191,6 +3191,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                     }
                                   : null,
                               onPlotMath: () => _handlePlotLassoSelection(targetScreenRect),
+                              onCasMath: () {
+                                _handleCasRegionSelected(
+                                  MathRegionSelection(
+                                    screenRect: targetScreenRect,
+                                    isLasso: false,
+                                    screenLassoPoints: const <Offset>[],
+                                  ),
+                                );
+                              },
                               isPlottingMath: _isPlottingLasso,
                             ),
                           ),
@@ -3800,13 +3809,20 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   ? CanvasBackgroundSubBar(
                                       key: const ValueKey('grid_menu_open'),
                                       currentBackground: _currentBackground,
+                                      gridSpacing: _settings.gridSpacing,
+                                      onSelectGridSpacing: (spacing) {
+                                        final updated = _settings.copyWith(gridSpacing: spacing);
+                                        setState(() {
+                                          _settings = updated;
+                                        });
+                                        SettingsService.instance.updateSettings(updated);
+                                      },
                                       direction: axis ?? FloatingToolbarDockController.instance.value.axis,
                                       onClose: () => setState(() => _isGridMenuOpen = false),
                                       onSelectBackground: (newBg) {
                                         setState(() {
                                           _currentBackground = newBg;
                                           _currentNote?.backgroundType = newBg;
-                                          _isGridMenuOpen = false;
                                         });
                                         if (_currentNote != null) {
                                           WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
@@ -4240,7 +4256,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                 ),
 
               // Popover Moscaro v2 do Motor CAS Local
-              if (_activeCasSelection != null && _activeCasRecognition != null)
+              if (_activeCasRecognition != null)
                 _buildPositionedCasPopover(context),
 
               // Popover Moscaro v2 do Plotador de Gráficos 2D/3D
@@ -5050,11 +5066,22 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   void _toggleCasMathSelection() {
     setState(() {
-      _isSelectingAreaForCas = !_isSelectingAreaForCas;
-      if (_isSelectingAreaForCas) {
-        _isSelectingAreaForAi = false;
+      final isOpen = _activeCasRecognition != null || _isSelectingAreaForCas;
+      if (isOpen) {
+        _isSelectingAreaForCas = false;
+        _isRecognizingCas = false;
         _activeCasSelection = null;
         _activeCasRecognition = null;
+      } else {
+        _isSelectingAreaForCas = false;
+        _isSelectingAreaForAi = false;
+        _activeCasSelection = null;
+        _activeCasRecognition = const MathRecognitionResult(
+          latex: '',
+          confidence: 1.0,
+          source: MathRecognitionSource.manual,
+          canvasBounds: Rect.zero,
+        );
         _isPenSubBarVisible = false;
         _isCardsSubBarVisible = false;
         _isGridMenuOpen = false;
@@ -5229,6 +5256,14 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
           onRescan: _activeCasSelection == null
               ? null
               : () => _rescanActiveCasSelection(),
+          onCropCanvasRegion: () {
+            setState(() {
+              _isSelectingAreaForCas = true;
+              _isRecognizingCas = false;
+              _activeCasSelection = null;
+              _activeCasRecognition = null;
+            });
+          },
           onRefineWithAi: _activeCasSelection == null
               ? null
               : () => _rescanActiveCasSelection(forceVisionAi: true),

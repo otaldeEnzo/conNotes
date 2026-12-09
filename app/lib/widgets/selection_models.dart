@@ -175,9 +175,15 @@ class SelectionGeometry {
     // Passar o retângulo para o espaço local do traço
     final localRect = rect.shift(-stroke.transform);
 
-    // Se qualquer ponto do traço está contido no retângulo
+    // Exigir que pelo menos 50% dos pontos do traço estejam dentro do retângulo
+    if (stroke.points.isEmpty) return false;
+    int insideCount = 0;
+    final int threshold = (stroke.points.length * 0.5).ceil();
     for (final p in stroke.points) {
-      if (localRect.contains(p.point)) return true;
+      if (localRect.contains(p.point)) {
+        insideCount++;
+        if (insideCount >= threshold) return true;
+      }
     }
 
     return false;
@@ -198,13 +204,15 @@ class SelectionGeometry {
       return false;
     }
 
-    // Teste 1: Se o centróide do traço está dentro (em world space)
-    final center = strokeBounds.center;
-    if (isPointInPolygon(center, polygon)) return true;
-
-    // Teste 2: Se pelo menos um ponto do traço está dentro (convertendo local -> world)
+    // Exigir que pelo menos 50% dos pontos do traço estejam dentro do polígono (padrão da indústria)
+    if (stroke.points.isEmpty) return false;
+    int insideCount = 0;
+    final int threshold = (stroke.points.length * 0.5).ceil();
     for (final p in stroke.points) {
-      if (isPointInPolygon(p.point + stroke.transform, polygon)) return true;
+      if (isPointInPolygon(p.point + stroke.transform, polygon)) {
+        insideCount++;
+        if (insideCount >= threshold) return true;
+      }
     }
 
     return false;

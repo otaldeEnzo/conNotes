@@ -481,9 +481,9 @@ class CanvasDotGridPainter extends CustomPainter {
   ) {
     double spacing = gridSpacing;
     final scaledSpacing = spacing * effZoom;
-    if (scaledSpacing < 18.0) {
+    if (scaledSpacing < 14.0) {
       spacing = gridSpacing * 2.0;
-    } else if (scaledSpacing > 76.0) {
+    } else if (scaledSpacing > 140.0) {
       spacing = gridSpacing / 2.0;
     }
 
@@ -526,7 +526,7 @@ class CanvasDotGridPainter extends CustomPainter {
     double effZoom,
     ThemeDefinition effTheme,
   ) {
-    const double lineSpacing = 34.0;
+    final double lineSpacing = gridSpacing * (34.0 / 28.0);
     final double startY = math.max(0.0, (top / lineSpacing).floor() * lineSpacing);
     final double clampedLeft = math.max(0.0, left);
 
@@ -565,7 +565,7 @@ class CanvasDotGridPainter extends CustomPainter {
     double effZoom,
     ThemeDefinition effTheme,
   ) {
-    const double S = 32.0; // Lado do triângulo equilátero
+    final double S = gridSpacing * (32.0 / 28.0); // Lado do triângulo equilátero
     final double H = S * (math.sqrt(3) / 2.0); // Altura exata: S * sin(60°) ≈ 27.7128
     const double invSlope = 1.0 / 1.7320508075688772; // dx/dy = 1 / sqrt(3) ≈ 0.57735
 

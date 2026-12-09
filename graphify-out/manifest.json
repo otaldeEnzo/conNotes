@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1796778571.2536604,
-    "seen": 1796778641.5359876,
-    "ast_hash": "6ece989c6a872587f12d6042351f0bdb",
+    "mtime": 1796851758.5253816,
+    "seen": 1796851802.988543,
+    "ast_hash": "e849b6d8b356cc94e66c3eaedbab4a42",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -990,21 +990,21 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_action_bar.dart": {
-    "mtime": 1795641493.3688412,
-    "seen": 1795641610.8896203,
-    "ast_hash": "a469cc46d38c3383e9c3396de1709497",
+    "mtime": 1796850362.3058138,
+    "seen": 1796850376.7986798,
+    "ast_hash": "db8222c1eb85fdd6032ba6edc1c3db9c",
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_models.dart": {
-    "mtime": 1796531496.4501326,
-    "seen": 1796602992.4022987,
-    "ast_hash": "c2e35bbc2aa30e9d7c45b90ab99fe8f7",
+    "mtime": 1796851428.9369903,
+    "seen": 1796851505.7245207,
+    "ast_hash": "a156f59cae7d85c44dc0de38b0943377",
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_overlay_painter.dart": {
-    "mtime": 1795030915.109609,
-    "seen": 1795031779.6961963,
-    "ast_hash": "7ecf09d8f6d148d562ed95562848e42c",
+    "mtime": 1796851593.724303,
+    "seen": 1796851802.9886959,
+    "ast_hash": "94d22137bfa498feeaddf84d3b3cf84a",
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_sub_bar.dart": {
@@ -2316,9 +2316,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_background_sub_bar.dart": {
-    "mtime": 1795979659.4841077,
-    "seen": 1795979874.5447628,
-    "ast_hash": "9d7ff38f5b48f02f6b50ab7debb3d4a3",
+    "mtime": 1796851758.3706186,
+    "seen": 1796851802.9885218,
+    "ast_hash": "5ae675c087eb3f3403983ea00d97303f",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_contextual_media_cluster.dart": {
@@ -14112,9 +14112,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_solver_popover.dart": {
-    "mtime": 1796766784.0414171,
-    "seen": 1796766854.171799,
-    "ast_hash": "e22ef4725bcb2dc7eae72bf483acb820",
+    "mtime": 1796850521.4537785,
+    "seen": 1796851505.7243176,
+    "ast_hash": "03f325a0684e041e86b4b71c0ca7ee96",
     "semantic_hash": ""
   },
   "app/test/cas_solver_test.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796845604.4448974,
-    "seen": 1796845648.5873296,
-    "ast_hash": "31482e83291228a2642fde926f6176ed",
+    "mtime": 1796851698.7647345,
+    "seen": 1796851802.9883027,
+    "ast_hash": "85888fe1ee381cece7678cf51b827c79",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {

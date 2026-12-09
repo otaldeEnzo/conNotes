@@ -11,6 +11,8 @@ import 'svg_icon.dart';
 class CanvasBackgroundSubBar extends StatelessWidget {
   final CanvasBackgroundType currentBackground;
   final ValueChanged<CanvasBackgroundType> onSelectBackground;
+  final double gridSpacing;
+  final ValueChanged<double>? onSelectGridSpacing;
   final Axis direction;
   final VoidCallback? onClose;
 
@@ -18,6 +20,8 @@ class CanvasBackgroundSubBar extends StatelessWidget {
     super.key,
     required this.currentBackground,
     required this.onSelectBackground,
+    this.gridSpacing = 28.0,
+    this.onSelectGridSpacing,
     this.direction = Axis.horizontal,
     this.onClose,
   });
@@ -124,6 +128,59 @@ class CanvasBackgroundSubBar extends StatelessWidget {
                 width: 348.0,
                 child: segmented,
               ),
+              if (currentBackground != CanvasBackgroundType.emBranco &&
+                  onSelectGridSpacing != null) ...[
+                const SizedBox(width: 6.0),
+                Container(
+                  width: 1.0,
+                  height: 16.0,
+                  color: MoscaroTokens.borderSubtle,
+                ),
+                const SizedBox(width: 6.0),
+                for (final scale in const [
+                  ('P', 18.0, 'Escala pequena (18px)'),
+                  ('M', 28.0, 'Escala media (28px)'),
+                  ('G', 40.0, 'Escala grande (40px)'),
+                  ('GG', 56.0, 'Escala extra grande (56px)'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 2.0),
+                    child: Tooltip(
+                      message: scale.$3,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: () => onSelectGridSpacing!(scale.$2),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 4.0),
+                            decoration: BoxDecoration(
+                              color: (gridSpacing - scale.$2).abs() < 1.0
+                                  ? themeAccent.withValues(alpha: 0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(8.0),
+                              border: Border.all(
+                                color: (gridSpacing - scale.$2).abs() < 1.0
+                                    ? themeAccent.withValues(alpha: 0.6)
+                                    : Colors.transparent,
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              scale.$1,
+                              style: TextStyle(
+                                color: (gridSpacing - scale.$2).abs() < 1.0
+                                    ? themeAccent
+                                    : MoscaroTokens.textSecondary,
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
               if (onClose != null) ...[
                 const SizedBox(width: 4.0),
                 Container(

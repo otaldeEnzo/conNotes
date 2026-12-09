@@ -20,6 +20,7 @@ class SelectionActionBar extends StatefulWidget {
   final VoidCallback onDeselect;
   final VoidCallback? onAskAi;
   final VoidCallback? onPlotMath;
+  final VoidCallback? onCasMath;
   final bool isPlottingMath;
   final Axis direction;
   final bool isDetached;
@@ -48,6 +49,7 @@ class SelectionActionBar extends StatefulWidget {
     required this.onDeselect,
     this.onAskAi,
     this.onPlotMath,
+    this.onCasMath,
     this.isPlottingMath = false,
     this.direction = Axis.horizontal,
     this.isDetached = false,
@@ -179,6 +181,15 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
                     tooltip: 'Plotar Gráfico da Seleção',
                     onPressed: widget.onPlotMath!,
                   ),
+            const SizedBox(width: 4, height: 4),
+          ],
+          if (widget.onCasMath != null) ...[
+            _buildActionButton(
+              assetName: 'cas_math',
+              tooltip: 'Resolver no Motor CAS Local',
+              hoverColor: MoscaroThemeController.instance.currentTheme.accentPrimary,
+              onPressed: widget.onCasMath!,
+            ),
             const SizedBox(width: 4, height: 4),
           ],
 

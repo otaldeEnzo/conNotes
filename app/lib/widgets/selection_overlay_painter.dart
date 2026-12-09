@@ -123,6 +123,7 @@ class SelectionOverlayPainter extends CustomPainter {
 
     // 1. Desenhar a área de seleção em andamento (Retângulo ou Laço)
     if (activeState.isSelectingArea) {
+      _drawLiveSelectionGlow(canvas, note, activeState, effZoom);
       if (activeState.type == SelectionType.rectangle &&
           activeState.startPoint != null &&
           activeState.currentPoint != null) {
@@ -176,6 +177,60 @@ class SelectionOverlayPainter extends CustomPainter {
     }
 
     canvas.restore();
+  }
+
+  void _drawLiveSelectionGlow(
+    Canvas canvas,
+    dynamic note,
+    SelectionState activeState,
+    double effZoom,
+  ) {
+    final bool isRect = activeState.type == SelectionType.rectangle &&
+        activeState.startPoint != null &&
+        activeState.currentPoint != null;
+    final bool isLasso = activeState.type == SelectionType.lasso &&
+        activeState.lassoPoints.length >= 3;
+    if (!isRect && !isLasso) return;
+
+    final Rect? rect = isRect
+        ? Rect.fromPoints(activeState.startPoint!, activeState.currentPoint!)
+        : null;
+    final Rect? polyBounds = isLasso
+        ? SelectionGeometry.computePolygonBounds(activeState.lassoPoints)
+        : null;
+
+    final glowPaint = Paint()
+      ..color = const Color(0xFF00D2FF).withValues(alpha: 0.45)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5.0 / effZoom);
+
+    for (final stroke in note.strokes) {
+      if (stroke.points.length < 2) continue;
+      final bool matched = isRect
+          ? SelectionGeometry.isStrokeInRect(stroke, rect!)
+          : SelectionGeometry.isStrokeInLasso(
+              stroke,
+              activeState.lassoPoints,
+              precomputedBounds: polyBounds,
+            );
+      if (!matched) continue;
+
+      glowPaint.strokeWidth = stroke.strokeWidth + 6.0 / effZoom;
+      final path = Path()
+        ..moveTo(
+          stroke.points.first.point.dx + stroke.transform.dx,
+          stroke.points.first.point.dy + stroke.transform.dy,
+        );
+      for (int i = 1; i < stroke.points.length; i++) {
+        path.lineTo(
+          stroke.points[i].point.dx + stroke.transform.dx,
+          stroke.points[i].point.dy + stroke.transform.dy,
+        );
+      }
+      canvas.drawPath(path, glowPaint);
+    }
   }
 
   void _drawSelectingRect(Canvas canvas, Rect rect, double effZoom) {

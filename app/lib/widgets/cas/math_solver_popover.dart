@@ -29,7 +29,9 @@ class MathSolverPopover extends StatefulWidget {
   final bool isRecognizing;
   final VoidCallback onClose;
   final VoidCallback? onRescan;
+  final VoidCallback? onCropCanvasRegion;
   final VoidCallback? onRefineWithAi;
+  final ValueChanged<String>? onAskAi;
   final ValueChanged<Offset>? onDragDelta;
   final ValueChanged<String>? onPlotExpression;
   final void Function({
@@ -44,7 +46,9 @@ class MathSolverPopover extends StatefulWidget {
     this.isRecognizing = false,
     required this.onClose,
     this.onRescan,
+    this.onCropCanvasRegion,
     this.onRefineWithAi,
+    this.onAskAi,
     this.onDragDelta,
     this.onPlotExpression,
     required this.onInsertCard,
@@ -79,7 +83,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
   bool _stepsExpanded = false;
   bool _isEditingExpr = false;
   bool _showLatexPalette = false;
+  bool _showHistory = false;
   bool _copied = false;
+  bool _copiedText = false;
   bool _onnxInstalled = true;
   bool _isDownloadingOnnx = false;
   double _downloadProgress = 0.0;
@@ -97,6 +103,9 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     _exprController = TextEditingController(
       text: _normalizeDisplayLatex(widget.recognition.latex),
     );
+    _isEditingExpr = widget.recognition.latex.isEmpty &&
+        widget.recognition.source == MathRecognitionSource.manual &&
+        !widget.isRecognizing;
     _exprFocusNode = FocusNode()
       ..addListener(() {
         globalIsEditingText = _exprFocusNode.hasFocus;
@@ -360,6 +369,18 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
     });
   }
 
+  void _copyPlainText() {
+    final res = _result;
+    final toCopy = (res != null && res.success && res.resultPlain.isNotEmpty)
+        ? res.resultPlain
+        : _exprController.text;
+    Clipboard.setData(ClipboardData(text: toCopy));
+    setState(() => _copiedText = true);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copiedText = false);
+    });
+  }
+
   String _sourceLabel(MathRecognitionResult rec) {
     if (rec.engine == 'hybrid_vision_ai') return 'IA Visual';
     if (rec.engine == 'rust_ort_online_hmer') return 'Online HMER';
@@ -486,6 +507,66 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                           ),
                         ),
                         const SizedBox(width: 6),
+                        if (widget.onCropCanvasRegion != null) ...[
+                          GestureDetector(
+                            onTap: widget.onCropCanvasRegion,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Tooltip(
+                                message: 'Recortar regiao do canvas',
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: accent.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.35),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: SvgIcon(
+                                    name: 'select',
+                                    size: 13.5,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        if (_history.isNotEmpty) ...[
+                          GestureDetector(
+                            onTap: () => setState(() => _showHistory = !_showHistory),
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: Tooltip(
+                                message: 'Historico recente',
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: _showHistory
+                                        ? accent.withValues(alpha: 0.22)
+                                        : accent.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: _showHistory
+                                          ? accent.withValues(alpha: 0.6)
+                                          : accent.withValues(alpha: 0.3),
+                                      width: 0.7,
+                                    ),
+                                  ),
+                                  child: SvgIcon(
+                                    name: 'clock',
+                                    size: 13.5,
+                                    color: accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         if (widget.onRefineWithAi != null &&
                             MathVisionAiService.instance.isVisionAiAvailable &&
                             (widget.recognition.source == MathRecognitionSource.handwriting ||
@@ -1307,6 +1388,14 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                   runSpacing: 6,
                   alignment: WrapAlignment.end,
                   children: [
+                    if (widget.onCropCanvasRegion != null)
+                      _ActionChipButton(
+                        iconName: 'select',
+                        label: 'Recortar regiao',
+                        accent: accent,
+                        primary: _exprController.text.trim().isEmpty,
+                        onTap: widget.onCropCanvasRegion!,
+                      ),
                     _ActionChipButton(
                       iconName: 'copy_code',
                       label: _copied ? 'Copiado' : 'Copiar LaTeX',
@@ -1314,6 +1403,33 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                       primary: false,
                       onTap: _copyLatex,
                     ),
+                    _ActionChipButton(
+                      iconName: 'copy',
+                      label: _copiedText ? 'Copiado' : 'Copiar Texto',
+                      accent: accent,
+                      primary: false,
+                      onTap: _copyPlainText,
+                    ),
+                    if (widget.onAskAi != null &&
+                        _exprController.text.trim().isNotEmpty)
+                      _ActionChipButton(
+                        iconName: 'sparkles',
+                        label: 'Perguntar a IA',
+                        accent: accent,
+                        primary: false,
+                        onTap: () {
+                          final expr = _exprController.text.trim();
+                          final ans = (res != null && res.success)
+                              ? (res.resultPlain.isNotEmpty
+                                  ? res.resultPlain
+                                  : res.resultLatex)
+                              : '';
+                          final prompt = ans.isNotEmpty
+                              ? 'Explique passo a passo esta expressao e seu resultado:\nExpressao: $expr\nResultado: $ans'
+                              : 'Ajude-me a resolver esta expressao: $expr';
+                          widget.onAskAi?.call(prompt);
+                        },
+                      ),
                     if (widget.onPlotExpression != null)
                       _ActionChipButton(
                         iconName: 'activity',
