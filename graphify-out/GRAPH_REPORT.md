@@ -1,17 +1,17 @@
 # Graph Report - conNotes  (2026-12-10)
 
 ## Corpus Check
-- 1485 files · ~2,868,902 words
+- 1485 files · ~2,868,963 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 309 file(s) not represented in the graph (top: .csv 90, .css 88, (none) 37)
 
 ## Summary
-- 28293 nodes · 42173 edges · 1065 communities (767 shown, 298 thin omitted)
+- 28293 nodes · 42175 edges · 1065 communities (767 shown, 298 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 730 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `04b604d1`
+- Built from commit: `171d59a3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -1050,12 +1050,12 @@
 - 2-file cycle: `connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/numeric.rs`
 - 2-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/algebra.rs`
 - 2-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/algebra.rs`
-- 3-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/algebra.rs`
 - 3-file cycle: `connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/calculus.rs`
+- 3-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/algebra.rs`
 - 3-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/algebra.rs`
+- 4-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/algebra.rs`
 - 4-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/complex.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/algebra.rs`
 - 4-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/algebra.rs`
-- 4-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/algebra.rs`
 - 5-file cycle: `connotes_core/src/cas/algebra.rs -> connotes_core/src/cas/complex.rs -> connotes_core/src/cas/numeric.rs -> connotes_core/src/cas/stats_discrete.rs -> connotes_core/src/cas/calculus.rs -> connotes_core/src/cas/algebra.rs`
 
 ## Communities (1065 total, 298 thin omitted)
@@ -4145,24 +4145,24 @@ Cohesion: 0.03
 Nodes (111): ConNotesApp, _ConNotesAppState, AiScopeSelectorPill, _AiScopeSelectorPillState, CanvasCardHighlightOverlay, _CanvasCardHighlightOverlayState, CanvasContextualBarShell, _CanvasContextualBarShellState (+103 more)
 
 ## Knowledge Gaps
-- **12127 isolated node(s):** `initialNote`, `initialOpenNoteIds`, `_notes`, `_activeNoteIds`, `_selectedNoteId` (+12122 more)
+- **12127 isolated node(s):** `MovableToolbarBuilder`, `dockController`, `toolbarBuilder`, `isSubBarVisible`, `isSecondarySubBarVisible` (+12122 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 19874 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **298 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `static const double`, `glass_morph_controller.dart`, `dart:math`, `glass_page_control.dart`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **What connects `initialNote`, `initialOpenNoteIds`, `_notes` to the rest of the system?**
+- **Why does `_` connect `_` to `VoidCallback`, `Listenable get`, `tab_bar_accessory_placement.dart`, `../../../src/renderer/liquid_glass_renderer.dart`, `StatelessWidget`, `bool get`, `static const double`, `package:flutter/cupertino.dart`, `ai_sidebar.dart`, `scrollable_segment_content.dart`, `lens_content_warp.dart`, `@immutable`, `tab_bar_searchable_layout.dart`, `glass_app_bar.dart`, `../../../src/renderer/liquid_glass_renderer.dart`, `ChangeNotifier`, `tab_bar_vertical_layout.dart`, `double?`, `glass_theme_settings.dart`, `glass_text_field.dart`, `glass_toggle.dart`, `glass_bar_item.dart`, `tab_bar_minimize_controller.dart`, `theme_property_hover_preview.dart`, `package:flutter/foundation.dart`, `GlobalKey`, `glass_vertical_bar.dart`, `../../constants/glass_defaults.dart`, `glass_disclosure_group.dart`, `../../../types/glass_quality.dart`, `glass_segmented_control.dart`, `ValueChanged`, `glass_page_control.dart`, `List`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **What connects `MovableToolbarBuilder`, `dockController`, `toolbarBuilder` to the rest of the system?**
   _12127 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.008064516129032258 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `_` to `glass_morph_anchor.dart`, `VoidCallback`, `glass_navigation_stack.dart`, `lightweight_liquid_glass.dart`, `../../../src/renderer/liquid_glass_renderer.dart`, `StatelessWidget`, `glass_pinned_bar_chrome.dart`, `_ClusterParentData`, `bool get`, `_RenderPinnedCluster`, `static const double`, `dart:math`, `package:flutter/cupertino.dart`, `glass_large_title.dart`, `return`, `@immutable`, `dart:ui`, `@visibleForTesting`, `glass_context_menu.dart`, `glass_app_bar.dart`, `main.dart`, `double?`, `glass_toggle.dart`, `glass_bar_item.dart`, `tab_bar_searchable_controller.dart`, `transform_tracking_repaint_boundary_mixin.dart`, `glass_materialize.dart`, `glass_vertical_bar.dart`, `glass_disclosure_group.dart`, `../../../types/glass_quality.dart`, `glass_reorderable_list.dart`, `package:flutter/widgets.dart`, `ValueChanged`, `glass_page_control.dart`, `Offset`, `List`?**
-  _High betweenness centrality (0.012) - this node is a cross-community bridge._
+- **Why does `_` connect `_` to `static const double`, `glass_morph_controller.dart`, `dart:math`, `glass_page_control.dart`?**
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.018867924528301886 - nodes in this community are weakly interconnected._
-- **Why does `Ok_opt()` connect `Parser` to `glass_full_screen_cover.dart`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.02197802197802198 - nodes in this community are weakly interconnected._
+- **Should `native_bridge.dart` be split into smaller, more focused modules?**
+  _Cohesion score 0.01904761904761905 - nodes in this community are weakly interconnected._

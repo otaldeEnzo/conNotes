@@ -101,8 +101,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
     super.initState();
     _splitController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 440),
-      reverseDuration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 300),
+      reverseDuration: const Duration(milliseconds: 200),
     )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed && mounted) {
           if (_pendingSubBarWidget != null) {
@@ -120,8 +120,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
       });
     _secondarySplitController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 440),
-      reverseDuration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 300),
+      reverseDuration: const Duration(milliseconds: 220),
     )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed && mounted && _cachedSecondarySubBarWidget != null) {
           setState(() {
@@ -392,8 +392,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
             showSubBarOrGrid && _wasSubBarVisible && _cachedSubBarKey != null && _cachedSubBarKey != incomingKey;
 
         final bool isEconomy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
-        _splitController.duration = Duration(milliseconds: isEconomy ? 160 : 440);
-        _splitController.reverseDuration = Duration(milliseconds: isEconomy ? 120 : 240);
+        _splitController.duration = Duration(milliseconds: isEconomy ? 140 : 300);
+        _splitController.reverseDuration = Duration(milliseconds: isEconomy ? 110 : 200);
 
         if (subBarKeyChanged) {
           // Troca A -> B: coalescer A para dentro da barra e depois emergir B como nova gota
@@ -427,8 +427,8 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
           secondaryWidget = widget.secondarySubBarBuilder!(context, dockState.axis, dockState.orientation);
         }
         final bool showSecondary = secondaryWidget != null && !isEdgeTab;
-        _secondarySplitController.duration = Duration(milliseconds: isEconomy ? 160 : 440);
-        _secondarySplitController.reverseDuration = Duration(milliseconds: isEconomy ? 120 : 280);
+        _secondarySplitController.duration = Duration(milliseconds: isEconomy ? 140 : 300);
+        _secondarySplitController.reverseDuration = Duration(milliseconds: isEconomy ? 110 : 220);
         if (_wasSecondarySubBarVisible != showSecondary) {
           _wasSecondarySubBarVisible = showSecondary;
           if (showSecondary) {

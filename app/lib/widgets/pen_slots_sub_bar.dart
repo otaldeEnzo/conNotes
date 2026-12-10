@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../models/bar_orientation.dart';
+import '../theme/moscaro_glass_preset.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import 'sub_bar_glass_shell.dart';
 import 'toolbar_recessed_group.dart';
@@ -359,69 +361,95 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
           child: GlassGlow(
             glowColor: displayColor.withValues(alpha: 0.35),
             glowRadius: 1.1,
-            child: Container(
-            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-            alignment: Alignment.center,
-            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
-            padding: widget.direction == Axis.horizontal
-                ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-                : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            decoration: ShapeDecoration(
-              color: isSelected
-                  ? (isLight ? displayColor.withValues(alpha: 0.16) : displayColor.withValues(alpha: 0.18))
-                  : Colors.transparent,
-              shape: RoundedSuperellipseBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: isSelected
-                    ? BorderSide(color: displayColor.withValues(alpha: 0.72), width: 1.2)
-                    : BorderSide.none,
-              ),
-              shadows: isSelected
-                  ? [BoxShadow(color: displayColor.withValues(alpha: 0.28), blurRadius: 8)]
-                  : null,
-            ),
-            child: widget.direction == Axis.horizontal
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Ícone SVG da ferramenta adaptado harmonicamente ao tema ativo
-                      SvgIcon(
-                        name: _getToolIconName(preset.toolType),
-                        size: 15,
-                        color: displayColor,
-                      ),
-                      const SizedBox(width: 6),
-                      // Ponto indicador do diâmetro/espessura
-                      Container(
-                        width: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
-                        height: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
-                        decoration: BoxDecoration(
-                          color: displayColor,
-                          shape: BoxShape.circle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+              child: () {
+                final bool useLiquid = MoscaroGlassQuality.current != GlassQuality.minimal;
+                final Widget innerContent = Padding(
+                  padding: widget.direction == Axis.horizontal
+                      ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                      : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+                  child: widget.direction == Axis.horizontal
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SvgIcon(
+                              name: _getToolIconName(preset.toolType),
+                              size: 15,
+                              color: displayColor,
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              width: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
+                              height: (preset.strokeWidth * 1.5).clamp(3.0, 10.0),
+                              decoration: BoxDecoration(
+                                color: displayColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SvgIcon(
+                              name: _getToolIconName(preset.toolType),
+                              size: 15,
+                              color: displayColor,
+                            ),
+                            const SizedBox(height: 3),
+                            Container(
+                              width: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
+                              height: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
+                              decoration: BoxDecoration(
+                                color: displayColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SvgIcon(
-                        name: _getToolIconName(preset.toolType),
-                        size: 15,
-                        color: displayColor,
-                      ),
-                      const SizedBox(height: 3),
-                      Container(
-                        width: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
-                        height: (preset.strokeWidth * 1.2).clamp(3.0, 8.0),
-                        decoration: BoxDecoration(
-                          color: displayColor,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
+                );
+
+                if (useLiquid) {
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
+                    child: AdaptiveGlass(
+                      shape: const LiquidRoundedSuperellipse(borderRadius: 14),
+                      quality: isSelected ? MoscaroGlassQuality.current : GlassQuality.standard,
+                      useOwnLayer: true,
+                      allowElevation: false,
+                      settings: isSelected
+                          ? MoscaroGlassPreset.activeLens(tintColor: displayColor)
+                          : MoscaroGlassPreset.buttonSurface(
+                              tintColor: displayColor,
+                              isHovered: false,
+                            ),
+                      child: Center(widthFactor: 1.0, heightFactor: 1.0, child: innerContent),
+                    ),
+                  );
+                }
+
+                return Container(
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(
+                    color: isSelected
+                        ? (isLight ? displayColor.withValues(alpha: 0.16) : displayColor.withValues(alpha: 0.18))
+                        : Colors.transparent,
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: isSelected
+                          ? BorderSide(color: displayColor.withValues(alpha: 0.72), width: 1.2)
+                          : BorderSide.none,
+                    ),
+                    shadows: isSelected
+                        ? [BoxShadow(color: displayColor.withValues(alpha: 0.28), blurRadius: 8)]
+                        : null,
                   ),
-          ),
+                  child: innerContent,
+                );
+              }(),
+            ),
           ),
         );
       },

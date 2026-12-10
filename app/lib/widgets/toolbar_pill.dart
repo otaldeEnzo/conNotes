@@ -446,11 +446,9 @@ class _ToolbarPillState extends State<ToolbarPill> {
                           children: [
                             // 3. Caneta STEM com Scrubbing
                             penButton,
-                            buildGap(4),
 
                             // 4. Borracha Inteligente com Scrubbing
                             eraserButton,
-                            buildGap(4),
 
                             // 4.1 Formas Geométricas (SVG)
                             _ToolbarActionButton(
@@ -461,7 +459,6 @@ class _ToolbarPillState extends State<ToolbarPill> {
                               customActiveColor: widget.isShapesActive ? theme.accentPrimary : null,
                               showActiveCircle: false,
                             ),
-                            buildGap(4),
 
                             // 4.2 Seleção e Transformação (SVG)
                             _ToolbarActionButton(
@@ -472,7 +469,6 @@ class _ToolbarPillState extends State<ToolbarPill> {
                               customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
                               showActiveCircle: false,
                             ),
-                            buildGap(4),
 
                             // 4.3 Ponteiro Laser STEM (SVG)
                             _ToolbarActionButton(
@@ -504,7 +500,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
                                   curve: Curves.easeOutCubic,
                                   builder: (context, pulseProgress, _) {
                                     final double wave = pulseProgress * (1.0 - pulseProgress) * 4.0;
-                                    final double liveThickness = (0.35 * wave).clamp(0.0, 1.0);
+                                    final double liveThickness = (0.80 + 0.20 * wave).clamp(0.0, 1.0);
                                     return Stack(
                                       children: [
                                         AnimatedGlassIndicator(
@@ -522,7 +518,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
                                           paintInnerShadow: false,
                                           borderRadius: MoscaroTokens.radiusPill,
                                           pinchStrength: theme.liquidGlassEconomy ? 0.0 : 0.65,
-                                          padding: const EdgeInsets.all(4.5),
+                                          padding: const EdgeInsets.symmetric(horizontal: 0.0, vertical: 3.5),
                                           expansion: EdgeInsets.zero,
                                           settings: MoscaroGlassPreset.activeLens(
                                             tintColor: liveToolColor,
@@ -789,13 +785,12 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
                   builder: (context, child) {
                     final double springT = _activeSpring.value.clamp(0.0, 1.15);
                     final double pop = 1.0 + (springT * (1.0 - springT)).clamp(0.0, 0.25) * 0.28;
-                    final bool canRenderGlassCircle = widget.showActiveCircle &&
-                        MoscaroGlassQuality.current != GlassQuality.minimal;
+                    final bool isLiquid = MoscaroGlassQuality.current != GlassQuality.minimal;
                     Widget scaled = Transform.scale(
                       scale: currentScale * pop,
                       child: child,
                     );
-                    if (canRenderGlassCircle) {
+                    if (isLiquid && widget.showActiveCircle) {
                       final double circleScale = (0.60 + 0.40 * springT).clamp(0.60, 1.12);
                       final double circleOpacity = springT.clamp(0.0, 1.0);
                       scaled = SizedBox(
