@@ -2,13 +2,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_extension.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/bar_orientation.dart';
 import '../models/floating_bar_dock_state.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import 'infinite_hit_test_stack.dart';
 import 'svg_icon.dart';
 
 typedef MovableToolbarBuilder = Widget Function(
@@ -474,27 +474,14 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
           ],
         );
 
-        final activeTheme = MoscaroThemeController.instance.currentTheme;
         if (MoscaroGlassQuality.current == GlassQuality.premium) {
-          return LiquidGlassLayer(
-            settings: LiquidGlassSettings(
-              blur: (activeTheme.liquidGlassBlur * 0.3).clamp(2.0, 5.5),
-              thickness: activeTheme.liquidGlassLens.clamp(18.0, 32.0),
-              glassColor: MoscaroTokens.glassTint.withValues(
-                alpha: (MoscaroTokens.glassTint.a * (activeTheme.liquidGlassOpacity / 0.24))
-                    .clamp(0.02, 0.85),
+          return RepaintBoundary(
+            child: LiquidGlassLayer(
+              settings: MoscaroGlassPreset.surface(),
+              child: LiquidGlassBlendGroup(
+                blend: 22.0,
+                child: stackContent,
               ),
-              lightIntensity: activeTheme.liquidGlassLightStrength.clamp(0.55, 1.0),
-              ambientStrength: 0.35,
-              ambientRim: 0.35,
-              chromaticAberration: 0.025,
-              refractiveIndex: 1.35,
-              saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
-              bodyMode: GlassBodyMode.clear,
-            ),
-            child: LiquidGlassBlendGroup(
-              blend: 22.0,
-              child: stackContent,
             ),
           );
         }

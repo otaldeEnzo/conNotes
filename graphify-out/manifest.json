@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1796787899.4350827,
-    "seen": 1796787960.5486884,
-    "ast_hash": "b881bb1cd3cca6d8742c86f941a4184f",
+    "mtime": 1796857898.992985,
+    "seen": 1796858074.5362997,
+    "ast_hash": "d471f021003fbf38335c9414bf2081f8",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -600,9 +600,9 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_extension.dart": {
-    "mtime": 1796445589.3396902,
-    "seen": 1796523463.4942431,
-    "ast_hash": "e784fe2b92314e2560f36b4784571ab0",
+    "mtime": 1796874590.854882,
+    "seen": 1796874709.7098641,
+    "ast_hash": "60eb12d07fe486b4ac3ce566a9531381",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_tokens.dart": {
@@ -684,9 +684,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_dot_grid_painter.dart": {
-    "mtime": 1796060500.4819021,
-    "seen": 1796061365.1291745,
-    "ast_hash": "f465c6ee7873f9522dae0704a0604f55",
+    "mtime": 1796852793.1970935,
+    "seen": 1796853099.5110242,
+    "ast_hash": "f298934fac0c0de1e1c3a0fe71fa8554",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_input_router.dart": {
@@ -714,9 +714,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_scaffold.dart": {
-    "mtime": 1796851758.5253816,
-    "seen": 1796851802.988543,
-    "ast_hash": "e849b6d8b356cc94e66c3eaedbab4a42",
+    "mtime": 1796852760.7257564,
+    "seen": 1796853099.5110354,
+    "ast_hash": "96d055ed9b568563b3dbc1e87d691888",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
@@ -756,9 +756,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cards_sub_bar.dart": {
-    "mtime": 1796445589.32818,
-    "seen": 1796523463.5017147,
-    "ast_hash": "bdad7cded587a98b8522daf3712c35d1",
+    "mtime": 1796858856.4504206,
+    "seen": 1796859081.2263606,
+    "ast_hash": "2cc7d74091ff1cce080d18f502739c30",
     "semantic_hash": ""
   },
   "app/lib/widgets/create_theme_card.dart": {
@@ -786,9 +786,9 @@
     "semantic_hash": "99a4fcca6e6cbf80529a32e64f0e9324"
   },
   "app/lib/widgets/eraser_sub_bar.dart": {
-    "mtime": 1796445589.3296788,
-    "seen": 1796523463.5034611,
-    "ast_hash": "631dc8c783ba3b422d71839168e5951f",
+    "mtime": 1796856066.535602,
+    "seen": 1796856148.8130956,
+    "ast_hash": "f09e07af80cd8e3628c555af0e10a2cf",
     "semantic_hash": ""
   },
   "app/lib/widgets/grid_menu_card.dart": {
@@ -960,15 +960,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/note_tab_bar.dart": {
-    "mtime": 1796528472.7836428,
-    "seen": 1796528862.2794118,
-    "ast_hash": "1f0dae2824d17acd5fbdb60e39dcaa4c",
+    "mtime": 1796874591.151067,
+    "seen": 1796874709.7100341,
+    "ast_hash": "08a7da1813ea1a8749cf0d7c0b2ed52f",
     "semantic_hash": ""
   },
   "app/lib/widgets/pen_slots_sub_bar.dart": {
-    "mtime": 1796445589.322152,
-    "seen": 1796523463.5148647,
-    "ast_hash": "3bf81c09dffd10e16af9f4ecc8668ab0",
+    "mtime": 1796856066.6669357,
+    "seen": 1796856148.8132055,
+    "ast_hash": "ebbc8ff984ad4b7f85407b05b18a0392",
     "semantic_hash": ""
   },
   "app/lib/widgets/precision_color_picker.dart": {
@@ -984,9 +984,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/ruler_sub_bar.dart": {
-    "mtime": 1796445589.3261693,
-    "seen": 1796523463.5152779,
-    "ast_hash": "401c980a6037982a6e0ed244b3767d41",
+    "mtime": 1796858856.2628355,
+    "seen": 1796859081.2264981,
+    "ast_hash": "6ab079b9dafcb85259dba43ad4d5322b",
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_action_bar.dart": {
@@ -1008,9 +1008,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/selection_sub_bar.dart": {
-    "mtime": 1796445589.3246703,
-    "seen": 1796523463.516169,
-    "ast_hash": "4a6128c819c9e75940fa2cecda31ce00",
+    "mtime": 1796853970.6806898,
+    "seen": 1796854112.2042792,
+    "ast_hash": "43f1cfbb160abbe999f64062ea10ef2d",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_models.dart": {
@@ -1020,51 +1020,51 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_page_view.dart": {
-    "mtime": 1796759464.1683218,
-    "seen": 1796760506.6546724,
-    "ast_hash": "1e76c5ce0959f538ae9dd4bb6e03d0a5",
+    "mtime": 1796868742.5367317,
+    "seen": 1796868790.6167037,
+    "ast_hash": "2cf29e4086de6559498e413fda3423c7",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_sandbox_card.dart": {
-    "mtime": 1787007752.5636444,
-    "seen": 1794716577.6131008,
-    "ast_hash": "920e6162f2dbc21944329b2eb96335d1",
-    "semantic_hash": "920e6162f2dbc21944329b2eb96335d1"
+    "mtime": 1796861628.1656563,
+    "seen": 1796861900.7310412,
+    "ast_hash": "c38d18654988daa4589f1925e2a282a5",
+    "semantic_hash": ""
   },
   "app/lib/widgets/settings_shortcuts_view.dart": {
-    "mtime": 1787008703.085081,
-    "seen": 1794716577.6131043,
-    "ast_hash": "c7bf4fe91363a47db42c964fb8fb0aee",
-    "semantic_hash": "c7bf4fe91363a47db42c964fb8fb0aee"
+    "mtime": 1796861798.7643807,
+    "seen": 1796861900.7310429,
+    "ast_hash": "f8098a5c972db25ed432b199f40dfd1a",
+    "semantic_hash": ""
   },
   "app/lib/widgets/settings_slider_tile.dart": {
-    "mtime": 1795983297.7125523,
-    "seen": 1795983617.1046855,
-    "ast_hash": "a7b35a7ecedb502592f4adfbca231bd2",
+    "mtime": 1796861840.405835,
+    "seen": 1796861900.7310443,
+    "ast_hash": "a9131ccdddf4fcb4837300900bca780b",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_tab_bar.dart": {
-    "mtime": 1794123810.4644303,
-    "seen": 1794716577.6131096,
-    "ast_hash": "eb8bf350e84f49439d2684b41076394c",
+    "mtime": 1796874591.2955387,
+    "seen": 1796874709.7100823,
+    "ast_hash": "bbf3d5fc70c09ec837ebce82ca59f193",
     "semantic_hash": ""
   },
   "app/lib/widgets/settings_theme_view.dart": {
-    "mtime": 1787095899.7475533,
-    "seen": 1794716577.6131127,
-    "ast_hash": "f00a44ee459a668746895f5e8186b3cd",
-    "semantic_hash": "f00a44ee459a668746895f5e8186b3cd"
+    "mtime": 1796861798.6172855,
+    "seen": 1796861900.7310474,
+    "ast_hash": "f6bf4cfa5e798579eabe57bd8141d89e",
+    "semantic_hash": ""
   },
   "app/lib/widgets/settings_toggle_tile.dart": {
-    "mtime": 1795932823.5138576,
-    "seen": 1795932894.6765625,
-    "ast_hash": "13dda9ebe9cb7ec98d5ea23c13eaed4f",
+    "mtime": 1796861627.7632644,
+    "seen": 1796861900.731049,
+    "ast_hash": "273a0cf1aaffe8bd98247e06c5f1fcad",
     "semantic_hash": ""
   },
   "app/lib/widgets/shapes_sub_bar.dart": {
-    "mtime": 1796445589.3231592,
-    "seen": 1796523463.5173712,
-    "ast_hash": "315ce699122bac3b6ae1a547c542d280",
+    "mtime": 1796853970.8782287,
+    "seen": 1796854112.2042947,
+    "ast_hash": "d7003546a1afdc1b927f71281599a244",
     "semantic_hash": ""
   },
   "app/lib/widgets/smart_shapes.dart": {
@@ -1182,9 +1182,9 @@
     "semantic_hash": "151d05b2fb1077938c4b0f54b7254de4"
   },
   "app/lib/widgets/toolbar_pill.dart": {
-    "mtime": 1796445589.330678,
-    "seen": 1796523463.5225582,
-    "ast_hash": "88840659b1e61b88882bde4f1249e955",
+    "mtime": 1796868639.606308,
+    "seen": 1796868690.6372714,
+    "ast_hash": "a3e5089ebbe933bbd5bed5ab656a2565",
     "semantic_hash": ""
   },
   "app/lib/widgets/undo_commands.dart": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "app/pubspec.yaml": {
-    "mtime": 1796443984.3053386,
-    "seen": 1796445487.566657,
-    "ast_hash": "2219980e79bca2da37e552d309f0c021",
+    "mtime": 1796855899.8073597,
+    "seen": 1796856148.8136008,
+    "ast_hash": "2485b0cd461e1cb0c073639657e35d5e",
     "semantic_hash": ""
   },
   "app/web/index.html": {
@@ -2280,9 +2280,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/movable_toolbar_container.dart": {
-    "mtime": 1796445589.3361912,
-    "seen": 1796523463.511832,
-    "ast_hash": "54253493fc70700abcce2c365d17dc0a",
+    "mtime": 1796857944.9029615,
+    "seen": 1796858074.5365894,
+    "ast_hash": "a561641c780f954b3a4379fed5c68e7a",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_contextual_bar_shell.dart": {
@@ -2316,9 +2316,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas_background_sub_bar.dart": {
-    "mtime": 1796851758.3706186,
-    "seen": 1796851802.9885218,
-    "ast_hash": "5ae675c087eb3f3403983ea00d97303f",
+    "mtime": 1796854056.3266532,
+    "seen": 1796854112.2040787,
+    "ast_hash": "7d328cdc8d3be9b21168b6ce4afdc3d5",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_contextual_media_cluster.dart": {
@@ -2412,15 +2412,15 @@
     "semantic_hash": ""
   },
   ".agents/AGENTS.md": {
-    "mtime": 1794028214.0265324,
-    "seen": 1794716577.613444,
-    "ast_hash": "f806738ab8be4790c07b01ea13bd895f",
+    "mtime": 1796858995.3347483,
+    "seen": 1796859081.2271934,
+    "ast_hash": "c35ec35bd7cf21b24bbd57ff29027e6b",
     "semantic_hash": ""
   },
   ".agents/rules/rules.md": {
-    "mtime": 1794028214.029533,
-    "seen": 1794716577.6134522,
-    "ast_hash": "f016ccf24f202a3ccb8389ec54513a57",
+    "mtime": 1796858995.516278,
+    "seen": 1796859081.2271967,
+    "ast_hash": "7669a92a363c5272748e28de2d7c6927",
     "semantic_hash": ""
   },
   ".agents/skills/api-and-interface-design/SKILL.md": {
@@ -2826,9 +2826,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/settings_sync_view.dart": {
-    "mtime": 1794950433.2923083,
-    "seen": 1794950697.1577299,
-    "ast_hash": "b69cb64c2ac4f038a0896cb615c4a47c",
+    "mtime": 1796861798.8786352,
+    "seen": 1796861900.7310734,
+    "ast_hash": "20483f78f104f8c546ea96cb0ee69f36",
     "semantic_hash": ""
   },
   "app/lib/widgets/sync/sync_status_pill.dart": {
@@ -14112,9 +14112,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/cas/math_solver_popover.dart": {
-    "mtime": 1796850521.4537785,
-    "seen": 1796851505.7243176,
-    "ast_hash": "03f325a0684e041e86b4b71c0ca7ee96",
+    "mtime": 1796858940.4132967,
+    "seen": 1796859081.2263682,
+    "ast_hash": "da15c184732ad9c4390f0ea62bb9e96a",
     "semantic_hash": ""
   },
   "app/test/cas_solver_test.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1796851698.7647345,
-    "seen": 1796851802.9883027,
-    "ast_hash": "85888fe1ee381cece7678cf51b827c79",
+    "mtime": 1796874165.9923368,
+    "seen": 1796874709.709644,
+    "ast_hash": "1fb2165ed036170342d26a7493498425",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -14943,6 +14943,1080 @@
     "mtime": 1796774929.970477,
     "seen": 1796775154.3830671,
     "ast_hash": "689e4b4c010e50add2a68ffc2b561996",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/moscaro_liquid_pill_selector.dart": {
+    "mtime": 1796858769.1239905,
+    "seen": 1796859081.2264545,
+    "ast_hash": "5dacad4ff9e29329a33ce7cec8ab1b33",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/analysis_options.yaml": {
+    "mtime": 1795928346.3050344,
+    "seen": 1796856148.8133116,
+    "ast_hash": "8636659ca2192e8630f2e92f7956d1a1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/example/analysis_options.yaml": {
+    "mtime": 1795928346.6719902,
+    "seen": 1796856148.813313,
+    "ast_hash": "d05cd434c61404090935e1cbeb87de36",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/example/example.dart": {
+    "mtime": 1795928346.6735013,
+    "seen": 1796856148.8133142,
+    "ast_hash": "4a347eb9aef37e9efb43e96d2b57bd8c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/example/pubspec.yaml": {
+    "mtime": 1795928346.6740026,
+    "seen": 1796856148.813316,
+    "ast_hash": "62ddf158ce5436820ac6674be5d5ba58",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/example/test_driver/perf_glass_driver.dart": {
+    "mtime": 1795928346.6790338,
+    "seen": 1796856148.8133173,
+    "ast_hash": "cf3a3cc4e739876618f13c520cc174ce",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/example/test_driver/slider_shadow_driver.dart": {
+    "mtime": 1795928346.677021,
+    "seen": 1796856148.8133192,
+    "ast_hash": "9adc460e0f49f0dee7115b981cbf3bac",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/ios/liquid_glass_widgets/Package.swift": {
+    "mtime": 1795928346.6704886,
+    "seen": 1796856148.8133206,
+    "ast_hash": "ba627405a971b369a0e9983e63a55687",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/ios/liquid_glass_widgets/Sources/liquid_glass_widgets/LiquidGlassWidgetsPlugin.swift": {
+    "mtime": 1795928346.6699872,
+    "seen": 1796856148.813322,
+    "ast_hash": "4e75951b481f695615cb28b272c2a7da",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/constants/glass_defaults.dart": {
+    "mtime": 1795928346.6307003,
+    "seen": 1796856148.8133237,
+    "ast_hash": "2c66e14db5adcf287b2c4be6c72894e6",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/constants/glass_shadow.dart": {
+    "mtime": 1795928346.6317024,
+    "seen": 1796856148.813326,
+    "ast_hash": "e3076ebfad3cdc04317d4e4ab3a63938",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/liquid_glass_setup.dart": {
+    "mtime": 1795928346.628702,
+    "seen": 1796856148.8133273,
+    "ast_hash": "34616f4a0fe5621b0a1533ab65e57c15",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/liquid_glass_widgets.dart": {
+    "mtime": 1795928346.5910513,
+    "seen": 1796856148.813329,
+    "ast_hash": "bb1c781a786bffebd65e3b3bbb9209dd",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/glass_drag_builder.dart": {
+    "mtime": 1795928346.3739233,
+    "seen": 1796856148.8133302,
+    "ast_hash": "9e7a61a093c52410be6eb75d574d6e0f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/glass_glow.dart": {
+    "mtime": 1795928346.3698964,
+    "seen": 1796856148.8133311,
+    "ast_hash": "16e6a33cc239d7080edb3fb1813baea4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/internal/transform_tracking_repaint_boundary_mixin.dart": {
+    "mtime": 1795928346.3724084,
+    "seen": 1796856148.8133326,
+    "ast_hash": "5bbe7ccce2e08644909fa61f59e3bc51",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_glass.dart": {
+    "mtime": 1795928346.3658838,
+    "seen": 1796856148.813334,
+    "ast_hash": "26e122ab57ed12aa5b9b4558a6b5fa97",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_glass_blend_group.dart": {
+    "mtime": 1795928346.3774323,
+    "seen": 1796856148.8133357,
+    "ast_hash": "912ead39275c25c571a04ba9dd052aa7",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_glass_layer.dart": {
+    "mtime": 1795928346.3869839,
+    "seen": 1796856148.813337,
+    "ast_hash": "1c3b33e238d43b7940aec9c98da09b14",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_glass_render_scope.dart": {
+    "mtime": 1795928346.3638835,
+    "seen": 1796856148.8133383,
+    "ast_hash": "8240f5e7bd532b580182e99a25c4796e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_glass_settings.dart": {
+    "mtime": 1795928346.3744206,
+    "seen": 1796856148.81334,
+    "ast_hash": "f5f60ecf6d669f4866ec05a74c6124e9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/liquid_shape.dart": {
+    "mtime": 1795928346.3588486,
+    "seen": 1796856148.8133414,
+    "ast_hash": "3e79bb664aadc617904596f6ff71d9f9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/multi_shader_builder.dart": {
+    "mtime": 1795928346.384978,
+    "seen": 1796856148.8133428,
+    "ast_hash": "b115e8a4f97ac255ad17f347b7da761f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/render_liquid_glass_geometry.dart": {
+    "mtime": 1795928346.360357,
+    "seen": 1796856148.8133442,
+    "ast_hash": "3e7705e858bfe345cfad7f897fbb6723",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/rendering/liquid_glass_render_object.dart": {
+    "mtime": 1795928346.3623693,
+    "seen": 1796856148.813346,
+    "ast_hash": "376001c76118c57419388c3a0d7d175b",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/shaders.dart": {
+    "mtime": 1795928346.3703969,
+    "seen": 1796856148.8133473,
+    "ast_hash": "1254bf8b3b47d9d8cbf3b6e18c837a73",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/snap_rect_to_pixels.dart": {
+    "mtime": 1795928346.3884833,
+    "seen": 1796856148.8133495,
+    "ast_hash": "490415908aa3f5f22b0b29ea482f6009",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/engine/stretch.dart": {
+    "mtime": 1795928346.383465,
+    "seen": 1796856148.813351,
+    "ast_hash": "76dc6a4d9c8671fb0001a3042af03649",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/_env_io.dart": {
+    "mtime": 1795928346.4079504,
+    "seen": 1796856148.8133526,
+    "ast_hash": "dea55e26db821f185c940c2929687c94",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/_env_web.dart": {
+    "mtime": 1795928346.3973763,
+    "seen": 1796856148.813354,
+    "ast_hash": "63d9a330e88718ad6f78b0ded34ae5ec",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/fragment_shader_extensions.dart": {
+    "mtime": 1795928346.405935,
+    "seen": 1796856148.8133552,
+    "ast_hash": "7f94256ac3b96c81f232054c803f5ac0",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/glass_backdrop_group.dart": {
+    "mtime": 1795928346.4024234,
+    "seen": 1796856148.8133566,
+    "ast_hash": "ee0b14d2e29d0835c831e939fb6f61fa",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/glass_backdrop_group_boundary.dart": {
+    "mtime": 1795928346.4104638,
+    "seen": 1796856148.813358,
+    "ast_hash": "7036b58d204b8dcd84f212eef1c1155f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/glass_frost_budget.dart": {
+    "mtime": 1795928346.3988843,
+    "seen": 1796856148.81336,
+    "ast_hash": "f6313cd7278681fa29ebe627b4946f5f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/glass_materialize_scope.dart": {
+    "mtime": 1795928346.4039354,
+    "seen": 1796856148.8133614,
+    "ast_hash": "5ff01b891551616d5e08c3542a5c2704",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/liquid_glass_push_back_scope.dart": {
+    "mtime": 1795928346.4049351,
+    "seen": 1796856148.8133626,
+    "ast_hash": "e92452dd2456bd9069100dd44b1eab09",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/liquid_glass_renderer.dart": {
+    "mtime": 1795928346.4079504,
+    "seen": 1796856148.813365,
+    "ast_hash": "7f217e050a67fda29a3038c9c8ec9168",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/renderer/liquid_glass_self_scale_scope.dart": {
+    "mtime": 1795928346.4064364,
+    "seen": 1796856148.8133664,
+    "ast_hash": "0be8e678df484dbc517571f55e3695b9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/types/glass_interaction_behavior.dart": {
+    "mtime": 1795928346.3945568,
+    "seen": 1796856148.8133678,
+    "ast_hash": "cbf9227a99cd58ad6285bd5d78d64b02",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/utils/glass_localizations.dart": {
+    "mtime": 1795928346.3904824,
+    "seen": 1796856148.8133693,
+    "ast_hash": "9459dbc9aecf78d6778e0dec76d5897f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/interactive/scrollable_segment_content.dart": {
+    "mtime": 1795928346.3403347,
+    "seen": 1796856148.8133707,
+    "ast_hash": "be508f9f15bd9879f8a53166d8b795d8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/interactive/segmented_control_internal.dart": {
+    "mtime": 1795928346.338835,
+    "seen": 1796856148.813372,
+    "ast_hash": "8d4b1da081544945df50f1fe95b4a4bb",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/overlays/glass_alert_platter.dart": {
+    "mtime": 1795928346.346373,
+    "seen": 1796856148.8133738,
+    "ast_hash": "b9eb111d13b25b98f5d232d2f9943dd1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/overlays/glass_morph_anchor.dart": {
+    "mtime": 1795928346.3534296,
+    "seen": 1796856148.8133752,
+    "ast_hash": "b8641ec117385a94a12f7bf3988391f4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/overlays/glass_sheet_defaults.dart": {
+    "mtime": 1795928346.3483853,
+    "seen": 1796856148.8133767,
+    "ast_hash": "f3a432cba82ccbcefdad9906d5745511",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/overlays/modal_theme_capture.dart": {
+    "mtime": 1795928346.3563282,
+    "seen": 1796856148.813378,
+    "ast_hash": "151f929d77ea3c27c0b2babb0ad4914f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/overlays/overlay_semantics_host.dart": {
+    "mtime": 1795928346.3553238,
+    "seen": 1796856148.8133795,
+    "ast_hash": "49e49250af25ac62af53b9d21e4cb3d8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/shared/lens_inner_shadow_painter.dart": {
+    "mtime": 1795928346.3423743,
+    "seen": 1796856148.8133817,
+    "ast_hash": "6c02d0196f80b625070ec1bc5af6202c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/app_bar_scroll_under_surface.dart": {
+    "mtime": 1795928346.322097,
+    "seen": 1796856148.8133829,
+    "ast_hash": "dcc84721abdca327ad5cafdd5a806cf8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/bar_item_style_resolver.dart": {
+    "mtime": 1795928346.331647,
+    "seen": 1796856148.8133848,
+    "ast_hash": "b2bb679989a244e70e39ea0ed28b809f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/dynamic_preferred_size.dart": {
+    "mtime": 1795928346.31607,
+    "seen": 1796856148.8133876,
+    "ast_hash": "576c9a882321ef31acd81c6541ea9f1c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/lens_content_warp.dart": {
+    "mtime": 1795928346.31507,
+    "seen": 1796856148.8133914,
+    "ast_hash": "961944cf12d6cbae3f14ef3c5b5079a0",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/shell_chrome_barrier.dart": {
+    "mtime": 1795928346.3180847,
+    "seen": 1796856148.813394,
+    "ast_hash": "ff47feb60462df6bb6888905f498c3ce",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/status_bar_row.dart": {
+    "mtime": 1795928346.313064,
+    "seen": 1796856148.8133993,
+    "ast_hash": "5ba3aaab7eba251dd356c58974c8ccbc",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_bottom_internal.dart": {
+    "mtime": 1795928346.327134,
+    "seen": 1796856148.8134038,
+    "ast_hash": "813fcbe4ce76750c76e5775a210b6dfa",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_bottom_layout.dart": {
+    "mtime": 1795928346.330132,
+    "seen": 1796856148.8134072,
+    "ast_hash": "95b31a7a3ad01c0b45339e0c5942b168",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_drag_gesture_mixin.dart": {
+    "mtime": 1795928346.3296304,
+    "seen": 1796856148.8134098,
+    "ast_hash": "aa06acc3b6e11f7aa4ef4134b04f1a6f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_layout_utils.dart": {
+    "mtime": 1795928346.3321464,
+    "seen": 1796856148.813413,
+    "ast_hash": "f1abc996441a167a1bdacbb7dfcbb4d9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_searchable_internal.dart": {
+    "mtime": 1795928346.3080342,
+    "seen": 1796856148.8134143,
+    "ast_hash": "e3fe005948348cbe4d9cf045a3d74908",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_searchable_layout.dart": {
+    "mtime": 1795928346.3246183,
+    "seen": 1796856148.8134162,
+    "ast_hash": "377a62f523f609cea94c1b1eb4beec98",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/tab_bar_vertical_layout.dart": {
+    "mtime": 1795928346.3368022,
+    "seen": 1796856148.8134177,
+    "ast_hash": "3bbdfd0b3f313ce3e84b52fb535e47ba",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/vertical_bar_background.dart": {
+    "mtime": 1795928346.3090386,
+    "seen": 1796856148.813419,
+    "ast_hash": "3251f8cf569003f2d2479f8d905b7d94",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/vertical_bar_presentation.dart": {
+    "mtime": 1795928346.3110511,
+    "seen": 1796856148.8134205,
+    "ast_hash": "31e16c8a969b16caaf93ba8800cc2220",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/vertical_bar_regions.dart": {
+    "mtime": 1795928346.3286307,
+    "seen": 1796856148.8134217,
+    "ast_hash": "f1b12be51e5437c3600121092b0d4e77",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/vertical_bar_reservation.dart": {
+    "mtime": 1795928346.3120575,
+    "seen": 1796856148.8134232,
+    "ast_hash": "ec9db4444802da4d50f100f1826a9c49",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/src/widgets/surfaces/vertical_bar_title_row.dart": {
+    "mtime": 1795928346.3100445,
+    "seen": 1796856148.8134243,
+    "ast_hash": "fd897770e2467024bfb6843e3a394557",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/theme/glass_interaction_settings.dart": {
+    "mtime": 1795928346.5965867,
+    "seen": 1796856148.8134258,
+    "ast_hash": "7bcab7bd7102e63eba6a1b7ad12b23d1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/theme/glass_theme.dart": {
+    "mtime": 1795928346.5995874,
+    "seen": 1796856148.813427,
+    "ast_hash": "a6c1d125107399c7feee2d15b604a546",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/theme/glass_theme_data.dart": {
+    "mtime": 1795928346.6033928,
+    "seen": 1796856148.8134284,
+    "ast_hash": "371636c940094e3b9c8074f865342f1e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/theme/glass_theme_helpers.dart": {
+    "mtime": 1795928346.6026113,
+    "seen": 1796856148.8134303,
+    "ast_hash": "9328adfa192f40400e826f901d8fd6fc",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/theme/glass_theme_settings.dart": {
+    "mtime": 1795928346.5950844,
+    "seen": 1796856148.8134315,
+    "ast_hash": "da011843043c2ca13637e71f8b1d6969",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_button_style.dart": {
+    "mtime": 1795928346.6403122,
+    "seen": 1796856148.8134332,
+    "ast_hash": "62d2098965361c0519119e30455a8ef5",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_quality.dart": {
+    "mtime": 1795928346.6367912,
+    "seen": 1796856148.8134344,
+    "ast_hash": "02a8c77f730f19d2dae543b5000147e1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_quality_change_reason.dart": {
+    "mtime": 1795928346.6408129,
+    "seen": 1796856148.8134356,
+    "ast_hash": "6ff95fc83bf438aa2d78b2b43c82708c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_specular_sharpness.dart": {
+    "mtime": 1795928346.6383052,
+    "seen": 1796856148.813437,
+    "ast_hash": "ae0346bb4321406164b625b975d01eb4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_style.dart": {
+    "mtime": 1795928346.6393125,
+    "seen": 1796856148.8134387,
+    "ast_hash": "94af7bc9ec986a5cf80d1ef2ab74c0ed",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/glass_surface_style.dart": {
+    "mtime": 1795928346.6352859,
+    "seen": 1796856148.81344,
+    "ast_hash": "b4f20a28623920676157114cdcef4264",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/types/interaction_notification.dart": {
+    "mtime": 1795928346.6438265,
+    "seen": 1796856148.8134413,
+    "ast_hash": "13eb2cef105c457e02960ffb7efbe922",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/accessibility_config.dart": {
+    "mtime": 1795928346.6133525,
+    "seen": 1796856148.8134432,
+    "ast_hash": "a72085b4e6a7d796ad50413b943dd9b9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/draggable_indicator_physics.dart": {
+    "mtime": 1795928346.6185625,
+    "seen": 1796856148.8134446,
+    "ast_hash": "2a9d433c632e8f47ba290bd5e541284c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/glass_brightness.dart": {
+    "mtime": 1795928346.6052618,
+    "seen": 1796856148.8134463,
+    "ast_hash": "58433525dca05cb2b8ad6477f55f1ab4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/glass_morph_controller.dart": {
+    "mtime": 1795928346.6123,
+    "seen": 1796856148.813448,
+    "ast_hash": "3567a3273dc6d6ffe9cb756a8ab31aa4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/glass_performance_monitor.dart": {
+    "mtime": 1795928346.6246557,
+    "seen": 1796856148.8134491,
+    "ast_hash": "b94dbba067e9ea132a957de4a11ddb1c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/glass_quality_adapter.dart": {
+    "mtime": 1795928346.6225674,
+    "seen": 1796856148.8134508,
+    "ast_hash": "764f77025e91da9f6056f113b5146e24",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/glass_spring.dart": {
+    "mtime": 1795928346.6077807,
+    "seen": 1796856148.8134522,
+    "ast_hash": "928636131b49df5a4a7904df7faf3bf7",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/indicator_jelly.dart": {
+    "mtime": 1795928346.6160512,
+    "seen": 1796856148.813454,
+    "ast_hash": "66644fe0fe7730fbb4ba1a0ad953509a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/indicator_lens.dart": {
+    "mtime": 1795928346.6062677,
+    "seen": 1796856148.813455,
+    "ast_hash": "810850040201c39fd33664b25fb9a4a7",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/utils/liquid_morph_physics.dart": {
+    "mtime": 1795928346.621562,
+    "seen": 1796856148.8134563,
+    "ast_hash": "0fe956b8ef4b04d78c5099ea99afce09",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_card.dart": {
+    "mtime": 1795928346.4315617,
+    "seen": 1796856148.8134584,
+    "ast_hash": "0dbcf9f0dee068f0c88b11d59b1482c3",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_container.dart": {
+    "mtime": 1795928346.4365942,
+    "seen": 1796856148.81346,
+    "ast_hash": "143732f706aa41cc7d63f959d89a0305",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_disclosure_group.dart": {
+    "mtime": 1795928346.423525,
+    "seen": 1796856148.8134615,
+    "ast_hash": "19891c0b1cfb1ffd492bc012313964db",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_divider.dart": {
+    "mtime": 1795928346.4300559,
+    "seen": 1796856148.8134627,
+    "ast_hash": "18f7f5e750cb88526952a1f39613a0f2",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_grouped_section.dart": {
+    "mtime": 1795928346.4335756,
+    "seen": 1796856148.8134642,
+    "ast_hash": "dc16f2ca1fe6b88a5d8a58ed8688638e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_list_tile.dart": {
+    "mtime": 1795928346.4245322,
+    "seen": 1796856148.8134654,
+    "ast_hash": "dc1a5e1fa5604f510cca3a9806c0400c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_reorderable_list.dart": {
+    "mtime": 1795928346.4220214,
+    "seen": 1796856148.8134668,
+    "ast_hash": "3c72545a46923d80b89ccfc74804d6dd",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_stepper.dart": {
+    "mtime": 1795928346.4380944,
+    "seen": 1796856148.8134685,
+    "ast_hash": "c58d1286eca2d7061900196df96b3d4a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/containers/glass_swipe_actions.dart": {
+    "mtime": 1795928346.428557,
+    "seen": 1796856148.8134696,
+    "ast_hash": "9ff5d1eee04529fa1d22058d0b6591d0",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/effects/glass_materialize.dart": {
+    "mtime": 1795928346.416495,
+    "seen": 1796856148.813471,
+    "ast_hash": "a3ece21bc694b792ef7195d791f09647",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/effects/progressive_blur.dart": {
+    "mtime": 1795928346.4205077,
+    "seen": 1796856148.8134725,
+    "ast_hash": "a92d6f66fbe9b65ddb58dc4608a4c0ef",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/effects/shared/glass_materialize_effect.dart": {
+    "mtime": 1795928346.419507,
+    "seen": 1796856148.813474,
+    "ast_hash": "0bbd14bff7f859d49b1f713c561e8d54",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/feedback/glass_progress_indicator.dart": {
+    "mtime": 1795928346.5004387,
+    "seen": 1796856148.8134758,
+    "ast_hash": "82f22fd262c7525dafde19e6f5b2ab75",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_date_picker.dart": {
+    "mtime": 1795928346.5875494,
+    "seen": 1796856148.8134773,
+    "ast_hash": "8b621c15abe52323a0d9df54ad642a77",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_form_field.dart": {
+    "mtime": 1795928346.5850515,
+    "seen": 1796856148.8134787,
+    "ast_hash": "8ac4145bc5d5c070f5bdbbf3dd3e0266",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_password_field.dart": {
+    "mtime": 1795928346.5885513,
+    "seen": 1796856148.8134801,
+    "ast_hash": "5817c84b2db5eeef4e67a6ecf01f56e6",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_picker.dart": {
+    "mtime": 1795928346.58955,
+    "seen": 1796856148.8134823,
+    "ast_hash": "eddc8d086d86e62ce46c221f0156e637",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_search_bar.dart": {
+    "mtime": 1795928346.5809615,
+    "seen": 1796856148.8134837,
+    "ast_hash": "327b890e9fedf18464a0933acb409a47",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_text_area.dart": {
+    "mtime": 1795928346.5799568,
+    "seen": 1796856148.8134854,
+    "ast_hash": "04ee754a73c4a41b44d8c900d16e26d1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/input/glass_text_field.dart": {
+    "mtime": 1795928346.5825324,
+    "seen": 1796856148.8134866,
+    "ast_hash": "60f283bd8df83900c162296fd445053c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_badge.dart": {
+    "mtime": 1795928346.4798105,
+    "seen": 1796856148.8134882,
+    "ast_hash": "bd3f04599cc8defc037f5cae0080736d",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_button.dart": {
+    "mtime": 1795928346.4979336,
+    "seen": 1796856148.8134902,
+    "ast_hash": "fd33939f4793d3d7c1f8968fe5dd4d16",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_button_group.dart": {
+    "mtime": 1795928346.4823456,
+    "seen": 1796856148.8134918,
+    "ast_hash": "ba67d726533b3a3ca46b202574ed879c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_chip.dart": {
+    "mtime": 1795928346.4903865,
+    "seen": 1796856148.813493,
+    "ast_hash": "cbca6260025a0878de8fce9d5b9780d2",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_edit_button.dart": {
+    "mtime": 1795928346.486875,
+    "seen": 1796856148.8134944,
+    "ast_hash": "f3602d19805172dfce9b4b8258917bde",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_icon_button.dart": {
+    "mtime": 1795928346.494924,
+    "seen": 1796856148.8134964,
+    "ast_hash": "6d14e0241177803ff4f90a9c095b1d8a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_page_control.dart": {
+    "mtime": 1795928346.4767988,
+    "seen": 1796856148.813498,
+    "ast_hash": "ceee84b47a66328bf19207c4d9d283f4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_pull_down_button.dart": {
+    "mtime": 1795928346.4808161,
+    "seen": 1796856148.8134995,
+    "ast_hash": "91f3ce45194491fe4c8f0038581d6fea",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_segmented_control.dart": {
+    "mtime": 1795928346.4959216,
+    "seen": 1796856148.8135006,
+    "ast_hash": "2b7418a5489bdc760a9bef124cf59a6b",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_slider.dart": {
+    "mtime": 1795928346.4793103,
+    "seen": 1796856148.8135018,
+    "ast_hash": "e2d72e2ca02a153b45dc3b7dca501ebe",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_switch.dart": {
+    "mtime": 1796869086.2225502,
+    "seen": 1796869940.2343812,
+    "ast_hash": "2c358665e37608e33989d804e1db46fe",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/glass_toggle.dart": {
+    "mtime": 1795928346.486368,
+    "seen": 1796856148.813505,
+    "ast_hash": "68da32a4a2fb9288a076c46dc40c0cd1",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/interactive/liquid_glass_scope.dart": {
+    "mtime": 1795928346.4964218,
+    "seen": 1796856148.8135066,
+    "ast_hash": "aa5cd653c9e57547c8eda68547e94760",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_action_sheet.dart": {
+    "mtime": 1795928346.5458329,
+    "seen": 1796856148.813508,
+    "ast_hash": "57a0178d4c452ad1689eb2a27d303c60",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_confirmation_dialog.dart": {
+    "mtime": 1795928346.5563548,
+    "seen": 1796856148.8135095,
+    "ast_hash": "0d70cdbbe17ffdea968013dc1c20a694",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_context_menu.dart": {
+    "mtime": 1795928346.5445113,
+    "seen": 1796856148.8135111,
+    "ast_hash": "ca61ce660d3be1d8090c13ef8edd8d6f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_dialog.dart": {
+    "mtime": 1795928346.5774543,
+    "seen": 1796856148.8135128,
+    "ast_hash": "ba2f13e17c1c13d8fccd66c4da08a253",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_full_screen_cover.dart": {
+    "mtime": 1795928346.549345,
+    "seen": 1796856148.8135145,
+    "ast_hash": "bed4e3b1fb4e45f8b009828cd34fec9a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_menu.dart": {
+    "mtime": 1795928346.5463326,
+    "seen": 1796856148.8135161,
+    "ast_hash": "6ea97928f7a6f7b1abb585f902a80dba",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_menu_item.dart": {
+    "mtime": 1795928346.5409853,
+    "seen": 1796856148.8135173,
+    "ast_hash": "96139350ddf606f7e2c65a9fc396bff8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_modal_sheet.dart": {
+    "mtime": 1795928346.573944,
+    "seen": 1796856148.8135188,
+    "ast_hash": "5bef2c15507e70a7097f0e64fbe47eaf",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_popover.dart": {
+    "mtime": 1795928346.5709176,
+    "seen": 1796856148.8135202,
+    "ast_hash": "6bec08d3c1deee11de5d5bbac1d0a1b8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_sheet.dart": {
+    "mtime": 1795928346.572431,
+    "seen": 1796856148.8135219,
+    "ast_hash": "a00e7f168b6f3e149be21276fe84eea8",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/glass_toast.dart": {
+    "mtime": 1795928346.548344,
+    "seen": 1796856148.8135233,
+    "ast_hash": "06a4d3586ea3fdfd3ffb3bb4e7c885aa",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_menu_internal.dart": {
+    "mtime": 1795928346.5684168,
+    "seen": 1796856148.813525,
+    "ast_hash": "45b06ccbf912e6f2c7e30a6c4c114cfb",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_modal_sheet_internal.dart": {
+    "mtime": 1795928346.5633996,
+    "seen": 1796856148.8135266,
+    "ast_hash": "2edeee4fdfb4a1f604767e7d92ae5438",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_modal_sheet_mechanics.dart": {
+    "mtime": 1795928346.564406,
+    "seen": 1796856148.8135283,
+    "ast_hash": "fe2ea9af041b4bf6cca468e4c9b6eb3e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_modal_sheet_morph.dart": {
+    "mtime": 1795928346.570419,
+    "seen": 1796856148.8135295,
+    "ast_hash": "06a38be7daac8947ae28b4b17dcc8434",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_modal_sheet_state.dart": {
+    "mtime": 1795928346.5659065,
+    "seen": 1796856148.813531,
+    "ast_hash": "d6b624c4f7f552d9c9ecb9ef69ae2280",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/overlays/shared/glass_popover_internal.dart": {
+    "mtime": 1795928346.5623932,
+    "seen": 1796856148.8135326,
+    "ast_hash": "583546c5e350326bc93b8a6d024ba95a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/adaptive_glass.dart": {
+    "mtime": 1795928346.5289466,
+    "seen": 1796856148.8135343,
+    "ast_hash": "0fcac768aace376cdcfd1c26b2b23c05",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/adaptive_liquid_glass_layer.dart": {
+    "mtime": 1795928346.5138905,
+    "seen": 1796856148.8135362,
+    "ast_hash": "457bfdd459de1c5d218d1e4234b6d457",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/animated_glass_indicator.dart": {
+    "mtime": 1796857841.8320868,
+    "seen": 1796858074.536923,
+    "ast_hash": "69fe096b3fa98a48e336fb8e5c7f45b3",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_accessibility_scope.dart": {
+    "mtime": 1795928346.5394838,
+    "seen": 1796856148.8135393,
+    "ast_hash": "87fe4d8403d5a3e073c2c117cccd1e02",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_adaptive_scope.dart": {
+    "mtime": 1795928346.514897,
+    "seen": 1796856148.8135407,
+    "ast_hash": "2e29b24fc46f227ba2e114d51c4ede81",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_content_aware_scope.dart": {
+    "mtime": 1795928346.5339732,
+    "seen": 1796856148.8135424,
+    "ast_hash": "8582cef2395c504320b9d735ab688285",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_edit_scope.dart": {
+    "mtime": 1795928346.5184088,
+    "seen": 1796856148.8135438,
+    "ast_hash": "fdf72912e080507bfce31e429f2148a7",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_effect.dart": {
+    "mtime": 1795928346.526448,
+    "seen": 1796856148.8135452,
+    "ast_hash": "356a35c3d65850bde178ec62de57afa4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_focus_region.dart": {
+    "mtime": 1795928346.5299456,
+    "seen": 1796856148.8135464,
+    "ast_hash": "2e5efc9997d646d58997c64dce28276c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_focus_ring_painter.dart": {
+    "mtime": 1795928346.5163953,
+    "seen": 1796856148.8135483,
+    "ast_hash": "e4082a9400bbcc38cd50fa2c80d8a540",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_interaction_silence.dart": {
+    "mtime": 1795928346.5309472,
+    "seen": 1796856148.8135502,
+    "ast_hash": "ed2cdc212e57ac9e72ed628e65829743",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_interaction_state_mixin.dart": {
+    "mtime": 1795928346.5163953,
+    "seen": 1796856148.8135521,
+    "ast_hash": "ad17990d1af063bb8dff5259d6da1287",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_isolation_scope.dart": {
+    "mtime": 1795928346.50886,
+    "seen": 1796856148.8135538,
+    "ast_hash": "5446d49c48f5d7a706b5f08cc20ca09e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_motion_scope.dart": {
+    "mtime": 1795928346.5379846,
+    "seen": 1796856148.8135555,
+    "ast_hash": "98f223223efbaa79e2c41bb1da759f2e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_page.dart": {
+    "mtime": 1795928346.5039742,
+    "seen": 1796856148.813557,
+    "ast_hash": "de00cc531d67a8de0f1b20b033014a53",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_scroll_edge_effect.dart": {
+    "mtime": 1795928346.505335,
+    "seen": 1796856148.8135586,
+    "ast_hash": "01324c74716c68088f8f221fc5f631e4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_solid_surface.dart": {
+    "mtime": 1795928346.520907,
+    "seen": 1796856148.8135602,
+    "ast_hash": "430167eaf9ae9f88df8c11bcc20d74d9",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/glass_swipe_action_scope.dart": {
+    "mtime": 1795928346.5279474,
+    "seen": 1796856148.813562,
+    "ast_hash": "036e245801e95e5da372e6ca4735a22f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/inherited_liquid_glass.dart": {
+    "mtime": 1795928346.5324607,
+    "seen": 1796856148.8135633,
+    "ast_hash": "f0654a9f673d6288c01dbc4289a46fd4",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/shared/lightweight_liquid_glass.dart": {
+    "mtime": 1795928346.5024612,
+    "seen": 1796856148.8135655,
+    "ast_hash": "1765f3463ecf3235d9b18f34988dde51",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_app_bar.dart": {
+    "mtime": 1795928346.470253,
+    "seen": 1796856148.813567,
+    "ast_hash": "1a938a5b13b2122d911c5029b6e59c0f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_bar_item.dart": {
+    "mtime": 1795928346.4436114,
+    "seen": 1796856148.8135695,
+    "ast_hash": "9d64d9d85621c789bb7c2c2a866cd6b0",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_large_title.dart": {
+    "mtime": 1795928346.4405942,
+    "seen": 1796856148.813571,
+    "ast_hash": "a09bcfec956edcb864275d13fdf46f79",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_navigation_shell.dart": {
+    "mtime": 1795928346.4466174,
+    "seen": 1796856148.8135731,
+    "ast_hash": "e86bdcd2da8acce421cd81edaad67b17",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_navigation_stack.dart": {
+    "mtime": 1795928346.4707532,
+    "seen": 1796856148.8135746,
+    "ast_hash": "da1e13357d3933bde27813534555591d",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_pinned_bar_chrome.dart": {
+    "mtime": 1795928346.4476233,
+    "seen": 1796856148.8135762,
+    "ast_hash": "dfbb5c07309aaa00980225654a27a06c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_scaffold.dart": {
+    "mtime": 1795928346.4722662,
+    "seen": 1796856148.813578,
+    "ast_hash": "64f106652972dcdc3bc7d9ceda32d125",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_tab_bar.dart": {
+    "mtime": 1795928346.4692526,
+    "seen": 1796856148.8135796,
+    "ast_hash": "4cabe36dccc78d52a38c973e2da17341",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_toolbar.dart": {
+    "mtime": 1795928346.445117,
+    "seen": 1796856148.8135808,
+    "ast_hash": "ab2aa51a9ec96c31114cbb95526aba0c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/glass_vertical_bar.dart": {
+    "mtime": 1795928346.4395945,
+    "seen": 1796856148.8135827,
+    "ast_hash": "fcf7a12ab4b556f39e488662fe9f3d0e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/glass_bar_minimize_behavior.dart": {
+    "mtime": 1795928346.4536893,
+    "seen": 1796856148.813584,
+    "ast_hash": "f05aa3df33684c07a97fd5a144c3ff95",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/glass_nav_pinned_host.dart": {
+    "mtime": 1795928346.455187,
+    "seen": 1796856148.813586,
+    "ast_hash": "ed8a66655ea5f3e0d7743159948727c2",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/glass_search_bar_config.dart": {
+    "mtime": 1795928346.4561923,
+    "seen": 1796856148.8135877,
+    "ast_hash": "8c407963b9e3a94073da6c1fd2ed3c7f",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/tab_bar_accessory_placement.dart": {
+    "mtime": 1795928346.4571922,
+    "seen": 1796856148.813589,
+    "ast_hash": "84c007230276e0dbe997e2a82a088605",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/tab_bar_extra_button.dart": {
+    "mtime": 1795928346.465737,
+    "seen": 1796856148.813591,
+    "ast_hash": "8295bf3ec2a6b6af7419968db409a83a",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/tab_bar_minimize_controller.dart": {
+    "mtime": 1795928346.4647362,
+    "seen": 1796856148.813593,
+    "ast_hash": "931c14dc575ecff64a48b20b6222ba9c",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/tab_bar_searchable_controller.dart": {
+    "mtime": 1795928346.4602032,
+    "seen": 1796856148.8135943,
+    "ast_hash": "fcbc62d9664e56c8b1919871e587ce1e",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/lib/widgets/surfaces/shared/tab_bar_types.dart": {
+    "mtime": 1795928346.4622178,
+    "seen": 1796856148.8135962,
+    "ast_hash": "b506144c6cead14d890edc5248c3b274",
+    "semantic_hash": ""
+  },
+  "app/packages/liquid_glass_widgets/pubspec.yaml": {
+    "mtime": 1795928346.6619456,
+    "seen": 1796856148.8135977,
+    "ast_hash": "ba18d7ea31892e271b8cebddf769f7a0",
+    "semantic_hash": ""
+  },
+  "app/lib/theme/moscaro_glass_preset.dart": {
+    "mtime": 1796874590.997691,
+    "seen": 1796874709.7098603,
+    "ast_hash": "dc75184212cdd5cabfe0f809948127d7",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/moscaro_liquid_button.dart": {
+    "mtime": 1796872706.1371293,
+    "seen": 1796872803.5578537,
+    "ast_hash": "0f56807456031fd2bf1fe5b391d2b07b",
     "semantic_hash": ""
   }
 }

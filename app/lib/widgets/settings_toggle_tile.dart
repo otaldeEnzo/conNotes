@@ -1,4 +1,3 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_extension.dart';
@@ -31,6 +30,9 @@ class _SettingsToggleTileState extends State<SettingsToggleTile> {
   Widget build(BuildContext context) {
     final theme = MoscaroThemeController.instance.currentTheme;
     final accent = theme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final textPrimary = MoscaroTokens.textPrimary;
+    final textSecondary = MoscaroTokens.textSecondary;
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -40,15 +42,15 @@ class _SettingsToggleTileState extends State<SettingsToggleTile> {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Row(
-                  children: [
+            children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       widget.title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: textPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.1,
@@ -58,7 +60,7 @@ class _SettingsToggleTileState extends State<SettingsToggleTile> {
                     Text(
                       widget.description,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.55),
+                        color: textSecondary,
                         fontSize: 12,
                         height: 1.3,
                       ),
@@ -80,7 +82,7 @@ class _SettingsToggleTileState extends State<SettingsToggleTile> {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             borderColor: _isHovered
                 ? accent.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.08),
+                : (isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
             borderWidth: 1.1,
           ),
         ),

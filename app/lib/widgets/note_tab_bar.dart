@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/workspace_storage_service.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import 'svg_icon.dart';
@@ -158,14 +159,37 @@ class _NoteTabBarState extends State<NoteTabBar> {
             ? (screenWidth - 32.0).clamp(196.0, screenWidth)
             : (screenWidth * 0.85).clamp(240.0, 950.0);
 
-        // Largura uniforme e padronizada para todas as abas (136px + 6px gap)
+        final double iconBtnSize = isMobile ? 28.0 : 24.0;
+        final double spacing = isMobile ? 4.0 : 6.0;
+        final ButtonStyle compactIconStyle = IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          minimumSize: Size(iconBtnSize, iconBtnSize),
+          fixedSize: Size(iconBtnSize, iconBtnSize),
+          padding: EdgeInsets.zero,
+        );
+
+        // Largura uniforme e padronizada para todas as abas (148px + 6px gap)
         final double tabsWidth = widget.activeNoteIds.isEmpty
             ? 120.0
-            : widget.activeNoteIds.length * (NoteTabBar.tabItemWidth + 6.0);
+            : widget.activeNoteIds.length * (NoteTabBar.tabItemWidth + 6.0) + 2.0;
 
-        final double homeExtraWidth = widget.onBackToHome != null ? 28.0 : 0.0;
-        final double desiredWidth = 120.0 + homeExtraWidth + tabsWidth;
-        final double targetWidth = desiredWidth.clamp(isMobile ? 196.0 : 200.0, absoluteMaxWidth);
+        final double leftChrome = spacing +
+            (widget.onBackToHome != null ? iconBtnSize + spacing : 0.0) +
+            iconBtnSize +
+            spacing +
+            1.0 +
+            spacing;
+        final double rightChrome = spacing +
+            1.0 +
+            spacing +
+            iconBtnSize +
+            (widget.onToggleMinimap != null ? spacing + iconBtnSize : 0.0) +
+            spacing +
+            iconBtnSize +
+            spacing;
+        // +8.0 referente ao padding horizontal (4 + 4) interno da barra
+        final double desiredWidth = 8.0 + leftChrome + rightChrome + tabsWidth;
+        final double targetWidth = desiredWidth.clamp(isMobile ? 196.0 : 220.0, absoluteMaxWidth);
 
         final theme = MoscaroThemeController.instance.currentTheme;
         final accent = theme.accentPrimary;
@@ -175,7 +199,6 @@ class _NoteTabBarState extends State<NoteTabBar> {
         final textSecondary = MoscaroTokens.textSecondary;
         final iconColor = MoscaroTokens.iconInactive;
         final dividerColor = isLight ? Colors.black12 : Colors.white24;
-        final double spacing = isMobile ? 4.0 : 8.0;
 
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -185,14 +208,17 @@ class _NoteTabBarState extends State<NoteTabBar> {
             return AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              height: 38,
+              height: 40,
               width: effectiveTargetWidth,
               child: ClipRect(
-                child: Column(
+                child: Stack(
                   children: [
-                    Expanded(
-                      child: Row(
-                        children: [
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
                           SizedBox(width: spacing),
                           if (widget.onBackToHome != null) ...[
                             IconButton(
@@ -208,6 +234,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                               tooltip: 'Página Inicial (Home)',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
+                              style: compactIconStyle,
                             ),
                             SizedBox(width: spacing),
                           ],
@@ -226,6 +253,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                               tooltip: 'Menu de Notas',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
+                              style: compactIconStyle,
                             ),
                           ),
                           SizedBox(width: spacing),
@@ -292,6 +320,8 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                                                     child: OverflowBox(
                                                                       minWidth: NoteTabBar.tabItemWidth,
                                                                       maxWidth: NoteTabBar.tabItemWidth,
+                                                                      minHeight: 32.0,
+                                                                      maxHeight: 32.0,
                                                                       alignment: Alignment.centerLeft,
                                                                       child: child!,
                                                                     ),
@@ -300,35 +330,30 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                                               },
                                                             );
                                                           },
-                                                          child: AdaptiveGlass(
-                                                    shape: LiquidRoundedSuperellipse(
-                                                      borderRadius: MoscaroTokens.radiusButton,
-                                                    ),
-                                                    quality: MoscaroGlassQuality.current,
-                                                    useOwnLayer: true,
-                                                    settings: LiquidGlassSettings(
-                                                      blur: 0.0,
-                                                      thickness: 14.0,
-                                                      refractiveIndex: 1.25,
-                                                      ambientRim: 0.4,
-                                                      lightIntensity: 0.85,
-                                                      glassColor: isLight
-                                                          ? accent.withValues(alpha: 0.18)
-                                                          : Colors.white.withValues(alpha: 0.14),
-                                                      bodyMode: GlassBodyMode.clear,
-                                                    ),
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
-                                                        border: Border.all(
-                                                          color: isLight
-                                                              ? accent.withValues(alpha: 0.6)
-                                                              : MoscaroTokens.borderGlow,
-                                                          width: 1.0,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
+                                                          child: Padding(
+                                                            padding: const EdgeInsets.symmetric(horizontal: 3.0),
+                                                            child: Builder(
+                                                              builder: (innerCtx) {
+                                                                final resolved = MoscaroGlassQuality.resolveNestedLayer(
+                                                                  innerCtx,
+                                                                  MoscaroGlassPreset.activeLens(
+                                                                    tintColor: accent,
+                                                                    tintOpacity: isLight ? 0.28 : 0.24,
+                                                                  ),
+                                                                );
+                                                                return AdaptiveGlass(
+                                                                  shape: const LiquidRoundedSuperellipse(
+                                                                    borderRadius: MoscaroTokens.radiusButton,
+                                                                  ),
+                                                                  quality: MoscaroGlassQuality.current,
+                                                                  useOwnLayer: resolved.useOwnLayer,
+                                                                  allowElevation: resolved.allowElevation,
+                                                                  settings: resolved.settings,
+                                                                  child: const SizedBox.expand(),
+                                                                );
+                                                              },
+                                                            ),
+                                                          ),
                                                   );
                                                     },
                                                   ),
@@ -392,6 +417,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                             tooltip: 'Nova Nota',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
+                            style: compactIconStyle,
                           ),
                           SizedBox(width: spacing),
                           if (widget.onToggleMinimap != null) ...[
@@ -410,6 +436,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                               tooltip: widget.isMinimapOpen ? 'Ocultar Minimapa' : 'Mostrar Minimapa',
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
+                              style: compactIconStyle,
                             ),
                             SizedBox(width: spacing),
                           ],
@@ -422,18 +449,22 @@ class _NoteTabBarState extends State<NoteTabBar> {
                             tooltip: 'Configurações (Ctrl + ,)',
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
+                            style: compactIconStyle,
                           ),
                           SizedBox(width: spacing),
                         ],
                       ),
                     ),
+                    ),
                     if (widget.activeNoteIds.isNotEmpty && _hasScrollOverflow)
-                      AnimatedOpacity(
-                        opacity: _showScrollIndicator ? 1.0 : 0.0,
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeOutCubic,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                      Positioned(
+                        left: 14,
+                        right: 14,
+                        bottom: 1,
+                        child: AnimatedOpacity(
+                          opacity: _showScrollIndicator ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOutCubic,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(1),
                             child: Container(
@@ -468,7 +499,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
             ).moscaroV2(
               borderRadius: MoscaroTokens.radiusPill,
               enableBlur: MoscaroTokens.enableToolbarBlur,
-              padding: const EdgeInsets.only(left: 4, right: 4, top: 2, bottom: 2),
+              padding: EdgeInsets.zero,
             );
           },
         );
@@ -579,7 +610,7 @@ class _NoteTabItemState extends State<_NoteTabItem> with SingleTickerProviderSta
               curve: Curves.easeOutCubic,
               margin: const EdgeInsets.only(right: 6),
               width: NoteTabBar.tabItemWidth,
-              padding: const EdgeInsets.only(left: 12, right: 6, top: 4, bottom: 4),
+              padding: const EdgeInsets.only(left: 12, right: 6),
               decoration: BoxDecoration(
                 color: widget.isSelected
                     ? Colors.transparent
@@ -598,6 +629,7 @@ class _NoteTabItemState extends State<_NoteTabItem> with SingleTickerProviderSta
                 boxShadow: null,
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Text(
@@ -608,6 +640,16 @@ class _NoteTabItemState extends State<_NoteTabItem> with SingleTickerProviderSta
                             : widget.textSecondary,
                         fontSize: 12,
                         fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.normal,
+                      ),
+                      strutStyle: const StrutStyle(
+                        fontSize: 12,
+                        height: 1.0,
+                        leading: 0,
+                        forceStrutHeight: true,
+                      ),
+                      textHeightBehavior: const TextHeightBehavior(
+                        applyHeightToFirstAscent: false,
+                        applyHeightToLastDescent: false,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

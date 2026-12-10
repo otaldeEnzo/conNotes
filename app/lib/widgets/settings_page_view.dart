@@ -1,7 +1,10 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
+import '../theme/moscaro_glass_preset.dart';
 import 'settings_models.dart';
 import 'settings_slider_tile.dart';
 import 'settings_toggle_tile.dart';
@@ -18,6 +21,9 @@ import '../services/windows_file_dialog_service.dart';
 import '../services/custom_font_manager.dart';
 import '../services/screen_wakelock_service.dart';
 import 'svg_icon.dart';
+import 'moscaro_liquid_button.dart';
+import 'moscaro_liquid_pill_selector.dart';
+import 'moscaro_sleek_scrollbar.dart';
 import 'sync/settings_sync_view.dart';
 
 /// Visualizador Principal da Página de Configurações no Canvas (Moscaro v2 Pro Max).
@@ -42,7 +48,6 @@ class SettingsPageView extends StatefulWidget {
 
 class _SettingsPageViewState extends State<SettingsPageView> {
   final ScrollController _scrollController = ScrollController();
-  bool _isResetHovered = false;
   bool _isApiKeyObscured = true;
   bool _isOpenAiKeyObscured = true;
   bool _isClaudeKeyObscured = true;
@@ -99,123 +104,93 @@ class _SettingsPageViewState extends State<SettingsPageView> {
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
         final isLight = MoscaroTokens.isLight;
+        final useLiquid = theme.enableLiquidGlass;
 
-        return ColoredBox(
-          color: isLight
-              ? const Color(0xF5F8FAFC)
-              : theme.backgroundDeep.withValues(alpha: 0.94),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 30.0, sigmaY: 30.0),
+        return BackdropFilter(
+          filter: ui.ImageFilter.blur(
+            sigmaX: useLiquid ? 18.0 : MoscaroTokens.blurSigma,
+            sigmaY: useLiquid ? 18.0 : MoscaroTokens.blurSigma,
+          ),
+          child: ColoredBox(
+            color: isLight
+                ? Colors.white.withValues(alpha: useLiquid ? 0.68 : 0.92)
+                : theme.backgroundDeep.withValues(alpha: useLiquid ? 0.68 : 0.92),
             child: SizedBox(
-              width: double.infinity,
-              height: double.infinity,
-              child: Scrollbar(
+            width: double.infinity,
+            height: double.infinity,
+            child: MoscaroSleekScrollbar(
+              controller: _scrollController,
+              child: SingleChildScrollView(
                 controller: _scrollController,
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.only(top: 86, bottom: 32),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 860),
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                    // Barra Superior Discreta de Subtítulo e Reset
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                padding: const EdgeInsets.only(top: 86, bottom: 32),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            _getCategorySubtitle(),
-                            style: TextStyle(
-                              color: MoscaroTokens.textSecondary,
-                              fontSize: 13,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
-                        ),
-                        if (widget.activeCategory != SettingsCategory.sync &&
-                            widget.activeCategory != SettingsCategory.shortcuts) ...[
-                          const SizedBox(width: 16),
-                          MouseRegion(
-                            onEnter: (_) => setState(() => _isResetHovered = true),
-                            onExit: (_) => setState(() => _isResetHovered = false),
-                            child: GestureDetector(
-                              onTap: widget.onResetCategory,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: _isResetHovered
-                                      ? (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
-                                      : (MoscaroTokens.isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.05)),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: _isResetHovered
-                                        ? MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
-                                        : (MoscaroTokens.isLight ? Colors.black12 : Colors.white12),
-                                    width: 1.0,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.refresh_rounded,
-                                      size: 13,
-                                      color: _isResetHovered ? MoscaroTokens.auroraBlue : MoscaroTokens.textSecondary,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Restaurar Padrões',
-                                      style: TextStyle(
-                                        color: _isResetHovered ? MoscaroTokens.auroraBlue : MoscaroTokens.textSecondary,
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
+                        // Barra Superior Discreta de Subtítulo e Reset
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _getCategorySubtitle(),
+                                style: TextStyle(
+                                  color: MoscaroTokens.textSecondary,
+                                  fontSize: 13,
+                                  letterSpacing: 0.1,
                                 ),
                               ),
                             ),
+                            if (widget.activeCategory != SettingsCategory.sync &&
+                                widget.activeCategory != SettingsCategory.shortcuts) ...[
+                              const SizedBox(width: 16),
+                              MoscaroLiquidButton(
+                                onPressed: widget.onResetCategory,
+                                iconName: 'refresh',
+                                label: 'Restaurar Padrões',
+                                iconSize: 13.0,
+                                fontSize: 11.5,
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Conteúdo Dinâmico da Categoria Ativa (Transição suave sem fantasmas)
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 160),
+                          switchInCurve: Curves.easeOutQuad,
+                          switchOutCurve: Curves.easeInQuad,
+                          layoutBuilder: (currentChild, previousChildren) {
+                            return currentChild ?? const SizedBox.shrink();
+                          },
+                          transitionBuilder: (child, animation) {
+                            // Não usar FadeTransition (OpacityLayer) sobre cards LiquidGlass:
+                            // no Impeller, OpacityLayer quebra o backdrop durante a troca de aba.
+                            return ScaleTransition(
+                              scale: Tween<double>(begin: 0.985, end: 1.0).animate(animation),
+                              child: child,
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey(widget.activeCategory),
+                            child: _buildCategoryContent(),
                           ),
-                        ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-
-                    // Conteúdo Dinâmico da Categoria Ativa (Transição suave sem fantasmas)
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      switchInCurve: Curves.easeOutQuad,
-                      switchOutCurve: Curves.easeInQuad,
-                      layoutBuilder: (currentChild, previousChildren) {
-                        return currentChild ?? const SizedBox.shrink();
-                      },
-                      transitionBuilder: (child, animation) {
-                        // Não usar FadeTransition (OpacityLayer) sobre cards LiquidGlass:
-                        // no Impeller, OpacityLayer quebra o backdrop durante a troca de aba.
-                        return ScaleTransition(
-                          scale: Tween<double>(begin: 0.985, end: 1.0).animate(animation),
-                          child: child,
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey(widget.activeCategory),
-                        child: _buildCategoryContent(),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+        );
 },
 );
   }
@@ -312,7 +287,6 @@ class _SettingsPageViewState extends State<SettingsPageView> {
   }
 
   Widget _buildDefaultBackgroundTile(BuildContext context) {
-    final isLight = MoscaroTokens.isLight;
     final textPrimary = MoscaroTokens.textPrimary;
     final textSecondary = MoscaroTokens.textSecondary;
     final theme = MoscaroThemeController.instance.currentTheme;
@@ -321,101 +295,84 @@ class _SettingsPageViewState extends State<SettingsPageView> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isLight ? Colors.white.withValues(alpha: 0.6) : theme.backgroundSurface.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SvgIcon(name: 'grid', size: 20, color: themeAccent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pauta Padrão ao Criar Nota',
+                      style: TextStyle(
+                        color: textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Define o tipo de fundo inicial de toda nova nota criada.',
+                      style: TextStyle(color: textSecondary, fontSize: 11.5),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    SvgIcon(name: 'grid', size: 20, color: themeAccent),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Pauta Padrão ao Criar Nota',
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Define o tipo de fundo inicial de toda nova nota criada.',
-                            style: TextStyle(color: textSecondary, fontSize: 11.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: 'Dot Grid',
-                        subtitle: 'Pontilhado',
-                        isSelected: currentBg == 'dotGrid',
-                        icon: 'grid',
-                        onTap: () => widget.onUpdateSettings(
-                          widget.settings.copyWith(defaultBackgroundType: 'dotGrid'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: 'Pautado',
-                        subtitle: 'Linhas',
-                        isSelected: currentBg == 'ruled',
-                        icon: 'menu',
-                        onTap: () => widget.onUpdateSettings(
-                          widget.settings.copyWith(defaultBackgroundType: 'ruled'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: 'Em Branco',
-                        subtitle: 'Limpo',
-                        isSelected: currentBg == 'blank',
-                        icon: 'square',
-                        onTap: () => widget.onUpdateSettings(
-                          widget.settings.copyWith(defaultBackgroundType: 'blank'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            ],
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStartupOption(
+                  title: 'Dot Grid',
+                  subtitle: 'Pontilhado',
+                  isSelected: currentBg == 'dotGrid',
+                  icon: 'grid',
+                  onTap: () => widget.onUpdateSettings(
+                    widget.settings.copyWith(defaultBackgroundType: 'dotGrid'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStartupOption(
+                  title: 'Pautado',
+                  subtitle: 'Linhas',
+                  isSelected: currentBg == 'ruled',
+                  icon: 'menu',
+                  onTap: () => widget.onUpdateSettings(
+                    widget.settings.copyWith(defaultBackgroundType: 'ruled'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildStartupOption(
+                  title: 'Em Branco',
+                  subtitle: 'Limpo',
+                  isSelected: currentBg == 'blank',
+                  icon: 'square',
+                  onTap: () => widget.onUpdateSettings(
+                    widget.settings.copyWith(defaultBackgroundType: 'blank'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ).moscaroV2(
+        borderRadius: 16,
+        padding: const EdgeInsets.all(16),
       ),
     );
   }
 
   Widget _buildStartupBehaviorTile(BuildContext context) {
-    final isLight = MoscaroTokens.isLight;
     final textPrimary = MoscaroTokens.textPrimary;
     final textSecondary = MoscaroTokens.textSecondary;
     final theme = MoscaroThemeController.instance.currentTheme;
@@ -424,168 +381,152 @@ class _SettingsPageViewState extends State<SettingsPageView> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isLight ? Colors.white.withValues(alpha: 0.6) : theme.backgroundSurface.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SvgIcon(
+                name: 'restore',
+                size: 20,
+                color: themeAccent,
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SvgIcon(
-                      name: 'restore',
-                      size: 20,
-                      color: themeAccent,
+                    Text(
+                      'Comportamento ao Inicializar',
+                      style: TextStyle(
+                        color: textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Comportamento ao Inicializar',
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Escolha o que exibir ao abrir o conNotes.',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: 3),
+                    Text(
+                      'Escolha o que exibir ao abrir o conNotes.',
+                      style: TextStyle(
+                        color: textSecondary,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: 'Reabrir última nota editada',
-                        subtitle: 'Restaura a nota ativa, abas e viewport',
-                        isSelected: currentBehavior == AppStartupBehavior.lastOpenedNote,
-                        icon: 'restore',
-                        onTap: () {
-                          widget.onUpdateSettings(
-                            widget.settings.copyWith(startupBehavior: AppStartupBehavior.lastOpenedNote),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: 'Página Inicial (Home)',
-                        subtitle: 'Inicia na galeria de cadernos e notas',
-                        isSelected: currentBehavior == AppStartupBehavior.homePage,
-                        icon: 'book',
-                        onTap: () {
-                          widget.onUpdateSettings(
-                            widget.settings.copyWith(startupBehavior: AppStartupBehavior.homePage),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: themeAccent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: SvgIcon(
-                        name: 'cas_math',
-                        color: themeAccent,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Separador Decimal (CAS & Planilhas)',
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Define se números decimais usam vírgula (0,x) ou ponto (0.x).',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: '0,x (Vírgula — Padrão BR)',
-                        subtitle: 'Ponto entre dígitos é tratado como multiplicação',
-                        isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.comma,
-                        icon: 'check',
-                        onTap: () {
-                          widget.onUpdateSettings(
-                            widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.comma),
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildStartupOption(
-                        title: '0.x (Ponto — Internacional)',
-                        subtitle: 'Ponto simples é decimal; cadeias viram multiplicação',
-                        isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.dot,
-                        icon: 'check',
-                        onTap: () {
-                          widget.onUpdateSettings(
-                            widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.dot),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStartupOption(
+                  title: 'Reabrir última nota editada',
+                  subtitle: 'Restaura a nota ativa, abas e viewport',
+                  isSelected: currentBehavior == AppStartupBehavior.lastOpenedNote,
+                  icon: 'restore',
+                  onTap: () {
+                    widget.onUpdateSettings(
+                      widget.settings.copyWith(startupBehavior: AppStartupBehavior.lastOpenedNote),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildStartupOption(
+                  title: 'Página Inicial (Home)',
+                  subtitle: 'Inicia na galeria de cadernos e notas',
+                  isSelected: currentBehavior == AppStartupBehavior.homePage,
+                  icon: 'book',
+                  onTap: () {
+                    widget.onUpdateSettings(
+                      widget.settings.copyWith(startupBehavior: AppStartupBehavior.homePage),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: themeAccent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: SvgIcon(
+                  name: 'cas_math',
+                  color: themeAccent,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Separador Decimal (CAS & Planilhas)',
+                      style: TextStyle(
+                        color: textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Define se números decimais usam vírgula (0,x) ou ponto (0.x).',
+                      style: TextStyle(
+                        color: textSecondary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _buildStartupOption(
+                  title: '0,x (Vírgula — Padrão BR)',
+                  subtitle: 'Ponto entre dígitos é tratado como multiplicação',
+                  isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.comma,
+                  icon: 'check',
+                  onTap: () {
+                    widget.onUpdateSettings(
+                      widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.comma),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildStartupOption(
+                  title: '0.x (Ponto — Internacional)',
+                  subtitle: 'Ponto simples é decimal; cadeias viram multiplicação',
+                  isSelected: widget.settings.decimalSeparator == DecimalSeparatorMode.dot,
+                  icon: 'check',
+                  onTap: () {
+                    widget.onUpdateSettings(
+                      widget.settings.copyWith(decimalSeparator: DecimalSeparatorMode.dot),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ).moscaroV2(
+        borderRadius: 16,
+        padding: const EdgeInsets.all(16),
       ),
-    ),
     );
   }
 
@@ -601,81 +542,90 @@ class _SettingsPageViewState extends State<SettingsPageView> {
     final textPrimary = MoscaroTokens.textPrimary;
     final textSecondary = MoscaroTokens.textSecondary;
     final isLight = MoscaroTokens.isLight;
+    final useLiquid = theme.enableLiquidGlass;
+
+    final optionContent = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          SvgIcon(
+            name: icon,
+            size: 16,
+            color: isSelected ? accent : textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: isSelected ? textPrimary : textSecondary,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: textSecondary.withValues(alpha: 0.7),
+                    fontSize: 10.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (isSelected)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: accent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? accent.withValues(alpha: isLight ? 0.15 : 0.2)
-                : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.03)),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? accent.withValues(alpha: 0.8)
-                  : (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08)),
-              width: isSelected ? 1.5 : 1.0,
-            ),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.15),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    )
-                  ]
-                : null,
-          ),
-          child: Row(
-            children: [
-              SvgIcon(
-                name: icon,
-                size: 16,
-                color: isSelected ? accent : textSecondary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: isSelected ? textPrimary : textSecondary,
-                        fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+        child: useLiquid
+            ? AdaptiveGlass(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+                settings: isSelected
+                    ? MoscaroGlassPreset.activeLens(
+                        tintColor: accent,
+                      )
+                    : MoscaroGlassPreset.buttonSurface(
+                        isHovered: false,
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: textSecondary.withValues(alpha: 0.7),
-                        fontSize: 10.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isSelected)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: accent,
-                      shape: BoxShape.circle,
-                    ),
+                quality: MoscaroGlassQuality.current,
+                child: optionContent,
+              )
+            : AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? accent.withValues(alpha: isLight ? 0.15 : 0.2)
+                      : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.03)),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isSelected
+                        ? accent.withValues(alpha: 0.8)
+                        : (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08)),
+                    width: isSelected ? 1.5 : 1.0,
                   ),
                 ),
-            ],
-          ),
-        ),
+                child: optionContent,
+              ),
       ),
     );
   }
@@ -690,96 +640,76 @@ class _SettingsPageViewState extends State<SettingsPageView> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isLight ? Colors.white.withValues(alpha: 0.6) : theme.backgroundSurface.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              SvgIcon(
+                name: 'folder',
+                size: 20,
+                color: themeAccent,
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SvgIcon(
-                      name: 'folder',
-                      size: 20,
-                      color: themeAccent,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Diretório dos Cadernos & Workspace',
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'Pasta padrão onde seus cadernos, disciplinas e notas .cncanvas são salvos automaticamente.',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
+                    Text(
+                      'Diretório dos Cadernos & Workspace',
+                      style: TextStyle(
+                        color: textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    ElevatedButton.icon(
-                      onPressed: () => _handlePickWorkspaceFolder(context),
-                      icon: const SvgIcon(name: 'folder', size: 14, color: Colors.white),
-                      label: const Text('Alterar Pasta', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: themeAccent.withValues(alpha: 0.25),
-                        foregroundColor: Colors.white,
-                        side: BorderSide(color: themeAccent.withValues(alpha: 0.6), width: 1.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        elevation: 0,
+                    const SizedBox(height: 3),
+                    Text(
+                      'Pasta padrão onde seus cadernos, disciplinas e notas .cncanvas são salvos automaticamente.',
+                      style: TextStyle(
+                        color: textSecondary,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: themeAccent.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    currentPath.isNotEmpty ? currentPath : 'Padrão: Documentos/conNotes',
-                    style: TextStyle(
-                      color: themeAccent,
-                      fontSize: 12,
-                      fontFamily: 'monospace',
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
+              ),
+              const SizedBox(width: 12),
+              MoscaroLiquidButton(
+                onPressed: () => _handlePickWorkspaceFolder(context),
+                iconName: 'folder',
+                label: 'Alterar Pasta',
+                isPrimary: true,
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.25),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: themeAccent.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Text(
+              currentPath.isNotEmpty ? currentPath : 'Padrão: Documentos/conNotes',
+              style: TextStyle(
+                color: themeAccent,
+                fontSize: 12,
+                fontFamily: 'monospace',
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-        ),
+        ],
+      ).moscaroV2(
+        borderRadius: 16,
+        padding: const EdgeInsets.all(16),
       ),
     );
   }
@@ -795,25 +725,9 @@ class _SettingsPageViewState extends State<SettingsPageView> {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isLight ? Colors.white.withValues(alpha: 0.6) : theme.backgroundSurface.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
               SvgIcon(name: 'typography', size: 20, color: themeAccent),
@@ -877,7 +791,7 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                 ),
               ),
               const SizedBox(width: 8),
-              ElevatedButton.icon(
+              MoscaroLiquidButton(
                 onPressed: () {
                   if (textCtrl.text.trim().isNotEmpty) {
                     fontManager.addFont(textCtrl.text.trim());
@@ -885,16 +799,12 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                     setState(() {});
                   }
                 },
-                icon: const SvgIcon(name: 'add', size: 14, color: Colors.white),
-                label: const Text('Adicionar Fonte', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: themeAccent.withValues(alpha: 0.25),
-                  foregroundColor: Colors.white,
-                  side: BorderSide(color: themeAccent.withValues(alpha: 0.6), width: 1.2),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  elevation: 0,
-                ),
+                iconName: 'add',
+                label: 'Adicionar Fonte',
+                isPrimary: true,
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               ),
             ],
           ),
@@ -922,11 +832,11 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             ),
           ],
         ],
+      ).moscaroV2(
+        borderRadius: 16,
+        padding: const EdgeInsets.all(16),
       ),
-    ),
-  ),
-),
-);
+    );
   }
 
   Future<void> _handlePickWorkspaceFolder(BuildContext context) async {
@@ -965,40 +875,27 @@ class _SettingsPageViewState extends State<SettingsPageView> {
   }
 
   Widget _buildMigrationDialog(BuildContext context, String newPath) {
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final accent = theme.accentPrimary;
+
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.all(24),
-      child: Container(
+      child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0E121A).withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: MoscaroTokens.auroraBlue.withValues(alpha: 0.4), width: 1.2),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.6),
-              blurRadius: 30,
-            ),
-            BoxShadow(
-              color: MoscaroTokens.auroraBlue.withValues(alpha: 0.15),
-              blurRadius: 20,
-            ),
-          ],
-        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const SvgIcon(name: 'folder', size: 24, color: Color(0xFF00E1FF)),
+                SvgIcon(name: 'folder', size: 24, color: accent),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Migração de Cadernos & Notas',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: MoscaroTokens.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1007,10 +904,10 @@ class _SettingsPageViewState extends State<SettingsPageView> {
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Você alterou o diretório padrão de salvamento dos seus cadernos. Como deseja proceder com suas notas e cadernos atuais?',
               style: TextStyle(
-                color: Colors.white70,
+                color: MoscaroTokens.textSecondary,
                 fontSize: 13,
                 height: 1.4,
               ),
@@ -1023,26 +920,26 @@ class _SettingsPageViewState extends State<SettingsPageView> {
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: MoscaroTokens.auroraBlue.withValues(alpha: 0.12),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: MoscaroTokens.auroraBlue.withValues(alpha: 0.5)),
+                  border: Border.all(color: accent.withValues(alpha: 0.5)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    SvgIcon(name: 'layers', size: 20, color: Color(0xFF00E1FF)),
-                    SizedBox(width: 12),
+                    SvgIcon(name: 'layers', size: 20, color: accent),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Mover Cadernos para a Nova Pasta (Recomendado)',
-                            style: TextStyle(color: Color(0xFF00E1FF), fontWeight: FontWeight.bold, fontSize: 12.5),
+                            style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 12.5),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
                             'Copia todos os cadernos, disciplinas e notas existentes para o novo local.',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                            style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 11),
                           ),
                         ],
                       ),
@@ -1059,26 +956,26 @@ class _SettingsPageViewState extends State<SettingsPageView> {
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
+                  color: MoscaroTokens.textSecondary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                  border: Border.all(color: MoscaroTokens.textSecondary.withValues(alpha: 0.18)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    SvgIcon(name: 'save', size: 20, color: Colors.white70),
-                    SizedBox(width: 12),
+                    SvgIcon(name: 'save', size: 20, color: MoscaroTokens.textSecondary),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Manter Antigos & Iniciar Nova Pasta',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12.5),
+                            style: TextStyle(color: MoscaroTokens.textPrimary, fontWeight: FontWeight.bold, fontSize: 12.5),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
                             'Deixa as notas antigas onde estão e salva apenas as novas notas no novo diretório.',
-                            style: TextStyle(color: Colors.white60, fontSize: 11),
+                            style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 11),
                           ),
                         ],
                       ),
@@ -1090,12 +987,18 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             const SizedBox(height: 16),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
+              child: MoscaroLiquidButton(
                 onPressed: () => Navigator.of(context).pop(null),
-                child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                label: 'Cancelar',
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               ),
             ),
           ],
+        ).moscaroV2(
+          borderRadius: 20,
+          padding: const EdgeInsets.all(24),
+          borderColor: accent.withValues(alpha: 0.4),
+          borderWidth: 1.2,
         ),
       ),
     );
@@ -1201,17 +1104,8 @@ class _SettingsPageViewState extends State<SettingsPageView> {
     final themeAccent = theme.accentPrimary;
     final themeSecondary = theme.accentSecondary;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: isLight ? Colors.white.withValues(alpha: 0.65) : theme.backgroundSurface.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08),
-          width: 1.1,
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1260,21 +1154,21 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             margin: const EdgeInsets.only(bottom: 16),
             decoration: BoxDecoration(
-              color: MoscaroTokens.isLight ? const Color(0xFFE3F2FD) : const Color(0xFF0D1B2A),
+              color: isLight ? const Color(0xFFE3F2FD) : const Color(0xFF0D1B2A).withValues(alpha: 0.65),
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: MoscaroTokens.isLight ? const Color(0xFF90CAF9) : const Color(0xFF1976D2).withValues(alpha: 0.5),
+                color: isLight ? const Color(0xFF90CAF9) : const Color(0xFF1976D2).withValues(alpha: 0.5),
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SvgIcon(name: 'cpu', size: 14, color: MoscaroTokens.isLight ? const Color(0xFF1565C0) : const Color(0xFF64B5F6)),
+                SvgIcon(name: 'cpu', size: 14, color: isLight ? const Color(0xFF1565C0) : const Color(0xFF64B5F6)),
                 const SizedBox(width: 8),
                 Text(
                   'Integração Nativa Win32 WM_POINTER ativa (2 botões laterais + pressão)',
                   style: TextStyle(
-                    color: MoscaroTokens.isLight ? const Color(0xFF1565C0) : const Color(0xFF64B5F6),
+                    color: isLight ? const Color(0xFF1565C0) : const Color(0xFF64B5F6),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -1367,6 +1261,9 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             ),
           ),
         ],
+      ).moscaroV2(
+        borderRadius: 18,
+        padding: const EdgeInsets.all(18),
       ),
     );
   }
@@ -1432,51 +1329,21 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             runSpacing: 8,
             children: StylusBarrelAction.values.map((action) {
               final isSelected = selectedAction == action;
-              return GestureDetector(
-                onTap: () => onActionChanged(action),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? accentColor.withValues(alpha: isLight ? 0.15 : 0.22)
-                        : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.04)),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isSelected
-                          ? accentColor.withValues(alpha: 0.7)
-                          : (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08)),
-                      width: isSelected ? 1.2 : 1.0,
-                    ),
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: accentColor.withValues(alpha: 0.2),
-                              blurRadius: 8,
-                            ),
-                          ]
-                        : null,
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MoscaroLiquidButton(
+                    onPressed: () => onActionChanged(action),
+                    iconName: action.iconName,
+                    label: action.label,
+                    isSelected: isSelected,
+                    accentColor: accentColor,
+                    borderRadius: 10,
+                    iconSize: 14,
+                    fontSize: 11.5,
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SvgIcon(
-                        name: action.iconName,
-                        size: 14,
-                        color: isSelected ? accentColor : textSecondary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        action.label,
-                        style: TextStyle(
-                          color: isSelected ? (isLight ? textPrimary : Colors.white) : textSecondary,
-                          fontSize: 11.5,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ],
               );
             }).toList(),
           ),
@@ -1494,56 +1361,22 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                 ),
               ),
               const SizedBox(width: 10),
-              ...StylusTriggerMode.values.map((mode) {
-                final isSelected = selectedTrigger == mode;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => onTriggerChanged(mode),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? accentColor.withValues(alpha: isLight ? 0.12 : 0.18)
-                            : (isLight ? Colors.black.withValues(alpha: 0.02) : Colors.white.withValues(alpha: 0.03)),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isSelected
-                              ? accentColor.withValues(alpha: 0.6)
-                              : (isLight ? Colors.black.withValues(alpha: 0.06) : Colors.white.withValues(alpha: 0.06)),
-                        ),
+              MoscaroLiquidPillSelector<StylusTriggerMode>(
+                items: StylusTriggerMode.values
+                    .map(
+                      (mode) => MoscaroLiquidPillItem<StylusTriggerMode>(
+                        value: mode,
+                        label: mode.label,
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: isSelected ? accentColor : Colors.transparent,
-                              border: Border.all(
-                                color: isSelected ? accentColor : textSecondary.withValues(alpha: 0.4),
-                                width: 1,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            mode.label,
-                            style: TextStyle(
-                              color: isSelected ? textPrimary : textSecondary,
-                              fontSize: 11,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
+                    )
+                    .toList(),
+                selectedValue: selectedTrigger,
+                onSelected: onTriggerChanged,
+                accentColor: accentColor,
+                itemExtent: 126.0,
+                crossAxisExtent: 30.0,
+                fontSize: 11.0,
+              ),
             ],
           ),
         ],
@@ -1597,16 +1430,12 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             ),
           ),
           const SizedBox(width: 8),
-          Transform.scale(
-            scale: 0.8,
-            child: Switch(
-              value: value,
-              onChanged: onChanged,
-              activeThumbColor: themeAccent,
-              activeTrackColor: themeAccent.withValues(alpha: 0.4),
-              inactiveThumbColor: textSecondary,
-              inactiveTrackColor: isLight ? Colors.black12 : Colors.white12,
-            ),
+          GlassSwitch(
+            value: value,
+            onChanged: onChanged,
+            activeColor: themeAccent,
+            quality: MoscaroGlassQuality.current,
+            useOwnLayer: true,
           ),
         ],
       ),
@@ -1616,7 +1445,6 @@ class _SettingsPageViewState extends State<SettingsPageView> {
   Widget _buildMeasurementSettings() {
     final theme = MoscaroThemeController.instance.currentTheme;
     final accent = theme.accentPrimary;
-    final isLight = MoscaroTokens.isLight;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1634,100 +1462,49 @@ class _SettingsPageViewState extends State<SettingsPageView> {
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(
-                sigmaX: MoscaroTokens.blurSigma,
-                sigmaY: MoscaroTokens.blurSigma,
-              ),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                decoration: BoxDecoration(
-                  color: isLight
-                      ? Colors.white.withValues(alpha: 0.65)
-                      : theme.backgroundSurface.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.08),
-                    width: 1.1,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Trava Magnética de Ângulo (Angle Snap)',
-                      style: TextStyle(
-                        color: isLight ? MoscaroTokens.textPrimary : Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.1,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Define o intervalo de graus onde a rotação trava automaticamente.',
-                      style: TextStyle(
-                        color: isLight ? MoscaroTokens.textSecondary : Colors.white.withValues(alpha: 0.55),
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Wrap(
-                      spacing: 10,
-                      children: [0.0, 5.0, 15.0, 30.0, 45.0].map((step) {
-                        final isSelected = widget.settings.angleSnapStepDegrees == step;
-                        final label = step == 0.0 ? 'Livre' : '${step.round()}°';
-                        return GestureDetector(
-                          onTap: () => widget.onUpdateSettings(widget.settings.copyWith(angleSnapStepDegrees: step)),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            decoration: BoxDecoration(
-                              gradient: isSelected
-                                  ? LinearGradient(
-                                      colors: [
-                                        accent.withValues(alpha: 0.3),
-                                        accent.withValues(alpha: 0.15),
-                                      ],
-                                    )
-                                  : null,
-                              color: isSelected
-                                  ? null
-                                  : (isLight ? Colors.black.withValues(alpha: 0.04) : Colors.white.withValues(alpha: 0.04)),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected
-                                    ? accent.withValues(alpha: 0.8)
-                                    : (isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.12)),
-                                width: isSelected ? 1.2 : 1.0,
-                              ),
-                              boxShadow: isSelected
-                                  ? [
-                                      BoxShadow(
-                                        color: accent.withValues(alpha: 0.2),
-                                        blurRadius: 8,
-                                      ),
-                                    ]
-                                  : [],
-                            ),
-                            child: Text(
-                              label,
-                              style: TextStyle(
-                                color: isSelected ? accent : (isLight ? MoscaroTokens.textPrimary : Colors.white70),
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Trava Magnética de Ângulo (Angle Snap)',
+                style: TextStyle(
+                  color: MoscaroTokens.textPrimary,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.1,
                 ),
               ),
-            ),
+              const SizedBox(height: 4),
+              Text(
+                'Define o intervalo de graus onde a rotação trava automaticamente.',
+                style: TextStyle(
+                  color: MoscaroTokens.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 14),
+              MoscaroLiquidPillSelector<double>(
+                items: const [0.0, 5.0, 15.0, 30.0, 45.0]
+                    .map(
+                      (step) => MoscaroLiquidPillItem<double>(
+                        value: step,
+                        label: step == 0.0 ? 'Livre' : '${step.round()}°',
+                      ),
+                    )
+                    .toList(),
+                selectedValue: widget.settings.angleSnapStepDegrees,
+                onSelected: (step) => widget.onUpdateSettings(
+                  widget.settings.copyWith(angleSnapStepDegrees: step),
+                ),
+                accentColor: accent,
+                itemExtent: 74.0,
+                crossAxisExtent: 34.0,
+                fontSize: 12.5,
+              ),
+            ],
+          ).moscaroV2(
+            borderRadius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           ),
         ),
       ],
@@ -1748,14 +1525,8 @@ class _SettingsPageViewState extends State<SettingsPageView> {
       key: const ValueKey('ai_settings'),
       children: [
         // Seletor de Modo RAG (Local Offline vs Híbrido Nuvem)
-        Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: accent.withValues(alpha: 0.25)),
-          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
           child: Row(
             children: [
               SvgIcon(name: 'search', color: accent, size: 18),
@@ -1782,56 +1553,36 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                   ],
                 ),
               ),
-              SegmentedButton<AiRagMode>(
-                style: ButtonStyle(
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return accent.withValues(alpha: 0.22);
-                    }
-                    return Colors.transparent;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return accent;
-                    }
-                    return MoscaroTokens.textSecondary;
-                  }),
-                  side: WidgetStateProperty.all(
-                    BorderSide(color: accent.withValues(alpha: 0.35)),
-                  ),
-                ),
-                segments: const [
-                  ButtonSegment(
-                    value: AiRagMode.localBm25,
-                    label: Text('Local'),
-                  ),
-                  ButtonSegment(
-                    value: AiRagMode.cloudHybrid,
-                    label: Text('Híbrido'),
-                  ),
+              const SizedBox(width: 12),
+              MoscaroLiquidPillSelector<AiRagMode>(
+                items: const [
+                  MoscaroLiquidPillItem(value: AiRagMode.localBm25, label: 'Local'),
+                  MoscaroLiquidPillItem(value: AiRagMode.cloudHybrid, label: 'Híbrido'),
                 ],
-                selected: {AiRagIndexService.instance.mode},
-                onSelectionChanged: (sel) {
+                selectedValue: AiRagIndexService.instance.mode,
+                onSelected: (mode) {
                   setState(() {
-                    AiRagIndexService.instance.setMode(sel.first);
+                    AiRagIndexService.instance.setMode(mode);
                   });
                   SettingsService.instance.updateSettings(
-                    widget.settings.copyWith(aiRagMode: sel.first.name),
+                    widget.settings.copyWith(aiRagMode: mode.name),
                   );
                 },
+                accentColor: accent,
+                itemExtent: 82.0,
+                crossAxisExtent: 32.0,
+                fontSize: 11.5,
               ),
             ],
+          ).moscaroV2(
+            borderRadius: 14,
+            padding: const EdgeInsets.all(14),
+            borderColor: accent.withValues(alpha: 0.25),
           ),
         ),
         // 1. Banner de Privacidade Local-First & Master Switch
-        Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: accent.withValues(alpha: 0.3)),
-          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1864,16 +1615,12 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Transform.scale(
-                    scale: 0.9,
-                    child: Switch(
-                      value: widget.settings.enableCloudAiFeatures,
-                      onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableCloudAiFeatures: val)),
-                      activeThumbColor: accent,
-                      activeTrackColor: accent.withValues(alpha: 0.4),
-                      inactiveThumbColor: MoscaroTokens.textSecondary,
-                      inactiveTrackColor: MoscaroTokens.isLight ? Colors.black12 : Colors.white12,
-                    ),
+                  GlassSwitch(
+                    value: widget.settings.enableCloudAiFeatures,
+                    onChanged: (val) => widget.onUpdateSettings(widget.settings.copyWith(enableCloudAiFeatures: val)),
+                    activeColor: accent,
+                    quality: MoscaroGlassQuality.current,
+                    useOwnLayer: true,
                   ),
                 ],
               ),
@@ -1887,6 +1634,10 @@ class _SettingsPageViewState extends State<SettingsPageView> {
                 ),
               ),
             ],
+          ).moscaroV2(
+            borderRadius: 16,
+            padding: const EdgeInsets.all(16),
+            borderColor: accent.withValues(alpha: 0.3),
           ),
         ),
 
@@ -2143,22 +1894,12 @@ class _SettingsPageViewState extends State<SettingsPageView> {
     required ValueChanged<String> onChanged,
     required ValueChanged<bool> onToggleEnable,
   }) {
+    final isLight = MoscaroTokens.isLight;
+    final textPrimary = MoscaroTokens.textPrimary;
+    final textSecondary = MoscaroTokens.textSecondary;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            decoration: BoxDecoration(
-              color: surfaceColor.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1.1),
-            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2167,16 +1908,17 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             children: [
               Text(
                 title,
-                style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.1),
+                style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w600, letterSpacing: -0.1),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Switch(
+                  GlassSwitch(
                     value: isEnabled,
                     onChanged: onToggleEnable,
-                    activeThumbColor: accentColor,
-                    inactiveTrackColor: Colors.white.withValues(alpha: 0.1),
+                    activeColor: accentColor,
+                    quality: MoscaroGlassQuality.current,
+                    useOwnLayer: true,
                   ),
                   const SizedBox(width: 8),
                   AiProviderHelpButton(info: helpInfo),
@@ -2224,55 +1966,65 @@ class _SettingsPageViewState extends State<SettingsPageView> {
           const SizedBox(height: 4),
           Text(
             description,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
+            style: TextStyle(color: textSecondary, fontSize: 12),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: controller,
             obscureText: obscureText,
-            style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'monospace'),
+            style: TextStyle(color: textPrimary, fontSize: 13, fontFamily: 'monospace'),
             decoration: InputDecoration(
               hintText: hintText,
-              hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
+              hintStyle: TextStyle(color: textSecondary.withValues(alpha: 0.45), fontSize: 13),
               filled: true,
-              fillColor: Colors.black.withValues(alpha: 0.35),
+              fillColor: isLight ? Colors.black.withValues(alpha: 0.04) : Colors.black.withValues(alpha: 0.25),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              prefixIcon: const Icon(Icons.key_rounded, size: 16, color: Colors.white38),
+              prefixIcon: Icon(Icons.key_rounded, size: 16, color: textSecondary.withValues(alpha: 0.7)),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.content_paste_rounded,
-                      size: 16,
-                      color: Colors.white54,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: MoscaroLiquidButton(
+                      tooltip: 'Colar da área de transferência',
+                      onPressed: () async {
+                        final data = await Clipboard.getData(Clipboard.kTextPlain);
+                        if (data != null && data.text != null && data.text!.isNotEmpty) {
+                          final val = data.text!.trim();
+                          controller.text = val;
+                          controller.selection = TextSelection.collapsed(offset: val.length);
+                          onChanged(val);
+                        }
+                      },
+                      padding: const EdgeInsets.all(6),
+                      borderRadius: 8,
+                      child: Icon(
+                        Icons.content_paste_rounded,
+                        size: 15,
+                        color: textSecondary,
+                      ),
                     ),
-                    tooltip: 'Colar da área de transferência',
-                    onPressed: () async {
-                      final data = await Clipboard.getData(Clipboard.kTextPlain);
-                      if (data != null && data.text != null && data.text!.isNotEmpty) {
-                        final val = data.text!.trim();
-                        controller.text = val;
-                        controller.selection = TextSelection.collapsed(offset: val.length);
-                        onChanged(val);
-                      }
-                    },
                   ),
                   if (onToggleObscure != null)
-                    IconButton(
-                      icon: Icon(
-                        obscureText ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        size: 16,
-                        color: Colors.white38,
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: MoscaroLiquidButton(
+                        tooltip: obscureText ? 'Mostrar chave' : 'Ocultar chave',
+                        onPressed: onToggleObscure,
+                        padding: const EdgeInsets.all(6),
+                        borderRadius: 8,
+                        child: Icon(
+                          obscureText ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          size: 15,
+                          color: textSecondary,
+                        ),
                       ),
-                      tooltip: obscureText ? 'Mostrar chave' : 'Ocultar chave',
-                      onPressed: onToggleObscure,
                     ),
                 ],
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                borderSide: BorderSide(color: isLight ? Colors.black12 : Colors.white.withValues(alpha: 0.12)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -2283,10 +2035,10 @@ class _SettingsPageViewState extends State<SettingsPageView> {
             onChanged: onChanged,
           ),
         ],
+      ).moscaroV2(
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       ),
-    ),
-  ),
-),
-);
+    );
   }
 }

@@ -14,6 +14,7 @@
   - **Smooth Geometry**: Rounded panel corners (`14px` to `24px`), pill-shaped toolbars (`30px` radius, `36px` height), and rounded micro-action buttons (`6px` to `12px`).
   - **Adaptive Contrast (WCAG AAA)**: Always use `MoscaroTokens.textPrimary`, `MoscaroTokens.textSecondary`, and `MoscaroTokens.iconInactive` to dynamically adapt typography and icons between dark and light themes.
   - **Custom Sleek Scrollbars**: Always wrap scrollable areas in `MoscaroSleekScrollbar`.
+  - **Universal Liquid Glass Buttons Rule**: Every button in the entire application (toolbars, sub-bars, Motor CAS, Settings, modals, popovers, dialogs, cards) MUST use `MoscaroLiquidButton` (or `MoscaroLiquidPillSelector` for exclusive segmented choices) backed by `MoscaroGlassPreset`, so that all buttons automatically render as Liquid Glass whenever Liquid Glass is enabled in Settings and fall back cleanly when disabled. Never create raw flat `Container`/`InkWell` buttons that bypass `MoscaroGlassPreset`.
 
 ## Planning & Review Workflow Rule
 - **No Auto-Execution on Artifact Feedback**: When the user adds comments/feedback to an implementation plan (or clicks to proceed with comments attached), NEVER jump directly to code implementation.

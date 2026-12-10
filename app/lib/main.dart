@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'theme/moscaro_v2_tokens.dart';
+import 'theme/moscaro_glass_preset.dart';
 import 'theme/moscaro_theme_controller.dart';
 import 'services/windows_mime_association_service.dart';
 import 'services/stylus_native_channel.dart';
@@ -517,8 +518,10 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
               ),
             );
           },
-          home: GlassBackdropGroup(
-            child: BackdropGroup(
+          home: GlassTheme(
+            data: MoscaroGlassPreset.globalGlassTheme(),
+            child: GlassBackdropGroup(
+              child: BackdropGroup(
               child: TickerMode(
               enabled: _isAppInForeground,
               child: AnimatedSwitcher(
@@ -549,6 +552,7 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
             ),
             ),
             ),
+          ),
           ),
         );
       },

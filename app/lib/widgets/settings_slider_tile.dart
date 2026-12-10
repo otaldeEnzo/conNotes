@@ -1,9 +1,9 @@
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../theme/moscaro_glass_preset.dart';
 
 /// Componente de Controle Deslizante (Slider) estilizado no padrão Moscaro v2 Pro Max.
 class SettingsSliderTile extends StatefulWidget {
@@ -39,6 +39,9 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
   Widget build(BuildContext context) {
     final theme = MoscaroThemeController.instance.currentTheme;
     final accent = theme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final textPrimary = MoscaroTokens.textPrimary;
+    final textSecondary = MoscaroTokens.textSecondary;
 
     final displayStr = widget.formatValue != null
         ? widget.formatValue!(widget.value)
@@ -46,6 +49,19 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
 
     final minStr = widget.formatValue != null ? widget.formatValue!(widget.min) : widget.min.toStringAsFixed(0);
     final maxStr = widget.formatValue != null ? widget.formatValue!(widget.max) : widget.max.toStringAsFixed(0);
+
+    final valueBadgeText = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Text(
+        displayStr,
+        style: TextStyle(
+          color: textPrimary,
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          fontFamily: 'monospace',
+        ),
+      ),
+    );
 
     return MouseRegion(
       onEnter: (_) => setState(() => _isHovered = true),
@@ -64,8 +80,8 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                     children: [
                       Text(
                         widget.title,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           letterSpacing: -0.1,
@@ -75,7 +91,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                       Text(
                         widget.description,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
+                          color: textSecondary,
                           fontSize: 12,
                           height: 1.3,
                         ),
@@ -84,37 +100,26 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                   ),
                 ),
                 const SizedBox(width: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        MoscaroTokens.auroraBlue.withValues(alpha: 0.22),
-                        MoscaroTokens.auroraPurple.withValues(alpha: 0.12),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: MoscaroTokens.auroraBlue.withValues(alpha: 0.5),
-                      width: 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
-                        blurRadius: 8,
+                theme.enableLiquidGlass
+                    ? AdaptiveGlass(
+                        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+                        settings: MoscaroGlassPreset.activeLens(
+                          tintColor: accent,
+                        ),
+                        quality: MoscaroGlassQuality.current,
+                        child: valueBadgeText,
+                      )
+                    : Container(
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.45),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: valueBadgeText,
                       ),
-                    ],
-                  ),
-                  child: Text(
-                    displayStr,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace',
-                    ),
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -136,7 +141,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                   Text(
                     minStr,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: textSecondary.withValues(alpha: 0.6),
                       fontSize: 10,
                       fontFamily: 'monospace',
                     ),
@@ -144,7 +149,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
                   Text(
                     maxStr,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: textSecondary.withValues(alpha: 0.6),
                       fontSize: 10,
                       fontFamily: 'monospace',
                     ),
@@ -158,7 +163,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           borderColor: _isHovered
               ? accent.withValues(alpha: 0.45)
-              : Colors.white.withValues(alpha: 0.08),
+              : (isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
           borderWidth: 1.1,
         ),
       ),

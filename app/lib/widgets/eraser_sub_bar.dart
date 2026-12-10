@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import 'ink_models.dart';
+import 'moscaro_liquid_pill_selector.dart';
 import 'svg_icon.dart';
 
 /// Sub-Barra Flutuante da Borracha (Vidro Líquido Moscaro v2).
@@ -37,7 +38,6 @@ class EraserSubBar extends StatelessWidget {
     final isLight = MoscaroTokens.isLight;
     final textSecondary = MoscaroTokens.textSecondary;
     final dividerColor = isLight ? Colors.black12 : Colors.white12;
-    final idleBorderColor = isLight ? Colors.black26 : Colors.white24;
 
     final isHorizontal = direction == Axis.horizontal;
 
@@ -67,23 +67,30 @@ class EraserSubBar extends StatelessWidget {
                 direction: direction,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. Botão: Borracha de Traço Inteiro
-                  _buildModeButton(
-                    mode: EraserMode.stroke,
-                    label: 'Traço',
-                    assetName: 'eraser',
-                    isSelected: activeMode == EraserMode.stroke,
-                    isHorizontal: isHorizontal,
-                  ),
-                  buildGap(4),
-
-                  // 2. Botão: Borracha de Precisão / Segmentos
-                  _buildModeButton(
-                    mode: EraserMode.precision,
-                    label: 'Precisão',
-                    assetName: 'eraser',
-                    isSelected: activeMode == EraserMode.precision,
-                    isHorizontal: isHorizontal,
+                  // 1. Seletor Líquido: Traço vs Precisão
+                  MoscaroLiquidPillSelector<EraserMode>(
+                    direction: direction,
+                    selectedValue: activeMode,
+                    onSelected: onSelectMode,
+                    itemExtent: isHorizontal ? 76.0 : 28.0,
+                    crossAxisExtent: isHorizontal ? 28.0 : 28.0,
+                    iconSize: 13.0,
+                    fontSize: 10.5,
+                    showLabelWhenHorizontal: true,
+                    items: const [
+                      MoscaroLiquidPillItem(
+                        value: EraserMode.stroke,
+                        label: 'Traço',
+                        iconName: 'eraser',
+                        tooltip: 'Borracha de Traço Inteiro',
+                      ),
+                      MoscaroLiquidPillItem(
+                        value: EraserMode.precision,
+                        label: 'Precisão',
+                        iconName: 'eraser',
+                        tooltip: 'Borracha de Precisão',
+                      ),
+                    ],
                   ),
                   buildGap(6),
 
@@ -109,19 +116,13 @@ class EraserSubBar extends StatelessWidget {
                             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                             alignment: Alignment.center,
                             child: Container(
-                              width: 20,
-                              height: 20,
+                              width: 22,
+                              height: 22,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: (radius - preset).abs() < 3.0
-                                    ? MoscaroTokens.auroraBlue.withValues(alpha: 0.25)
+                                    ? MoscaroTokens.auroraBlue.withValues(alpha: 0.22)
                                     : Colors.transparent,
-                                border: Border.all(
-                                  color: (radius - preset).abs() < 3.0
-                                      ? MoscaroTokens.auroraBlue
-                                      : idleBorderColor,
-                                  width: (radius - preset).abs() < 3.0 ? 1.4 : 1.0,
-                                ),
                               ),
                               alignment: Alignment.center,
                               child: Container(
@@ -300,72 +301,5 @@ class EraserSubBar extends StatelessWidget {
             ),
           ),
         );
-  }
-
-  Widget _buildModeButton({
-    required EraserMode mode,
-    required String label,
-    required String assetName,
-    required bool isSelected,
-    required bool isHorizontal,
-  }) {
-    final textPrimary = MoscaroTokens.textPrimary;
-    final textSecondary = MoscaroTokens.textSecondary;
-
-    return Tooltip(
-      message: label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => onSelectMode(mode),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            padding: isHorizontal
-                ? const EdgeInsets.symmetric(horizontal: 5, vertical: 2)
-                : const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: isSelected
-                  ? MoscaroTokens.auroraBlue.withValues(alpha: 0.18)
-                  : Colors.transparent,
-              border: Border.all(
-                color: isSelected ? MoscaroTokens.auroraBlue : Colors.transparent,
-                width: 1.0,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: MoscaroTokens.auroraBlue.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SvgIcon(
-                  name: assetName,
-                  size: 13,
-                  color: isSelected ? MoscaroTokens.auroraBlue : textSecondary,
-                ),
-                if (isHorizontal) ...[
-                  const SizedBox(width: 3),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: isSelected ? textPrimary : textSecondary,
-                      fontSize: 10.5,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

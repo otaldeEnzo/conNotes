@@ -367,17 +367,18 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
             padding: widget.direction == Axis.horizontal
                 ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
                 : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: isSelected
-                  ? (isLight ? displayColor.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.08))
+                  ? (isLight ? displayColor.withValues(alpha: 0.16) : displayColor.withValues(alpha: 0.18))
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isSelected ? displayColor : (isLight ? Colors.black12 : Colors.white12),
-                width: isSelected ? 1.5 : 1.0,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: isSelected
+                    ? BorderSide(color: displayColor.withValues(alpha: 0.72), width: 1.2)
+                    : BorderSide.none,
               ),
-              boxShadow: isSelected
-                  ? [BoxShadow(color: displayColor.withValues(alpha: 0.4), blurRadius: 8)]
+              shadows: isSelected
+                  ? [BoxShadow(color: displayColor.withValues(alpha: 0.28), blurRadius: 8)]
                   : null,
             ),
             child: widget.direction == Axis.horizontal

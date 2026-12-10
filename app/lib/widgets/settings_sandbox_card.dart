@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
+import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_liquid_button.dart';
 import 'ink_models.dart';
 
 /// Mini-Canvas de Teste Interativo (Sandbox) no padrão Moscaro v2 Pro Max.
@@ -21,7 +24,6 @@ class SettingsSandboxCard extends StatefulWidget {
 class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
   final List<List<StrokePoint>> _strokes = [];
   List<StrokePoint>? _currentStroke;
-  bool _isClearHovered = false;
 
   void _clearSandbox() {
     setState(() {
@@ -32,26 +34,13 @@ class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 250,
-      margin: const EdgeInsets.only(top: 4, bottom: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF070B14),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: MoscaroTokens.auroraBlue.withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final accent = theme.accentPrimary;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: SizedBox(
+        height: 250,
         child: Stack(
           children: [
             // 1. Grid sutil de precisão com crosshairs nos cantos
@@ -66,6 +55,7 @@ class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
               painter: _SandboxStrokePainter(
                 strokes: _strokes,
                 currentStroke: _currentStroke,
+                strokeColor: accent,
               ),
             ),
 
@@ -128,21 +118,21 @@ class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: MoscaroTokens.auroraBlue,
+                          color: accent,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: MoscaroTokens.auroraBlue.withValues(alpha: 0.8),
+                              color: accent.withValues(alpha: 0.8),
                               blurRadius: 6,
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Área de Teste Interativa (Sandbox)',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: MoscaroTokens.textPrimary,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
@@ -151,13 +141,13 @@ class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: MoscaroTokens.textSecondary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           'RDP ${widget.smoothingTolerance.toStringAsFixed(2)} | Sens ${widget.pressureSensitivity.toStringAsFixed(1)}x',
-                          style: const TextStyle(
-                            color: Colors.white54,
+                          style: TextStyle(
+                            color: MoscaroTokens.textSecondary,
                             fontSize: 10,
                             fontFamily: 'monospace',
                           ),
@@ -166,41 +156,24 @@ class _SettingsSandboxCardState extends State<SettingsSandboxCard> {
                     ],
                   ),
                   if (_strokes.isNotEmpty || _currentStroke != null)
-                    MouseRegion(
-                      onEnter: (_) => setState(() => _isClearHovered = true),
-                      onExit: (_) => setState(() => _isClearHovered = false),
-                      child: GestureDetector(
-                        onTap: _clearSandbox,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: _isClearHovered
-                                ? Colors.white.withValues(alpha: 0.15)
-                                : Colors.white.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: _isClearHovered
-                                  ? MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
-                                  : Colors.white.withValues(alpha: 0.1),
-                            ),
-                          ),
-                          child: const Text(
-                            'Limpar',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ),
+                    MoscaroLiquidButton(
+                      onPressed: _clearSandbox,
+                      iconName: 'trash',
+                      label: 'Limpar',
+                      iconSize: 12,
+                      fontSize: 11,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     ),
                 ],
               ),
             ),
           ],
         ),
+      ).moscaroV2(
+        borderRadius: 18,
+        padding: EdgeInsets.zero,
+        borderColor: accent.withValues(alpha: 0.35),
+        borderWidth: 1.2,
       ),
     );
   }
@@ -228,16 +201,18 @@ class _SandboxGridPainter extends CustomPainter {
 class _SandboxStrokePainter extends CustomPainter {
   final List<List<StrokePoint>> strokes;
   final List<StrokePoint>? currentStroke;
+  final Color strokeColor;
 
   _SandboxStrokePainter({
     required this.strokes,
     required this.currentStroke,
+    required this.strokeColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = MoscaroTokens.auroraBlue
+      ..color = strokeColor
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;

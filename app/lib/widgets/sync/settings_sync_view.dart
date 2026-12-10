@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../ffi/native_bridge.dart';
 import '../../models/sync/sync_device_model.dart';
 import '../../services/sync/family_sync_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
+import '../../theme/moscaro_theme_controller.dart';
+import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
 import 'device_pairing_modal.dart';
 
@@ -30,6 +33,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
         final syncCtrl = FamilySyncController.instance;
         final members = syncCtrl.familyMembers;
         final isEnabled = syncCtrl.isSyncEnabled;
+        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -39,17 +43,17 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               // Cabeçalho da Seção
               Row(
                 children: [
-                  SvgIcon(name: 'network', size: 24, color: MoscaroTokens.auroraBlue),
+                  SvgIcon(name: 'network', size: 24, color: accent),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Família & Sincronização Descentralizada',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                          color: MoscaroTokens.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -57,7 +61,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                         'Sincronização P2P sem servidores em nuvem (Local-First)',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withValues(alpha: 0.6),
+                          color: MoscaroTokens.textSecondary,
                         ),
                       ),
                     ],
@@ -77,23 +81,19 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                   children: [
                     Text(
                       'Dispositivos na sua Família (${members.length})',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: MoscaroTokens.textPrimary,
                       ),
                     ),
-                    OutlinedButton.icon(
+                    MoscaroLiquidButton(
                       onPressed: () => DevicePairingModal.show(context),
-                      icon: const SvgIcon(name: 'qr_code', size: 14, color: Colors.white),
-                      label: const Text(
-                        'Adicionar Dispositivo',
-                        style: TextStyle(fontSize: 12, color: Colors.white),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: Colors.white.withValues(alpha: 0.15)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
+                      iconName: 'qr_code',
+                      label: 'Adicionar Dispositivo',
+                      iconSize: 14,
+                      fontSize: 12,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                     ),
                   ],
                 ),
@@ -105,12 +105,12 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                 const SizedBox(height: 24),
 
                 // Políticas de Sincronização
-                const Text(
+                Text(
                   'Políticas de Sincronização',
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: MoscaroTokens.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -143,210 +143,192 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
   }
 
   Widget _buildFamilyStatusCard(FamilySyncController syncCtrl, bool isEnabled) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isEnabled ? const Color(0xFF10B981) : const Color(0xFF6B7280),
+                boxShadow: isEnabled
+                    ? [
+                        BoxShadow(
+                          color: const Color(0xFF10B981).withValues(alpha: 0.5),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        )
+                      ]
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              isEnabled ? 'Enxame P2P Ativo e Seguro' : 'Família Não Inicializada',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: MoscaroTokens.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            if (isEnabled)
               Container(
-                width: 10,
-                height: 10,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: isEnabled ? const Color(0xFF10B981) : const Color(0xFF6B7280),
-                  boxShadow: isEnabled
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.5),
-                            blurRadius: 8,
-                            spreadRadius: 1,
-                          )
-                        ]
-                      : null,
+                  color: MoscaroTokens.textSecondary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'Época #${syncCtrl.familyEpoch}',
+                  style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                isEnabled ? 'Enxame P2P Ativo e Seguro' : 'Família Não Inicializada',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          isEnabled
+              ? 'Seus cadernos, traços e cards são cifrados ponta-a-ponta com ChaCha20-Poly1305. '
+                  'Apenas seus dispositivos pareados conseguem decifrar.'
+              : 'Crie uma nova Família para conectar celular, tablet, notebook e PC no mesmo caderno sem precisar de nuvem.',
+          style: TextStyle(fontSize: 12, color: MoscaroTokens.textSecondary, height: 1.4),
+        ),
+        if (!isEnabled) ...[
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              MoscaroLiquidButton(
+                isPrimary: true,
+                iconName: _isCreatingFamily ? null : 'network',
+                label: _isCreatingFamily ? 'Criando Família...' : 'Criar Nova Família',
+                iconSize: 15,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                onPressed: _isCreatingFamily
+                    ? null
+                    : () async {
+                        setState(() => _isCreatingFamily = true);
+                        try {
+                          final success = await syncCtrl.createNewFamily(
+                            deviceName: 'Meu Dispositivo Principal',
+                          );
+                          if (!mounted) return;
+                          if (!success) {
+                            final isSymbolsLoaded = ConnotesNativeBridge.instance.isSyncSymbolsAvailable;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  isSymbolsLoaded
+                                      ? 'Erro ao gerar as chaves criptográficas da Família.'
+                                      : 'A biblioteca connotes_core precisa ser compilada: execute "cd connotes_core && cargo build --release"',
+                                ),
+                                backgroundColor: const Color(0xFFEF4444),
+                                duration: const Duration(seconds: 5),
+                              ),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Família criada com sucesso!'),
+                                backgroundColor: Color(0xFF10B981),
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Erro inesperado: $e'),
+                                backgroundColor: const Color(0xFFEF4444),
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() => _isCreatingFamily = false);
+                          }
+                        }
+                      },
               ),
-              const Spacer(),
-              if (isEnabled)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'Época #${syncCtrl.familyEpoch}',
-                    style: const TextStyle(fontSize: 11, color: Colors.white70),
-                  ),
-                ),
+              MoscaroLiquidButton(
+                onPressed: () => DevicePairingModal.show(context),
+                iconName: 'shield_lock',
+                label: 'Entrar em Família Existente',
+                iconSize: 15,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            isEnabled
-                ? 'Seus cadernos, traços e cards são cifrados ponta-a-ponta com ChaCha20-Poly1305. '
-                    'Apenas seus dispositivos pareados conseguem decifrar.'
-                : 'Crie uma nova Família para conectar celular, tablet, notebook e PC no mesmo caderno sem precisar de nuvem.',
-            style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4),
+        ] else ...[
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              MoscaroLiquidButton(
+                onPressed: () => DevicePairingModal.show(context),
+                iconName: 'qr_code',
+                label: 'Parear Novo Dispositivo (PIN / QR)',
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              ),
+              MoscaroLiquidButton(
+                onPressed: () {
+                  final token = syncCtrl.exportFamilyToken();
+                  if (token != null) {
+                    Clipboard.setData(ClipboardData(text: token));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Chave da Família copiada! Você pode colá-la no celular.'),
+                        backgroundColor: Color(0xFF10B981),
+                      ),
+                    );
+                  }
+                },
+                iconName: 'shield_lock',
+                label: 'Copiar Chave da Família',
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              ),
+            ],
           ),
-          if (!isEnabled) ...[
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                ElevatedButton.icon(
-                  onPressed: _isCreatingFamily
-                      ? null
-                      : () async {
-                          setState(() => _isCreatingFamily = true);
-                          try {
-                            final success = await syncCtrl.createNewFamily(
-                              deviceName: 'Meu Dispositivo Principal',
-                            );
-                            if (!mounted) return;
-                            if (!success) {
-                              final isSymbolsLoaded = ConnotesNativeBridge.instance.isSyncSymbolsAvailable;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    isSymbolsLoaded
-                                        ? 'Erro ao gerar as chaves criptográficas da Família.'
-                                        : 'A biblioteca connotes_core precisa ser compilada: execute "cd connotes_core && cargo build --release"',
-                                  ),
-                                  backgroundColor: const Color(0xFFEF4444),
-                                  duration: const Duration(seconds: 5),
-                                ),
-                              );
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Família criada com sucesso!'),
-                                  backgroundColor: Color(0xFF10B981),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Erro inesperado: $e'),
-                                  backgroundColor: const Color(0xFFEF4444),
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (mounted) {
-                              setState(() => _isCreatingFamily = false);
-                            }
-                          }
-                        },
-                  icon: _isCreatingFamily
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : const SvgIcon(name: 'network', size: 16, color: Colors.white),
-                  label: Text(_isCreatingFamily ? 'Criando Família...' : 'Criar Nova Família'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: MoscaroTokens.auroraBlue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () => DevicePairingModal.show(context),
-                  icon: const SvgIcon(name: 'shield_lock', size: 16, color: Colors.white),
-                  label: const Text(
-                    'Entrar em Família Existente',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: MoscaroTokens.auroraBlue.withValues(alpha: 0.6)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ],
-            ),
-          ] else ...[
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () => DevicePairingModal.show(context),
-                  icon: const SvgIcon(name: 'qr_code', size: 15, color: Colors.white),
-                  label: const Text('Parear Novo Dispositivo (PIN / QR)', style: TextStyle(color: Colors.white)),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    final token = syncCtrl.exportFamilyToken();
-                    if (token != null) {
-                      Clipboard.setData(ClipboardData(text: token));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Chave da Família copiada! Você pode colá-la no celular.'),
-                          backgroundColor: Color(0xFF10B981),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const SvgIcon(name: 'shield_lock', size: 15, color: Colors.white),
-                  label: const Text('Copiar Chave da Família', style: TextStyle(color: Colors.white)),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
-      ),
+      ],
     ).moscaroV2(
       borderRadius: 14,
-      backgroundColor: Colors.white.withValues(alpha: 0.04),
-      borderColor: Colors.white.withValues(alpha: 0.08),
+      padding: const EdgeInsets.all(18),
     );
   }
 
   Widget _buildEmptyDevicesCard() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      alignment: Alignment.center,
+    return Center(
       child: Column(
         children: [
-          const SvgIcon(name: 'laptop', size: 32, color: Colors.white38),
+          SvgIcon(name: 'laptop', size: 32, color: MoscaroTokens.textSecondary.withValues(alpha: 0.6)),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Nenhum outro dispositivo pareado ainda.',
-            style: TextStyle(fontSize: 13, color: Colors.white60),
+            style: TextStyle(fontSize: 13, color: MoscaroTokens.textSecondary),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Clique em "Adicionar Dispositivo" para conectar seu celular ou tablet.',
-            style: TextStyle(fontSize: 11, color: Colors.white38),
+            style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary.withValues(alpha: 0.7)),
           ),
         ],
       ),
     ).moscaroV2(
       borderRadius: 12,
-      backgroundColor: Colors.white.withValues(alpha: 0.02),
+      padding: const EdgeInsets.all(24),
     );
   }
 
@@ -358,19 +340,19 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
 
     final isCurrent = member.isCurrentDevice;
     final isOnlineLan = member.transportType.contains(':');
+    final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
+              color: MoscaroTokens.textSecondary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: SvgIcon(name: iconName, size: 20, color: Colors.white),
+            child: SvgIcon(name: iconName, size: 20, color: MoscaroTokens.textPrimary),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -381,10 +363,10 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                   children: [
                     Text(
                       member.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: MoscaroTokens.textPrimary,
                       ),
                     ),
                     if (isCurrent) ...[
@@ -392,12 +374,12 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
+                          color: accent.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           'Este dispositivo',
-                          style: TextStyle(fontSize: 10, color: MoscaroTokens.auroraBlue),
+                          style: TextStyle(fontSize: 10, color: accent),
                         ),
                       ),
                     ],
@@ -411,13 +393,13 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                       height: 6,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isOnlineLan ? const Color(0xFF10B981) : Colors.white38,
+                        color: isOnlineLan ? const Color(0xFF10B981) : MoscaroTokens.textSecondary.withValues(alpha: 0.5),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
                       isOnlineLan ? 'Online via LAN (< 1ms)' : 'Online via Nostr Relay',
-                      style: const TextStyle(fontSize: 11, color: Colors.white54),
+                      style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
                     ),
                   ],
                 ),
@@ -425,9 +407,12 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
             ),
           ),
           if (!isCurrent)
-            IconButton(
-              icon: const SvgIcon(name: 'trash', size: 16, color: Colors.white54),
+            MoscaroLiquidButton(
+              iconName: 'trash',
+              iconSize: 15,
               tooltip: 'Revogar Acesso deste Dispositivo',
+              padding: const EdgeInsets.all(8),
+              borderRadius: 10,
               onPressed: () async {
                 await FamilySyncController.instance.revokeMember(member.id);
                 if (!mounted) return;
@@ -440,11 +425,10 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               },
             ),
         ],
+      ).moscaroV2(
+        borderRadius: 12,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
-    ).moscaroV2(
-      borderRadius: 12,
-      backgroundColor: Colors.white.withValues(alpha: 0.03),
-      borderColor: Colors.white.withValues(alpha: 0.06),
     );
   }
 
@@ -454,41 +438,40 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white,
-                  ),
+    final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: MoscaroTokens.textPrimary,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 11, color: Colors.white54),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
+              ),
+            ],
           ),
-          Switch.adaptive(
-            value: value,
-            activeColor: MoscaroTokens.auroraBlue,
-            onChanged: onChanged,
-          ),
-        ],
-      ),
+        ),
+        GlassSwitch(
+          value: value,
+          onChanged: onChanged,
+          activeColor: accent,
+          quality: MoscaroGlassQuality.current,
+          useOwnLayer: true,
+        ),
+      ],
     ).moscaroV2(
       borderRadius: 10,
-      backgroundColor: Colors.white.withValues(alpha: 0.02),
-      borderColor: Colors.white.withValues(alpha: 0.05),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     );
   }
 }

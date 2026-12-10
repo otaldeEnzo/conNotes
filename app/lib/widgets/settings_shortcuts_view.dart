@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/moscaro_v2_extension.dart';
+import '../theme/moscaro_theme_controller.dart';
 
 /// Visualizador Moderno da Tabela de Atalhos de Teclado e Gestos do conNotes (UI/UX Pro Max).
 class SettingsShortcutsView extends StatelessWidget {
@@ -20,11 +22,16 @@ class SettingsShortcutsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth > 580;
 
         return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: _shortcuts.length,
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: isWide ? 2 : 1,
@@ -34,57 +41,48 @@ class SettingsShortcutsView extends StatelessWidget {
           ),
           itemBuilder: (context, index) {
             final item = _shortcuts[index];
-            return Container(
+            return Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isLight
+                        ? accent.withValues(alpha: 0.1)
+                        : Colors.black.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.45),
+                      width: 1.1,
+                    ),
+                  ),
+                  child: Text(
+                    item['keys']!,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace',
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    item['desc']!,
+                    style: TextStyle(
+                      color: MoscaroTokens.textSecondary,
+                      fontSize: 12,
+                      height: 1.3,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ).moscaroV2(
+              borderRadius: 14,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0C1422).withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: MoscaroTokens.auroraBlue.withValues(alpha: 0.4),
-                        width: 1.1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: MoscaroTokens.auroraBlue.withValues(alpha: 0.15),
-                          blurRadius: 6,
-                        ),
-                      ],
-                    ),
-                    child: Text(
-                      item['keys']!,
-                      style: TextStyle(
-                        color: MoscaroTokens.auroraBlue,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        fontFamily: 'monospace',
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      item['desc']!,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                        height: 1.3,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
             );
           },
         );

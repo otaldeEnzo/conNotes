@@ -16,6 +16,8 @@ import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../latex_stem_symbols_palette.dart';
 import '../moscaro_sleek_scrollbar.dart';
+import '../moscaro_liquid_button.dart';
+import '../moscaro_liquid_pill_selector.dart';
 import '../svg_icon.dart';
 import 'cas_card_formatter.dart';
 import 'cas_hwr_alternatives_bar.dart';
@@ -477,93 +479,39 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                           },
                         ),
                         const SizedBox(width: 6),
-                        GestureDetector(
-                          onTap: () => setState(() => _showLatexPalette = !_showLatexPalette),
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: Tooltip(
-                              message: 'Simbolos e atalhos LaTeX',
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: _showLatexPalette
-                                      ? accent.withValues(alpha: 0.2)
-                                      : accent.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: _showLatexPalette
-                                        ? accent.withValues(alpha: 0.6)
-                                        : accent.withValues(alpha: 0.35),
-                                    width: 0.7,
-                                  ),
-                                ),
-                                child: SvgIcon(
-                                  name: 'plus',
-                                  size: 13.5,
-                                  color: accent,
-                                ),
-                              ),
-                            ),
-                          ),
+                        MoscaroLiquidButton(
+                          onPressed: () => setState(() => _showLatexPalette = !_showLatexPalette),
+                          isSelected: _showLatexPalette,
+                          accentColor: accent,
+                          iconName: 'plus',
+                          iconSize: 13.5,
+                          tooltip: 'Simbolos e atalhos LaTeX',
+                          borderRadius: 9,
+                          padding: const EdgeInsets.all(5),
                         ),
                         const SizedBox(width: 6),
                         if (widget.onCropCanvasRegion != null) ...[
-                          GestureDetector(
-                            onTap: widget.onCropCanvasRegion,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: Tooltip(
-                                message: 'Recortar regiao do canvas',
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.35),
-                                      width: 0.7,
-                                    ),
-                                  ),
-                                  child: SvgIcon(
-                                    name: 'select',
-                                    size: 13.5,
-                                    color: accent,
-                                  ),
-                                ),
-                              ),
-                            ),
+                          MoscaroLiquidButton(
+                            onPressed: widget.onCropCanvasRegion,
+                            accentColor: accent,
+                            iconName: 'select',
+                            iconSize: 13.5,
+                            tooltip: 'Recortar regiao do canvas',
+                            borderRadius: 9,
+                            padding: const EdgeInsets.all(5),
                           ),
                           const SizedBox(width: 6),
                         ],
                         if (_history.isNotEmpty) ...[
-                          GestureDetector(
-                            onTap: () => setState(() => _showHistory = !_showHistory),
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: Tooltip(
-                                message: 'Historico recente',
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: _showHistory
-                                        ? accent.withValues(alpha: 0.22)
-                                        : accent.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: _showHistory
-                                          ? accent.withValues(alpha: 0.6)
-                                          : accent.withValues(alpha: 0.3),
-                                      width: 0.7,
-                                    ),
-                                  ),
-                                  child: SvgIcon(
-                                    name: 'clock',
-                                    size: 13.5,
-                                    color: accent,
-                                  ),
-                                ),
-                              ),
-                            ),
+                          MoscaroLiquidButton(
+                            onPressed: () => setState(() => _showHistory = !_showHistory),
+                            isSelected: _showHistory,
+                            accentColor: accent,
+                            iconName: 'clock',
+                            iconSize: 13.5,
+                            tooltip: 'Historico recente',
+                            borderRadius: 9,
+                            padding: const EdgeInsets.all(5),
                           ),
                           const SizedBox(width: 6),
                         ],
@@ -572,30 +520,14 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                             (widget.recognition.source == MathRecognitionSource.handwriting ||
                                 widget.recognition.source == MathRecognitionSource.image)) ...[
                           const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: widget.onRefineWithAi,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: Tooltip(
-                                message: 'Refinar reconhecimento com IA Visual',
-                                child: Container(
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.35),
-                                      width: 0.7,
-                                    ),
-                                  ),
-                                  child: SvgIcon(
-                                    name: 'sparkles',
-                                    size: 13.5,
-                                    color: accent,
-                                  ),
-                                ),
-                              ),
-                            ),
+                          MoscaroLiquidButton(
+                            onPressed: widget.onRefineWithAi,
+                            accentColor: accent,
+                            iconName: 'sparkles',
+                            iconSize: 13.5,
+                            tooltip: 'Refinar reconhecimento com IA Visual',
+                            borderRadius: 9,
+                            padding: const EdgeInsets.all(5),
                           ),
                         ],
                         if (widget.onRescan != null) ...[
@@ -1670,44 +1602,18 @@ class _AngleModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: MoscaroTokens.isLight
-            ? Colors.black.withValues(alpha: 0.06)
-            : Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: MoscaroTokens.borderSubtle, width: 0.7),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildSegment('RAD', CasAngleMode.rad),
-          _buildSegment('DEG', CasAngleMode.deg),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSegment(String label, CasAngleMode target) {
-    final active = mode == target;
-    return GestureDetector(
-      onTap: () => onChanged(target),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-        decoration: BoxDecoration(
-          color: active ? accent.withValues(alpha: 0.22) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? accent : MoscaroTokens.textSecondary,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
+    return MoscaroLiquidPillSelector<CasAngleMode>(
+      selectedValue: mode,
+      onSelected: onChanged,
+      accentColor: accent,
+      itemExtent: 38.0,
+      crossAxisExtent: 24.0,
+      borderRadius: 10.0,
+      fontSize: 10.5,
+      items: const [
+        MoscaroLiquidPillItem(value: CasAngleMode.rad, label: 'RAD'),
+        MoscaroLiquidPillItem(value: CasAngleMode.deg, label: 'DEG'),
+      ],
     );
   }
 }
@@ -1761,43 +1667,16 @@ class _ActionChipButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = primary ? accent : MoscaroTokens.textPrimary;
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: primary
-                ? accent.withValues(alpha: 0.18)
-                : (MoscaroTokens.isLight
-                    ? Colors.black.withValues(alpha: 0.05)
-                    : Colors.white.withValues(alpha: 0.06)),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: primary
-                  ? accent.withValues(alpha: 0.65)
-                  : MoscaroTokens.borderSubtle,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgIcon(name: iconName, size: 13, color: fg),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(
-                  color: fg,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return MoscaroLiquidButton(
+      onPressed: onTap,
+      iconName: iconName,
+      label: label,
+      accentColor: accent,
+      isPrimary: primary,
+      iconSize: 13.0,
+      fontSize: 11.5,
+      borderRadius: 10.0,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     );
   }
 }

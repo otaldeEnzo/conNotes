@@ -8,6 +8,7 @@ import '../theme/moscaro_v2_extension.dart';
 import 'theme_preset_card.dart';
 import 'create_theme_card.dart';
 import 'theme_editor_modal.dart';
+import 'moscaro_liquid_button.dart';
 
 /// Visualizador da Aba de Temas & Estilo (Moscaro v2 Pro Max).
 class SettingsThemeView extends StatefulWidget {
@@ -65,28 +66,28 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                     const SizedBox(width: 8),
                     Text(
                       'Exportar: ${theme.name}',
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: MoscaroTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Copie o código JSON abaixo para salvar ou compartilhar seu tema:',
-                  style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                  style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 12.5),
                 ),
                 const SizedBox(height: 12),
                 Container(
                   height: 180,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.4),
+                    color: Colors.black.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white12),
+                    border: Border.all(color: MoscaroTokens.borderGlow),
                   ),
                   child: SingleChildScrollView(
                     child: SelectableText(
                       jsonStr,
-                      style: const TextStyle(color: Colors.white70, fontFamily: 'monospace', fontSize: 11),
+                      style: TextStyle(color: MoscaroTokens.textSecondary, fontFamily: 'monospace', fontSize: 11),
                     ),
                   ),
                 ),
@@ -94,22 +95,17 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
+                    MoscaroLiquidButton(
                       onPressed: () => Navigator.of(ctx).pop(),
-                      child: const Text('Fechar', style: TextStyle(color: Colors.white54)),
+                      label: 'Fechar',
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
-                        foregroundColor: MoscaroTokens.auroraBlue,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: MoscaroTokens.auroraBlue),
-                        ),
-                      ),
-                      icon: const Icon(Icons.copy_rounded, size: 14),
-                      label: const Text('Copiar JSON'),
+                    MoscaroLiquidButton(
+                      iconName: 'copy',
+                      label: 'Copiar JSON',
+                      isPrimary: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: jsonStr));
                         Navigator.of(ctx).pop();
@@ -156,30 +152,30 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                   children: [
                     Icon(Icons.file_download_outlined, color: MoscaroTokens.auroraBlue, size: 20),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'Importar Tema Personalizado',
-                      style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: MoscaroTokens.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Cole o código JSON do tema para importá-lo no conNotes:',
-                  style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                  style: TextStyle(color: MoscaroTokens.textSecondary, fontSize: 12.5),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: textController,
                   maxLines: 8,
-                  style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 11),
+                  style: TextStyle(color: MoscaroTokens.textPrimary, fontFamily: 'monospace', fontSize: 11),
                   decoration: InputDecoration(
                     hintText: '{\n  "name": "Meu Tema",\n  ...\n}',
-                    hintStyle: const TextStyle(color: Colors.white30, fontFamily: 'monospace'),
+                    hintStyle: TextStyle(color: MoscaroTokens.textSecondary.withValues(alpha: 0.5), fontFamily: 'monospace'),
                     filled: true,
-                    fillColor: Colors.black.withValues(alpha: 0.4),
+                    fillColor: Colors.black.withValues(alpha: 0.25),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Colors.white12),
+                      borderSide: BorderSide(color: MoscaroTokens.borderGlow),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
@@ -191,20 +187,16 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    TextButton(
+                    MoscaroLiquidButton(
                       onPressed: () => Navigator.of(ctx).pop(),
-                      child: const Text('Cancelar', style: TextStyle(color: Colors.white54)),
+                      label: 'Cancelar',
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     ),
                     const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.2),
-                        foregroundColor: MoscaroTokens.auroraBlue,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          side: BorderSide(color: MoscaroTokens.auroraBlue),
-                        ),
-                      ),
+                    MoscaroLiquidButton(
+                      label: 'Importar',
+                      isPrimary: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       onPressed: () {
                         try {
                           final parsed = jsonDecode(textController.text) as Map<String, dynamic>;
@@ -228,7 +220,6 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                           );
                         }
                       },
-                      child: const Text('Importar'),
                     ),
                   ],
                 ),
@@ -343,13 +334,12 @@ class _SettingsThemeViewState extends State<SettingsThemeView> {
                       ),
                     ],
                   ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      foregroundColor: MoscaroTokens.auroraBlue,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    ),
-                    icon: const Icon(Icons.file_download_outlined, size: 15),
-                    label: const Text('Importar JSON', style: TextStyle(fontSize: 12)),
+                  MoscaroLiquidButton(
+                    iconName: 'import',
+                    label: 'Importar JSON',
+                    iconSize: 13.5,
+                    fontSize: 11.5,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     onPressed: _openImportDialog,
                   ),
                 ],

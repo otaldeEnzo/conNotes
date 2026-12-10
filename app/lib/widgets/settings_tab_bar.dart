@@ -1,10 +1,12 @@
 import 'dart:math' as math;
-import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../theme/moscaro_glass_preset.dart';
+import 'moscaro_liquid_button.dart';
 import 'settings_models.dart';
 import 'svg_icon.dart';
 
@@ -31,7 +33,6 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
     for (final cat in SettingsCategory.values) cat: GlobalKey(),
   };
   SettingsCategory? _hoveredCategory;
-  bool _isBackHovered = false;
 
   @override
   void initState() {
@@ -93,6 +94,9 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
         final textPrimary = MoscaroTokens.textPrimary;
         final textSecondary = MoscaroTokens.textSecondary;
         final dividerColor = isLight ? Colors.black12 : Colors.white12;
+        final theme = MoscaroThemeController.instance.currentTheme;
+        final themeAccent = theme.accentPrimary;
+        final useLiquid = theme.enableLiquidGlass;
 
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -101,66 +105,35 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
           ),
           child: Container(
             height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+            padding: const EdgeInsets.all(4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // 1. Botão de Voltar para Notas (Fixo à esquerda)
-                MouseRegion(
-                  onEnter: (_) => setState(() => _isBackHovered = true),
-                  onExit: (_) => setState(() => _isBackHovered = false),
-                  child: GestureDetector(
-                    onTap: widget.onBackToNotes,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      curve: Curves.easeOutCubic,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isMobile ? 8 : 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _isBackHovered
-                            ? (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.12))
-                            : (isLight ? Colors.black.withValues(alpha: 0.03) : Colors.white.withValues(alpha: 0.05)),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: _isBackHovered
-                              ? MoscaroTokens.auroraBlue.withValues(alpha: 0.5)
-                              : (isLight ? Colors.black12 : Colors.white12),
-                          width: 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SvgIcon(
-                            assetName: 'arrow_left',
-                            size: 13,
-                            color: _isBackHovered ? MoscaroTokens.auroraBlue : textPrimary,
-                          ),
-                          if (!isMobile || screenWidth > 380) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              'Voltar',
-                              style: TextStyle(
-                                color: _isBackHovered ? MoscaroTokens.auroraBlue : textPrimary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.2,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                SizedBox(
+                  height: 32,
+                  child: MoscaroLiquidButton(
+                    onPressed: widget.onBackToNotes,
+                    iconName: 'arrow_left',
+                    label: (!isMobile || screenWidth > 380) ? 'Voltar' : null,
+                    iconSize: 13,
+                    fontSize: 12,
+                    height: 32,
+                    borderRadius: MoscaroTokens.radiusButton,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isMobile ? 10 : 12,
+                      vertical: 0,
                     ),
                   ),
                 ),
 
                 // 2. Divisor Vertical Sutil
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: Container(
                     width: 1,
+                    height: 14,
                     color: dividerColor,
                   ),
                 ),
@@ -183,81 +156,114 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
                         controller: _scrollController,
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: SettingsCategory.values.map((category) {
-                            final isSelected = widget.activeCategory == category;
-                            final isHovered = _hoveredCategory == category;
+                        child: Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: SettingsCategory.values.map((category) {
+                              final isSelected = widget.activeCategory == category;
+                              final isHovered = _hoveredCategory == category;
+
+                              final tabContent = Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  SvgIcon(
+                                    assetName: category.iconName,
+                                    size: 13,
+                                    color: isSelected
+                                        ? themeAccent
+                                        : (isHovered ? textPrimary : textSecondary),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    category.label,
+                                    style: TextStyle(
+                                      color: isSelected
+                                          ? (isLight ? themeAccent : textPrimary)
+                                          : (isHovered ? textPrimary : textSecondary),
+                                      fontSize: 12,
+                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                      letterSpacing: 0.1,
+                                    ),
+                                    strutStyle: const StrutStyle(
+                                      fontSize: 12,
+                                      height: 1.0,
+                                      leading: 0,
+                                      forceStrutHeight: true,
+                                    ),
+                                    textHeightBehavior: const TextHeightBehavior(
+                                      applyHeightToFirstAscent: false,
+                                      applyHeightToLastDescent: false,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
 
                             return MouseRegion(
                               key: _categoryKeys[category],
+                              cursor: SystemMouseCursors.click,
                               onEnter: (_) => setState(() => _hoveredCategory = category),
                               onExit: (_) => setState(() => _hoveredCategory = null),
                               child: GestureDetector(
                                 onTap: () => widget.onSelectCategory(category),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  curve: Curves.easeOutCubic,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? (isLight ? MoscaroTokens.auroraBlue.withValues(alpha: 0.15) : MoscaroTokens.auroraBlue.withValues(alpha: 0.20))
-                                        : (isHovered
-                                            ? (isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.08))
-                                            : Colors.transparent),
-                                    gradient: isSelected
-                                        ? LinearGradient(
-                                            colors: [
-                                              MoscaroTokens.auroraBlue.withValues(alpha: isLight ? 0.18 : 0.25),
-                                              MoscaroTokens.auroraPurple.withValues(alpha: isLight ? 0.10 : 0.15),
-                                            ],
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                                  child: SizedBox(
+                                    height: 32,
+                                    child: (isSelected && useLiquid)
+                                        ? Builder(
+                                            builder: (innerCtx) {
+                                              final resolved =
+                                                  MoscaroGlassQuality
+                                                      .resolveNestedLayer(
+                                                innerCtx,
+                                                MoscaroGlassPreset.activeLens(
+                                                  tintColor: themeAccent,
+                                                ),
+                                              );
+                                              return AdaptiveGlass(
+                                                useOwnLayer:
+                                                    resolved.useOwnLayer,
+                                                allowElevation:
+                                                    resolved.allowElevation,
+                                                shape: const LiquidRoundedSuperellipse(
+                                                  borderRadius:
+                                                      MoscaroTokens.radiusButton,
+                                                ),
+                                                settings: resolved.settings,
+                                                quality:
+                                                    MoscaroGlassQuality.current,
+                                                child: Center(child: tabContent),
+                                              );
+                                            },
                                           )
-                                        : null,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? MoscaroTokens.auroraBlue.withValues(alpha: isLight ? 0.6 : 0.85)
-                                          : (isHovered
-                                              ? (isLight ? Colors.black12 : Colors.white24)
-                                              : Colors.transparent),
-                                      width: isSelected ? 1.3 : 1.0,
-                                    ),
-                                    boxShadow: isSelected
-                                        ? [
-                                            BoxShadow(
-                                              color: MoscaroTokens.auroraBlue.withValues(alpha: 0.20),
-                                              blurRadius: 8,
-                                              spreadRadius: -2,
+                                        : AnimatedContainer(
+                                            duration: const Duration(milliseconds: 200),
+                                            curve: Curves.easeOutCubic,
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? themeAccent.withValues(alpha: isLight ? 0.15 : 0.20)
+                                                  : (isHovered
+                                                      ? (isLight
+                                                          ? Colors.black.withValues(alpha: 0.05)
+                                                          : Colors.white.withValues(alpha: 0.08))
+                                                      : Colors.transparent),
+                                              borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? themeAccent.withValues(alpha: isLight ? 0.6 : 0.85)
+                                                    : (isHovered
+                                                        ? (isLight ? Colors.black12 : Colors.white24)
+                                                        : Colors.transparent),
+                                                width: isSelected ? 1.2 : 1.0,
+                                              ),
                                             ),
-                                          ]
-                                        : [],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SvgIcon(
-                                        assetName: category.iconName,
-                                        size: 13,
-                                        color: isSelected
-                                            ? MoscaroTokens.auroraBlue
-                                            : (isHovered ? textPrimary : textSecondary),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Text(
-                                        category.label,
-                                        style: TextStyle(
-                                          color: isSelected
-                                              ? (isLight ? MoscaroTokens.auroraBlue : textPrimary)
-                                              : (isHovered ? textPrimary : textSecondary),
-                                          fontSize: 12,
-                                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                          letterSpacing: 0.1,
-                                        ),
-                                      ),
-                                    ],
+                                            child: Center(child: tabContent),
+                                          ),
                                   ),
                                 ),
                               ),
@@ -266,6 +272,7 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
                         ),
                       ),
                     ),
+                  ),
                   ),
                 ),
               ],

@@ -1,10 +1,9 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_liquid_button.dart';
 import 'moscaro_sleek_scrollbar.dart';
-import 'svg_icon.dart';
 
 enum CardTypePreset {
   generalMarkdownLatex,
@@ -14,7 +13,7 @@ enum CardTypePreset {
   table,
 }
 
-/// Sub-Barra de Criação de Cards no Canvas (100% Moscaro Glass).
+/// Sub-Barra de Criação de Cards no Canvas (100% Moscaro Liquid Glass).
 class CardsSubBar extends StatelessWidget {
   final bool isVisible;
   final CardTypePreset? activePreset;
@@ -36,13 +35,7 @@ class CardsSubBar extends StatelessWidget {
     return ListenableBuilder(
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
-        final isLight = MoscaroTokens.isLight;
         final themeAccent = MoscaroThemeController.instance.currentTheme.accentPrimary;
-        final textPrimary = MoscaroTokens.textPrimary;
-        final glassTint = MoscaroTokens.glassTint;
-        final blur = (MoscaroTokens.enableSubBarsBlur && MoscaroTokens.blurSigma > 0)
-            ? MoscaroTokens.blurSigma
-            : 0.0;
 
         final items = [
           {
@@ -80,99 +73,55 @@ class CardsSubBar extends StatelessWidget {
         final isHorizontal = direction == Axis.horizontal;
 
         Widget content = Container(
-          height: isHorizontal ? 32 : null,
-          width: isHorizontal ? null : 32,
+          height: isHorizontal ? 34 : null,
+          width: isHorizontal ? null : 34,
           padding: isHorizontal
-              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-              : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-          decoration: BoxDecoration(
-            color: isLight
-                ? const Color(0xFFF8FAFC).withValues(alpha: 0.92)
-                : glassTint,
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            border: Border.all(
-              color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-              width: 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
+              ? const EdgeInsets.symmetric(horizontal: 5, vertical: 3)
+              : const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
           child: MoscaroSleekScrollbar(
             scrollDirection: direction,
             thumbVisibility: false,
             child: SingleChildScrollView(
               scrollDirection: direction,
-            child: Flex(
-              direction: direction,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final item in items) ...[
-                  Builder(
-                    builder: (ctx) {
-                      final preset = item['preset'] as CardTypePreset;
-                      final isSel = activePreset == preset;
-                      final isMobile = MediaQuery.sizeOf(ctx).width < 600;
+              child: Flex(
+                direction: direction,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in items) ...[
+                    Builder(
+                      builder: (ctx) {
+                        final preset = item['preset'] as CardTypePreset;
+                        final isSel = activePreset == preset;
+                        final isMobile = MediaQuery.sizeOf(ctx).width < 600;
+                        final String labelText = isMobile
+                            ? (item['label'] as String)
+                                .replaceAll('Card de ', '')
+                                .replaceAll('Card ', '')
+                            : item['label'] as String;
 
-                      return Tooltip(
-                        message: '${item['label']}\n${item['desc']}\nClique no canvas para inserir.',
-                        child: InkWell(
-                          onTap: () => onSelectPreset(preset),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: isHorizontal
-                                ? EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: 2)
-                                : const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: isSel
-                                  ? themeAccent.withValues(alpha: 0.18)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: isSel ? themeAccent : Colors.transparent,
-                                width: 1.0,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SvgIcon(
-                                  name: item['icon'] as String,
-                                  size: 14,
-                                  color: isSel ? themeAccent : textPrimary,
-                                ),
-                                if (isHorizontal) ...[
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    isMobile
-                                        ? (item['label'] as String).replaceAll('Card de ', '').replaceAll('Card ', '')
-                                        : item['label'] as String,
-                                    style: TextStyle(
-                                      color: isSel ? themeAccent : textPrimary,
-                                      fontSize: isMobile ? 10 : 11,
-                                      fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  if (item != items.last)
-                    SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+                        return MoscaroLiquidButton(
+                          onPressed: () => onSelectPreset(preset),
+                          isSelected: isSel,
+                          accentColor: themeAccent,
+                          iconName: item['icon'] as String,
+                          label: isHorizontal ? labelText : null,
+                          iconSize: 13.5,
+                          fontSize: isMobile ? 10.0 : 11.0,
+                          tooltip: '${item['label']}\n${item['desc']}\nClique no canvas para inserir.',
+                          padding: isHorizontal
+                              ? EdgeInsets.symmetric(horizontal: isMobile ? 6 : 8, vertical: 3)
+                              : const EdgeInsets.all(4),
+                        );
+                      },
+                    ),
+                    if (item != items.last)
+                      SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-          ),
-            );
+        );
 
         return content.moscaroV2(
           borderRadius: MoscaroTokens.radiusPill,

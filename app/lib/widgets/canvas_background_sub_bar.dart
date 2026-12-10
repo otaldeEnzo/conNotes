@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'canvas_dot_grid_painter.dart';
+import 'moscaro_liquid_pill_selector.dart';
 import 'svg_icon.dart';
 
 /// Sub-Barra elegante para alternância do estilo de fundo do canvas (Dot Grid, Isométrico, Pautado, Em Branco).
@@ -26,169 +26,112 @@ class CanvasBackgroundSubBar extends StatelessWidget {
     this.onClose,
   });
 
+  static const _scaleOptions = [
+    MoscaroLiquidPillItem<double>(value: 18.0, label: 'P', tooltip: 'Escala pequena (18px)'),
+    MoscaroLiquidPillItem<double>(value: 28.0, label: 'M', tooltip: 'Escala média (28px)'),
+    MoscaroLiquidPillItem<double>(value: 40.0, label: 'G', tooltip: 'Escala grande (40px)'),
+    MoscaroLiquidPillItem<double>(value: 56.0, label: 'GG', tooltip: 'Escala extra grande (56px)'),
+  ];
+
+  double _nearestScaleValue(double spacing) {
+    double best = _scaleOptions.first.value;
+    double bestDiff = (spacing - best).abs();
+    for (final opt in _scaleOptions) {
+      final diff = (spacing - opt.value).abs();
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = opt.value;
+      }
+    }
+    return best;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
         final theme = MoscaroThemeController.instance.currentTheme;
-        final isLight = MoscaroTokens.isLight;
         final themeAccent = theme.accentPrimary;
-        final textPrimary = MoscaroTokens.textPrimary;
-        final glassTint = MoscaroTokens.glassTint;
-        final blur = (MoscaroTokens.enableSubBarsBlur && MoscaroTokens.blurSigma > 0)
-            ? MoscaroTokens.blurSigma
-            : 0.0;
-
-        final items = [
-          (
-            type: CanvasBackgroundType.dotGrid,
-            label: 'Dot Grid',
-            icon: 'grid',
-            tooltip: 'Grade de Pontos (com Glow reativo ao cursor)',
-          ),
-          (
-            type: CanvasBackgroundType.isometric,
-            label: 'Isométrico',
-            icon: 'cube',
-            tooltip: 'Grade Isométrica (STEM 3D)',
-          ),
-          (
-            type: CanvasBackgroundType.pautado,
-            label: 'Pautado',
-            icon: 'notebook_lines',
-            tooltip: 'Linhas Horizontais (Caderno / Notebook)',
-          ),
-          (
-            type: CanvasBackgroundType.emBranco,
-            label: 'Em Branco',
-            icon: 'blank',
-            tooltip: 'Canvas Limpo (Sem grade)',
-          ),
-        ];
-
         final isHorizontal = direction == Axis.horizontal;
-        final int selectedIdx = items.indexWhere((e) => e.type == currentBackground).clamp(0, items.length - 1);
-        final bool isEconomy = theme.liquidGlassEconomy;
 
-        final segmented = GlassSegmentedControl(
-          segments: [
-            for (final item in items)
-              GlassSegment(
-                label: item.label,
-                icon: SvgIcon(
-                  name: item.icon,
-                  size: 13.0,
-                  color: currentBackground == item.type ? themeAccent : MoscaroTokens.textSecondary,
-                ),
-                semanticLabel: item.tooltip,
-              ),
+        final backgroundSelector = MoscaroLiquidPillSelector<CanvasBackgroundType>(
+          direction: direction,
+          selectedValue: currentBackground,
+          onSelected: onSelectBackground,
+          accentColor: themeAccent,
+          itemExtent: isHorizontal ? 84.0 : 36.0,
+          crossAxisExtent: isHorizontal ? 38.0 : 36.0,
+          iconSize: 13.0,
+          fontSize: 11.0,
+          stackIconAndLabel: true,
+          items: const [
+            MoscaroLiquidPillItem(
+              value: CanvasBackgroundType.dotGrid,
+              label: 'Dot Grid',
+              iconName: 'grid',
+              tooltip: 'Grade de Pontos (com Glow reativo ao cursor)',
+            ),
+            MoscaroLiquidPillItem(
+              value: CanvasBackgroundType.isometric,
+              label: 'Isométrico',
+              iconName: 'cube',
+              tooltip: 'Grade Isométrica (STEM 3D)',
+            ),
+            MoscaroLiquidPillItem(
+              value: CanvasBackgroundType.pautado,
+              label: 'Pautado',
+              iconName: 'notebook_lines',
+              tooltip: 'Linhas Horizontais (Caderno / Notebook)',
+            ),
+            MoscaroLiquidPillItem(
+              value: CanvasBackgroundType.emBranco,
+              label: 'Em Branco',
+              iconName: 'blank',
+              tooltip: 'Canvas Limpo (Sem grade)',
+            ),
           ],
-          selectedIndex: selectedIdx,
-          onSegmentSelected: (idx) => onSelectBackground(items[idx].type),
-          height: isHorizontal ? 38.0 : 36.0,
-          borderRadius: MoscaroTokens.radiusPill,
-          quality: MoscaroGlassQuality.current,
-          useOwnLayer: false,
-          backgroundColor: Colors.transparent,
-          indicatorColor: themeAccent.withValues(alpha: isLight ? 0.18 : 0.22),
-          activeSelectedColor: themeAccent,
-          selectedTextStyle: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: themeAccent,
-          ),
-          unselectedTextStyle: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-            color: textPrimary,
-          ),
-          indicatorExpansion: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-          indicatorJelly: isEconomy
-              ? IndicatorJellyPhysics.disabled
-              : const IndicatorJellyPhysics(
-                  travelStretch: 0.08,
-                  travelStretchDuration: Duration(milliseconds: 190),
-                  travelStretchHold: Duration(milliseconds: 40),
-                  travelStretchRelaxDuration: Duration(milliseconds: 150),
-                  trailingDuration: Duration(milliseconds: 250),
-                  trailingBounce: 0.14,
-                ),
         );
 
-        Widget content = SizedBox(
-          height: isHorizontal ? 40.0 : 38.0,
-          child: Row(
+        final Widget content = Padding(
+          padding: isHorizontal
+              ? const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0)
+              : const EdgeInsets.symmetric(horizontal: 2.0, vertical: 4.0),
+          child: Flex(
+            direction: direction,
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              SizedBox(
-                width: 348.0,
-                child: segmented,
-              ),
+              backgroundSelector,
               if (currentBackground != CanvasBackgroundType.emBranco &&
                   onSelectGridSpacing != null) ...[
-                const SizedBox(width: 6.0),
+                SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
                 Container(
-                  width: 1.0,
-                  height: 16.0,
+                  width: isHorizontal ? 1.0 : 16.0,
+                  height: isHorizontal ? 16.0 : 1.0,
                   color: MoscaroTokens.borderSubtle,
                 ),
-                const SizedBox(width: 6.0),
-                for (final scale in const [
-                  ('P', 18.0, 'Escala pequena (18px)'),
-                  ('M', 28.0, 'Escala media (28px)'),
-                  ('G', 40.0, 'Escala grande (40px)'),
-                  ('GG', 56.0, 'Escala extra grande (56px)'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 2.0),
-                    child: Tooltip(
-                      message: scale.$3,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          onTap: () => onSelectGridSpacing!(scale.$2),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7.0, vertical: 4.0),
-                            decoration: BoxDecoration(
-                              color: (gridSpacing - scale.$2).abs() < 1.0
-                                  ? themeAccent.withValues(alpha: 0.22)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8.0),
-                              border: Border.all(
-                                color: (gridSpacing - scale.$2).abs() < 1.0
-                                    ? themeAccent.withValues(alpha: 0.6)
-                                    : Colors.transparent,
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              scale.$1,
-                              style: TextStyle(
-                                color: (gridSpacing - scale.$2).abs() < 1.0
-                                    ? themeAccent
-                                    : MoscaroTokens.textSecondary,
-                                fontSize: 11.0,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
+                MoscaroLiquidPillSelector<double>(
+                  direction: direction,
+                  selectedValue: _nearestScaleValue(gridSpacing),
+                  onSelected: onSelectGridSpacing!,
+                  accentColor: themeAccent,
+                  itemExtent: isHorizontal ? 30.0 : 28.0,
+                  crossAxisExtent: isHorizontal ? 30.0 : 32.0,
+                  borderRadius: 10.0,
+                  fontSize: 10.5,
+                  items: _scaleOptions,
+                ),
               ],
               if (onClose != null) ...[
-                const SizedBox(width: 4.0),
+                SizedBox(width: isHorizontal ? 4.0 : 0.0, height: isHorizontal ? 0.0 : 4.0),
                 Container(
-                  width: 1.0,
-                  height: 16.0,
+                  width: isHorizontal ? 1.0 : 16.0,
+                  height: isHorizontal ? 16.0 : 1.0,
                   color: MoscaroTokens.borderSubtle,
                 ),
-                const SizedBox(width: 4.0),
+                SizedBox(width: isHorizontal ? 4.0 : 0.0, height: isHorizontal ? 0.0 : 4.0),
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
@@ -216,94 +159,6 @@ class CanvasBackgroundSubBar extends StatelessWidget {
           padding: EdgeInsets.zero,
         );
       },
-    );
-  }
-}
-
-class _BackgroundOptionButton extends StatefulWidget {
-  final ({CanvasBackgroundType type, String label, String icon, String tooltip}) item;
-  final bool isSelected;
-  final Color themeAccent;
-  final Color textPrimary;
-  final VoidCallback onTap;
-
-  const _BackgroundOptionButton({
-    required this.item,
-    required this.isSelected,
-    required this.themeAccent,
-    required this.textPrimary,
-    required this.onTap,
-  });
-
-  @override
-  State<_BackgroundOptionButton> createState() => _BackgroundOptionButtonState();
-}
-
-class _BackgroundOptionButtonState extends State<_BackgroundOptionButton> {
-  bool _isHovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final activeBg = widget.isSelected
-        ? widget.themeAccent.withValues(alpha: 0.18)
-        : (_isHovered ? widget.themeAccent.withValues(alpha: 0.08) : Colors.transparent);
-    final activeBorder = widget.isSelected
-        ? widget.themeAccent.withValues(alpha: 0.55)
-        : (_isHovered ? widget.themeAccent.withValues(alpha: 0.25) : Colors.transparent);
-    final activeTextColor = widget.isSelected ? widget.themeAccent : widget.textPrimary;
-    final activeIconColor = widget.isSelected ? widget.themeAccent : MoscaroTokens.textSecondary;
-
-    return Tooltip(
-      message: widget.item.tooltip,
-      decoration: BoxDecoration(
-        color: MoscaroTokens.glassTint,
-        borderRadius: BorderRadius.circular(8.0),
-        border: Border.all(color: MoscaroTokens.borderGlow, width: 0.8),
-      ),
-      textStyle: TextStyle(
-        fontFamily: 'Inter',
-        fontSize: 11.0,
-        color: widget.textPrimary,
-      ),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
-            decoration: BoxDecoration(
-              color: activeBg,
-              borderRadius: BorderRadius.circular(14.0),
-              border: Border.all(color: activeBorder, width: 0.8),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SvgIcon(
-                  name: widget.item.icon,
-                  size: 13.0,
-                  color: activeIconColor,
-                ),
-                const SizedBox(width: 5.0),
-                Text(
-                  widget.item.label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 11.5,
-                    fontWeight: widget.isSelected ? FontWeight.w600 : FontWeight.w500,
-                    color: activeTextColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

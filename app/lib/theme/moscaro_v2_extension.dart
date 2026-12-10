@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/diagnostics_override_controller.dart';
 import 'moscaro_theme_controller.dart';
+import 'moscaro_glass_preset.dart';
 import 'moscaro_v2_tokens.dart';
 
 /// Helper centralizado para determinar a qualidade de vidro ativa (`GlassQuality`)
@@ -15,6 +16,34 @@ abstract final class MoscaroGlassQuality {
     return activeTheme.liquidGlassEconomy
         ? GlassQuality.standard
         : GlassQuality.premium;
+  }
+
+  /// Resolve settings and layer ownership for nested glass controls so children
+  /// inside `.moscaroV2()` reuse the parent backdrop blur without stacked layers.
+  static ({
+    LiquidGlassSettings settings,
+    bool useOwnLayer,
+    bool allowElevation,
+  }) resolveNestedLayer(
+    BuildContext context,
+    LiquidGlassSettings settings, {
+    bool? useOwnLayerOverride,
+  }) {
+    final inherited =
+        context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
+    final bool avoidsRefraction = inherited?.avoidsRefraction ?? false;
+    final bool ancestorBlur = inherited?.isBlurProvidedByAncestor ?? false;
+    final bool insideGlassContainer = avoidsRefraction || ancestorBlur;
+    final bool ownLayer = useOwnLayerOverride ?? !insideGlassContainer;
+    final bool elevate = !ownLayer && ancestorBlur;
+    final resolvedSettings = (elevate && !avoidsRefraction)
+        ? settings.copyWith(blur: inherited!.settings.blur)
+        : settings;
+    return (
+      settings: resolvedSettings,
+      useOwnLayer: ownLayer,
+      allowElevation: elevate,
+    );
   }
 }
 
@@ -83,63 +112,84 @@ extension MoscaroV2Extension on Widget {
       ),
     ];
 
+    final superellipseShape = RoundedSuperellipseBorder(
+      borderRadius: BorderRadius.circular(borderRadius),
+    );
+
     Widget styledBox = Container(
       padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: useLiquidGlass ? Colors.transparent : effectiveBgColor,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: useLiquidGlass && borderColor == null
-            ? null
-            : Border.all(
+      decoration: useLiquidGlass
+          ? null
+          : BoxDecoration(
+              color: effectiveBgColor,
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
                 color: effectiveBorderColor,
                 width: borderWidth,
               ),
-        boxShadow: useLiquidGlass ? null : (customShadows ?? defaultShadows),
-      ),
+              boxShadow: customShadows ?? defaultShadows,
+            ),
       child: this,
     );
 
     if (computedBlur > 0) {
       if (useLiquidGlass) {
-        final double lgBlur = activeTheme.liquidGlassBlur.clamp(0.0, 25.0);
-        final double lgLens = activeTheme.liquidGlassLens.clamp(0.0, 30.0);
-        final double lgLight = activeTheme.liquidGlassLightStrength.clamp(0.0, 1.0);
-        final bool hasShaderBackdrop = ui.ImageFilter.isShaderFilterSupported;
         final bool hasShadow = customShadows != null || isLight;
-        final Widget glass = AdaptiveGlass(
-              useOwnLayer: useOwnLayer,
-              quality: activeTheme.liquidGlassEconomy
-                  ? GlassQuality.standard
-                  : GlassQuality.premium,
-              allowElevation: false,
-              shape: LiquidRoundedSuperellipse(
-                borderRadius: borderRadius,
+        final Color fgBorderColor = borderColor ??
+            (isLight
+                ? Colors.black.withValues(alpha: 0.09)
+                : Colors.white.withValues(alpha: 0.14));
+        final double fgBorderWidth = borderColor != null ? borderWidth : 1.0;
+
+        final surfaceQuality = activeTheme.liquidGlassEconomy
+            ? GlassQuality.standard
+            : GlassQuality.premium;
+        final surfaceSettings = MoscaroGlassPreset.surface(
+          glassColor: effectiveBgColor,
+          visibility: clampedVisibility,
+        );
+        Widget glass = AdaptiveGlass(
+          useOwnLayer: useOwnLayer,
+          quality: surfaceQuality,
+          allowElevation: false,
+          shape: LiquidRoundedSuperellipse(
+            borderRadius: borderRadius,
+          ),
+          settings: surfaceSettings,
+          child: InheritedLiquidGlass(
+            settings: surfaceSettings,
+            quality: surfaceQuality,
+            isBlurProvidedByAncestor: true,
+            avoidsRefraction: true,
+            child: styledBox,
+          ),
+        );
+
+        // Borda vetorial anti-aliased sobreposta com a mesma geometria superellipse
+        // para superfícies independentes (ou quando borderColor explícita é passada),
+        // preservando a fusão líquida contínua em grupos LiquidGlassBlendGroup (useOwnLayer: false).
+        if (useOwnLayer || borderColor != null) {
+          glass = DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: ShapeDecoration(
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(borderRadius),
+                side: BorderSide(
+                  color: fgBorderColor,
+                  width: fgBorderWidth,
+                ),
               ),
-              settings: LiquidGlassSettings(
-                visibility: clampedVisibility,
-                blur: hasShaderBackdrop
-                    ? (lgBlur * 0.3).clamp(2.0, 5.5)
-                    : (lgBlur * 0.6).clamp(4.0, 12.0),
-                thickness: activeTheme.liquidGlassEconomy
-                    ? 12.0
-                    : lgLens.clamp(18.0, 32.0),
-                glassColor: effectiveBgColor,
-                lightIntensity: lgLight.clamp(0.55, 1.0),
-                ambientStrength: 0.05,
-                ambientRim: 0.0,
-                chromaticAberration: activeTheme.liquidGlassEconomy ? 0.0 : 0.025,
-                refractiveIndex: activeTheme.liquidGlassEconomy ? 1.15 : 1.35,
-                saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
-                bodyMode: GlassBodyMode.clear,
-              ),
-              child: styledBox,
-            );
+            ),
+            child: glass,
+          );
+        }
+
         if (hasShadow) {
           return RepaintBoundary(
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(borderRadius),
-                boxShadow: customShadows ?? defaultShadows,
+              decoration: ShapeDecoration(
+                shape: superellipseShape,
+                shadows: customShadows ?? defaultShadows,
               ),
               child: glass,
             ),

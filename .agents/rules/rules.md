@@ -6,7 +6,8 @@ trigger: always_on
 
 ## 1. Design System Centralizado `moscaro-v2`
 - **Generalização de Estilo**: Nunca defina propriedades visuais manualmente para componentes individuais de forma repetitiva.
-- **Assinatura Universal**: Todo novo elemento de interface (botões normais, botões expansíveis, pílulas de ferramentas, caixas de diálogo, modais, cards, etc) DEVE utilizar a extensão/encapsulador `.moscaroV2()` (ou token equivalente do design system) + caracteristicas do tema ativo.
+- **Assinatura Universal**: Todo novo elemento de interface (botões normais, botões expansíveis, pílulas de ferramentas, caixas de diálogo, modais, cards, etc) DEVE utilizar a extensão/encapsulador `.moscaroV2()` e a fonte única `MoscaroGlassPreset` + características do tema ativo.
+- **Botões Universais em Liquid Glass**: TODOS os botões do programa (independentemente de onde estejam: toolbar, sub-barras, Motor CAS, Configurações, modais, popovers ou cards) DEVEM usar `MoscaroLiquidButton` (ou `MoscaroLiquidPillSelector` para seletores exclusivos), garantindo renderização automática em Liquid Glass sempre que o modo estiver ativo nas configurações.
 - **Características do `moscaro-v2`**:
   - Efeito Glassmorphism com desfoque de fundo limpo (`BackdropFilter`).
   - Bordas finas com brilho sutil e opção de borda animada gradiente estilo **Aurora**.
