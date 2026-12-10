@@ -3797,7 +3797,27 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                             bottomSafeInset: math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
                                 MediaQuery.viewInsetsOf(context).bottom,
                             isSidebarResizing: _isAiSidebarResizingNotifier.value,
-                            isSubBarVisible: isAnySubBarVisible,
+                            isSubBarVisible: (_activeTool == 'pen' && _isPenSubBarVisible) ||
+                                _activeTool == 'select' ||
+                                _activeTool == 'eraser' ||
+                                _activeTool == 'shapes' ||
+                                _isMeasurementSubBarVisible ||
+                                _rulerState.isVisible ||
+                                _protractorState.isVisible,
+                            isSecondarySubBarVisible: _isCardsSubBarVisible,
+                            secondarySubBarBuilder: (context, direction, [orientation]) => CardsSubBar(
+                              key: const ValueKey('cards_sub_bar'),
+                              isVisible: true,
+                              direction: direction,
+                              activePreset: _activeCardPreset,
+                              onSelectPreset: (preset) {
+                                setState(() {
+                                  _activeCardPreset = preset;
+                                  _activeTool = 'card_insert';
+                                  _isCardsSubBarVisible = false;
+                                });
+                              },
+                            ),
                             subBarAnchorOffsetY: activeToolAnchorOffsetY,
                             isGridMenuOpen: _isGridMenuOpen,
                             gridMenuBuilder: (context, [Axis? axis]) => AnimatedSwitcher(
@@ -3838,7 +3858,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               final verticalDirection = effectiveOrientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
                               return Flex(
                                 key: ValueKey(
-                                  'sub_${_activeTool}_${_isPenSubBarVisible}_${_isMeasurementSubBarVisible}_${_isCardsSubBarVisible}',
+                                  'sub_${_activeTool}_${_isPenSubBarVisible}_${_isMeasurementSubBarVisible}',
                                 ),
                                 direction: isH ? Axis.horizontal : Axis.vertical,
                                 textDirection: textDirection,
@@ -3965,21 +3985,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                           }
                                         });
                                         _rulerUpdateNotifier.value++;
-                                      },
-                                    ),
-
-                                  // 5.1 Sub-Barra de Criação de Cards no Canvas
-                                  if (_isCardsSubBarVisible)
-                                    CardsSubBar(
-                                      isVisible: true,
-                                      direction: direction,
-                                      activePreset: _activeCardPreset,
-                                      onSelectPreset: (preset) {
-                                        setState(() {
-                                          _activeCardPreset = preset;
-                                          _activeTool = 'card_insert';
-                                          _isCardsSubBarVisible = false;
-                                        });
                                       },
                                     ),
                                 ],

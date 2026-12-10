@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_theme_controller.dart';
-import '../theme/moscaro_v2_tokens.dart';
-import '../theme/moscaro_v2_extension.dart';
 import 'moscaro_liquid_pill_selector.dart';
 import 'smart_shapes.dart';
+import 'sub_bar_glass_shell.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Sub-Barra Flutuante de Formas Geométricas (Design Moscaro v2).
 /// Contém seletor de categorias principais e suas respectivas sub-formas.
@@ -117,7 +117,7 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
       },
       accentColor: theme.accentPrimary,
       itemExtent: isHorizontal ? 76.0 : 32.0,
-      crossAxisExtent: 32.0,
+      crossAxisExtent: 28.0,
       iconSize: 13.5,
       fontSize: 11.0,
       items: const [
@@ -146,7 +146,7 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
           onSelected: widget.onSelectShape,
           accentColor: theme.accentSecondary,
           itemExtent: isHorizontal ? 78.0 : 32.0,
-          crossAxisExtent: 32.0,
+          crossAxisExtent: 28.0,
           iconSize: 13.0,
           fontSize: 10.5,
           items: _subShapeItems(_activeCategory),
@@ -154,36 +154,30 @@ class _ShapesSubBarState extends State<ShapesSubBar> {
       ),
     );
 
-    final divider = Container(
-      width: isHorizontal ? 1 : 18,
-      height: isHorizontal ? 18 : 1,
-      color: MoscaroTokens.borderSubtle,
-      margin: isHorizontal
-          ? const EdgeInsets.symmetric(horizontal: 5)
-          : const EdgeInsets.symmetric(vertical: 5),
-    );
-
     return AnimatedSize(
       duration: const Duration(milliseconds: 120),
       curve: Curves.easeOutCubic,
-      child: Padding(
-        padding: isHorizontal
-            ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
-            : const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+      child: SubBarGlassShell(
+        isHorizontal: isHorizontal,
         child: Flex(
           direction: widget.direction,
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            categoriesWidget,
-            divider,
-            subShapesWidget,
+            ToolbarRecessedGroup(
+              isHorizontal: isHorizontal,
+              child: categoriesWidget,
+            ),
+            SizedBox(
+              width: isHorizontal ? 5 : 0,
+              height: isHorizontal ? 0 : 5,
+            ),
+            ToolbarRecessedGroup(
+              isHorizontal: isHorizontal,
+              child: subShapesWidget,
+            ),
           ],
         ),
-      ).moscaroV2(
-        borderRadius: MoscaroTokens.radiusPill,
-        padding: EdgeInsets.zero,
-        useOwnLayer: false,
       ),
     );
   }

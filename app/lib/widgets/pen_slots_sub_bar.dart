@@ -5,7 +5,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../controllers/floating_toolbar_dock_controller.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import '../theme/moscaro_v2_extension.dart';
+import 'sub_bar_glass_shell.dart';
+import 'toolbar_recessed_group.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/stem_ink_theme_adapter.dart';
 import 'ink_models.dart';
@@ -214,33 +215,39 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
-    final isLight = MoscaroTokens.isLight;
     final textDirection = widget.orientation == BarOrientation.deg180 ? TextDirection.rtl : TextDirection.ltr;
     final verticalDirection = widget.orientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
 
+    final bool isHorizontal = widget.direction == Axis.horizontal;
     return IgnorePointer(
       ignoring: !widget.isVisible,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 100),
         opacity: widget.isVisible ? 1.0 : 0.0,
-        child: Container(
-              height: widget.direction == Axis.horizontal ? 32 : null,
-              width: widget.direction == Axis.horizontal ? null : 32,
-              padding: widget.direction == Axis.horizontal
-                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-                  : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: SubBarGlassShell(
+          isHorizontal: isHorizontal,
+          enableBlur: MoscaroTokens.enableSubBarsBlur,
+          padding: isHorizontal
+              ? const EdgeInsets.symmetric(horizontal: 5.0, vertical: 2.5)
+              : const EdgeInsets.symmetric(horizontal: 2.5, vertical: 5.0),
+          child: SizedBox(
+            height: isHorizontal ? 32 : null,
+            width: isHorizontal ? null : 32,
+            child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: widget.direction == Axis.horizontal ? 520 : 64,
-                maxHeight: widget.direction == Axis.horizontal ? 64 : 520,
+                maxWidth: isHorizontal ? 520 : 32,
+                maxHeight: isHorizontal ? 32 : 520,
               ),
-              child: Flex(
-                direction: widget.direction,
-                textDirection: textDirection,
-                verticalDirection: verticalDirection,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Carrossel Reordenável (Drag & Drop) de Slots
-                  Flexible(
+            child: Flex(
+              direction: widget.direction,
+              textDirection: textDirection,
+              verticalDirection: verticalDirection,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Carrossel Reordenável (Drag & Drop) de Slots em Poço Rebaixado
+                Flexible(
+                  child: ToolbarRecessedGroup(
+                    isHorizontal: isHorizontal,
                     child: Listener(
                       onPointerSignal: _handlePointerSignal,
                       child: ScrollConfiguration(
@@ -259,60 +266,54 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
                           child: SingleChildScrollView(
                             controller: _scrollController,
                             scrollDirection: widget.direction,
-                          child: Flex(
-                            direction: widget.direction,
-                            textDirection: textDirection,
-                            verticalDirection: verticalDirection,
-                            mainAxisSize: MainAxisSize.min,
-                            children: List.generate(widget.presets.length, (index) {
-                              final preset = widget.presets[index];
-                              final isSelected = preset.id == widget.activePresetId;
+                            child: Flex(
+                              direction: widget.direction,
+                              textDirection: textDirection,
+                              verticalDirection: verticalDirection,
+                              mainAxisSize: MainAxisSize.min,
+                              children: List.generate(widget.presets.length, (index) {
+                                final preset = widget.presets[index];
+                                final isSelected = preset.id == widget.activePresetId;
 
-                              return DragTarget<int>(
-                                onWillAcceptWithDetails: (details) => details.data != index,
-                                onAcceptWithDetails: (details) {
-                                  widget.onReorderSlots(details.data, index);
-                                },
-                                builder: (context, candidateData, rejectedData) {
-                                  return LongPressDraggable<int>(
-                                    data: index,
-                                    feedback: Material(
-                                      color: Colors.transparent,
-                                      child: Opacity(
-                                        opacity: 0.8,
-                                        child: _buildSlotPill(context, preset, true, isGhost: true),
+                                return DragTarget<int>(
+                                  onWillAcceptWithDetails: (details) => details.data != index,
+                                  onAcceptWithDetails: (details) {
+                                    widget.onReorderSlots(details.data, index);
+                                  },
+                                  builder: (context, candidateData, rejectedData) {
+                                    return LongPressDraggable<int>(
+                                      data: index,
+                                      feedback: Material(
+                                        color: Colors.transparent,
+                                        child: Opacity(
+                                          opacity: 0.8,
+                                          child: _buildSlotPill(context, preset, true, isGhost: true),
+                                        ),
                                       ),
-                                    ),
-                                    childWhenDragging: Opacity(
-                                      opacity: 0.3,
+                                      childWhenDragging: Opacity(
+                                        opacity: 0.3,
+                                        child: _buildSlotPill(context, preset, isSelected),
+                                      ),
                                       child: _buildSlotPill(context, preset, isSelected),
-                                    ),
-                                    child: _buildSlotPill(context, preset, isSelected),
-                                  );
-                                },
-                              );
-                            }),
+                                    );
+                                  },
+                                );
+                              }),
+                            ),
                           ),
-                        ),
                         ),
                       ),
                     ),
                   ),
-                  SizedBox(
-                    width: widget.direction == Axis.horizontal ? 4 : 0,
-                    height: widget.direction == Axis.vertical ? 4 : 0,
-                  ),
-                  Container(
-                    width: widget.direction == Axis.horizontal ? 1 : 18,
-                    height: widget.direction == Axis.horizontal ? 18 : 1,
-                    color: isLight ? Colors.black12 : Colors.white24,
-                  ),
-                  SizedBox(
-                    width: widget.direction == Axis.horizontal ? 4 : 0,
-                    height: widget.direction == Axis.vertical ? 4 : 0,
-                  ),
-                  // Botão Adicionar Novo Slot
-                  IconButton(
+                ),
+                SizedBox(
+                  width: isHorizontal ? 5 : 0,
+                  height: isHorizontal ? 0 : 5,
+                ),
+                // Botão Adicionar Novo Slot em Micro-poço
+                ToolbarRecessedGroup(
+                  isHorizontal: isHorizontal,
+                  child: IconButton(
                     icon: SvgIcon(
                       name: 'plus',
                       size: 14,
@@ -320,22 +321,20 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
                     ),
                     onPressed: () {
                       HapticFeedback.selectionClick();
-                      widget.onAddNewSlot?.call();
+                      widget.onAddNewSlot();
                     },
                     tooltip: 'Novo Slot de Caneta',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                   ),
-                ],
-              ),
-            ).moscaroV2(
-              borderRadius: MoscaroTokens.radiusPill,
-              enableBlur: MoscaroTokens.enableSubBarsBlur,
-              useOwnLayer: false,
-              padding: EdgeInsets.zero,
+                ),
+              ],
+            ),
             ),
           ),
-        );
+        ),
+      ),
+    );
   }
 
   Widget _buildSlotPill(BuildContext context, PenSlotPreset preset, bool isSelected, {bool isGhost = false}) {

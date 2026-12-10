@@ -31,8 +31,10 @@ class MovableToolbarContainer extends StatefulWidget {
   final FloatingToolbarDockController dockController;
   final MovableToolbarBuilder toolbarBuilder;
   final Widget Function(BuildContext context, Axis direction, [BarOrientation? orientation])? subBarBuilder;
+  final Widget Function(BuildContext context, Axis direction, [BarOrientation? orientation])? secondarySubBarBuilder;
   final Widget Function(BuildContext context, [Axis? direction])? gridMenuBuilder;
   final bool isSubBarVisible;
+  final bool isSecondarySubBarVisible;
   final bool isGridMenuOpen;
   final double leftSafeInset;
   final double rightSafeInset;
@@ -46,8 +48,10 @@ class MovableToolbarContainer extends StatefulWidget {
     required this.dockController,
     required this.toolbarBuilder,
     this.subBarBuilder,
+    this.secondarySubBarBuilder,
     this.gridMenuBuilder,
     this.isSubBarVisible = false,
+    this.isSecondarySubBarVisible = false,
     this.isGridMenuOpen = false,
     this.leftSafeInset = 12.0,
     this.rightSafeInset = 12.0,
@@ -61,9 +65,18 @@ class MovableToolbarContainer extends StatefulWidget {
   State<MovableToolbarContainer> createState() => _MovableToolbarContainerState();
 }
 
-class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
+class _MovableToolbarContainerState extends State<MovableToolbarContainer>
+    with TickerProviderStateMixin {
   final GlobalKey _clusterKey = GlobalKey();
   final GlobalKey _mainPillKey = GlobalKey();
+  late final AnimationController _splitController;
+  late final AnimationController _secondarySplitController;
+  Widget? _cachedSubBarWidget;
+  Widget? _pendingSubBarWidget;
+  Key? _cachedSubBarKey;
+  bool _wasSubBarVisible = false;
+  Widget? _cachedSecondarySubBarWidget;
+  bool _wasSecondarySubBarVisible = false;
   Size _mainPillSize = const Size(380, 34);
   Size _clusterSize = const Size(380, 38);
   Axis _previousAxis = Axis.horizontal;
@@ -86,7 +99,44 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
   @override
   void initState() {
     super.initState();
+    _splitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 440),
+      reverseDuration: const Duration(milliseconds: 240),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.dismissed && mounted) {
+          if (_pendingSubBarWidget != null) {
+            setState(() {
+              _cachedSubBarWidget = _pendingSubBarWidget;
+              _pendingSubBarWidget = null;
+            });
+            _splitController.forward();
+          } else if (_cachedSubBarWidget != null) {
+            setState(() {
+              _cachedSubBarWidget = null;
+            });
+          }
+        }
+      });
+    _secondarySplitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 440),
+      reverseDuration: const Duration(milliseconds: 280),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.dismissed && mounted && _cachedSecondarySubBarWidget != null) {
+          setState(() {
+            _cachedSecondarySubBarWidget = null;
+          });
+        }
+      });
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureCluster());
+  }
+
+  @override
+  void dispose() {
+    _splitController.dispose();
+    _secondarySplitController.dispose();
+    super.dispose();
   }
 
   @override
@@ -337,9 +387,66 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
         final bool isGrid = gridWidget != null;
 
         final bool showSubBarOrGrid = subBarOrGrid != null && !isEdgeTab;
+        final Key? incomingKey = subBarOrGrid?.key;
+        final bool subBarKeyChanged =
+            showSubBarOrGrid && _wasSubBarVisible && _cachedSubBarKey != null && _cachedSubBarKey != incomingKey;
+
+        final bool isEconomy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+        _splitController.duration = Duration(milliseconds: isEconomy ? 160 : 440);
+        _splitController.reverseDuration = Duration(milliseconds: isEconomy ? 120 : 240);
+
+        if (subBarKeyChanged) {
+          // Troca A -> B: coalescer A para dentro da barra e depois emergir B como nova gota
+          _cachedSubBarKey = incomingKey;
+          _pendingSubBarWidget = subBarOrGrid;
+          if (_splitController.value > 0.0) {
+            _splitController.reverse();
+          } else {
+            _cachedSubBarWidget = _pendingSubBarWidget;
+            _pendingSubBarWidget = null;
+            _splitController.forward();
+          }
+        } else if (_wasSubBarVisible != showSubBarOrGrid) {
+          _wasSubBarVisible = showSubBarOrGrid;
+          _cachedSubBarKey = incomingKey;
+          _pendingSubBarWidget = null;
+          if (showSubBarOrGrid) {
+            _cachedSubBarWidget = subBarOrGrid;
+            _splitController.forward();
+          } else {
+            _splitController.reverse();
+          }
+        } else if (showSubBarOrGrid && _pendingSubBarWidget == null) {
+          // Atualiza props da mesma sub-barra sem reiniciar a animação de gota
+          _cachedSubBarWidget = subBarOrGrid;
+        }
+
+        // Gota secundária independente (ex: CardsSubBar)
+        Widget? secondaryWidget;
+        if (!isEdgeTab && widget.isSecondarySubBarVisible && widget.secondarySubBarBuilder != null) {
+          secondaryWidget = widget.secondarySubBarBuilder!(context, dockState.axis, dockState.orientation);
+        }
+        final bool showSecondary = secondaryWidget != null && !isEdgeTab;
+        _secondarySplitController.duration = Duration(milliseconds: isEconomy ? 160 : 440);
+        _secondarySplitController.reverseDuration = Duration(milliseconds: isEconomy ? 120 : 280);
+        if (_wasSecondarySubBarVisible != showSecondary) {
+          _wasSecondarySubBarVisible = showSecondary;
+          if (showSecondary) {
+            _cachedSecondarySubBarWidget = secondaryWidget;
+            _secondarySplitController.forward();
+          } else {
+            _secondarySplitController.reverse();
+          }
+        } else if (showSecondary) {
+          _cachedSecondarySubBarWidget = secondaryWidget;
+        }
+
+        final Widget? activeOrClosingSubBar = _cachedSubBarWidget ?? (showSubBarOrGrid ? subBarOrGrid : null);
+        final Widget? activeOrClosingSecondary =
+            _cachedSecondarySubBarWidget ?? (showSecondary ? secondaryWidget : null);
         final Offset morphOffset = isHorizontal
-            ? Offset(0.0, flipSubBar ? 58.0 : -58.0)
-            : Offset(flipSubBar ? 58.0 : -58.0, 0.0);
+            ? Offset(0.0, flipSubBar ? 42.0 : -42.0)
+            : Offset(flipSubBar ? 42.0 : -42.0, 0.0);
         final Alignment morphAlign = isHorizontal
             ? (flipSubBar ? Alignment.bottomCenter : Alignment.topCenter)
             : (flipSubBar ? Alignment.centerRight : Alignment.centerLeft);
@@ -349,76 +456,80 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
             : const Duration(milliseconds: 220);
         const animCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
-        final Widget stackContent = Stack(
-          children: [
-            // 1. Ghost Snap Preview composto nas bordas magnéticas (Esquerda, Direita, Base)
-            if (dockState.activeSnapPreviewZone != null)
-              _buildDualCapsuleGhostPreview(
-                zone: dockState.activeSnapPreviewZone!,
-                isSubBarOpen: widget.isSubBarVisible,
-                currentDragPos: clampedPillPos,
-              ),
+        return AnimatedBuilder(
+          animation: Listenable.merge([_splitController, _secondarySplitController]),
+          builder: (context, _) {
+            final double t = _splitController.value;
+            final double moveT = Curves.easeInOutCubic.transform(t);
+            final double blendU = ((t - 0.62) / 0.24).clamp(0.0, 1.0);
+            final double blendSmooth = blendU * blendU * (3.0 - 2.0 * blendU);
+            final double primaryBlend = (activeOrClosingSubBar != null) ? 38.0 * (1.0 - blendSmooth) : 0.0;
 
-            // 2. Toolbar Principal
-            AnimatedPositioned(
-              duration: animDuration,
-              curve: animCurve,
-              left: clampedPillPos.dx,
-              top: clampedPillPos.dy,
-              child: RepaintBoundary(
-                child: IgnorePointer(
-                  ignoring: dockState.isEvadingStroke,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
-                    child: AnimatedScale(
-                      duration: const Duration(milliseconds: 140),
-                      scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
-                      curve: Curves.easeOutCubic,
-                      child: TweenAnimationBuilder<double>(
-                        key: ValueKey('recoil_${showSubBarOrGrid}_${subBarOrGrid?.key}'),
-                        tween: Tween<double>(begin: 0.0, end: 1.0),
-                        duration: Duration(
-                          milliseconds: MoscaroThemeController.instance.currentTheme.liquidGlassEconomy
-                              ? 120
-                              : 280,
-                        ),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, t, child) {
-                          final double recoil = 1.0 - 0.03 * (t * (1.0 - t) * 4.0);
-                          return Transform.scale(scale: recoil, child: child);
-                        },
-                        child: toolbarWidget,
-                      ),
-                    ),
+            final double t2 = _secondarySplitController.value;
+            final double moveT2 = Curves.easeInOutCubic.transform(t2);
+            final double blendU2 = ((t2 - 0.62) / 0.24).clamp(0.0, 1.0);
+            final double blendSmooth2 = blendU2 * blendU2 * (3.0 - 2.0 * blendU2);
+            final double secondaryBlend = (activeOrClosingSecondary != null) ? 38.0 * (1.0 - blendSmooth2) : 0.0;
+
+            final double liveBlend = math.max(primaryBlend, secondaryBlend);
+
+            // Micro-puxão e recuo elástico da barra principal sincronizado com a cisão da gota
+            final double neckTension = (t > 0.0 && t < 0.86)
+                ? math.sin((t / 0.86) * math.pi)
+                : 0.0;
+            final double neckTension2 = (t2 > 0.0 && t2 < 0.86)
+                ? math.sin((t2 / 0.86) * math.pi)
+                : 0.0;
+            final double combinedTension = math.max(neckTension, neckTension2);
+            final Offset mainBarPull = isHorizontal
+                ? Offset(0.0, (flipSubBar ? -2.8 : 2.8) * combinedTension)
+                : Offset((flipSubBar ? -2.8 : 2.8) * combinedTension, 0.0);
+            final double mainBarScale = 1.0 - 0.022 * combinedTension;
+
+            // Deformação anisotrópica da gota primária
+            final double stretch = neckTension * 0.14;
+            final double squeeze = neckTension * 0.05;
+            final double baseScale = 0.55 + 0.45 * moveT;
+            final double subScaleX = isHorizontal
+                ? (baseScale - squeeze).clamp(0.45, 1.15)
+                : (baseScale + stretch).clamp(0.45, 1.18);
+            final double subScaleY = isHorizontal
+                ? (baseScale + stretch).clamp(0.45, 1.18)
+                : (baseScale - squeeze).clamp(0.45, 1.15);
+            final double subOpacity = (t / 0.10).clamp(0.0, 1.0);
+
+            // Deformação anisotrópica da gota secundária independente
+            final double stretch2 = neckTension2 * 0.14;
+            final double squeeze2 = neckTension2 * 0.05;
+            final double baseScale2 = 0.55 + 0.45 * moveT2;
+            final double sub2ScaleX = isHorizontal
+                ? (baseScale2 - squeeze2).clamp(0.45, 1.15)
+                : (baseScale2 + stretch2).clamp(0.45, 1.18);
+            final double sub2ScaleY = isHorizontal
+                ? (baseScale2 + stretch2).clamp(0.45, 1.18)
+                : (baseScale2 - squeeze2).clamp(0.45, 1.15);
+            final double sub2Opacity = (t2 / 0.10).clamp(0.0, 1.0);
+            final double secondaryStackOffset =
+                (activeOrClosingSubBar != null ? 50.0 * moveT : 0.0);
+
+            final Widget stackContent = Stack(
+              children: [
+                // 1. Ghost Snap Preview composto nas bordas magnéticas (Esquerda, Direita, Base)
+                if (dockState.activeSnapPreviewZone != null)
+                  _buildDualCapsuleGhostPreview(
+                    zone: dockState.activeSnapPreviewZone!,
+                    isSubBarOpen: widget.isSubBarVisible || widget.isSecondarySubBarVisible,
+                    currentDragPos: clampedPillPos,
                   ),
-                ),
-              ),
-            ),
 
-            // 3. Sub-Barra Ativa / Grid Menu Acoplado com Morph Líquido e Hit-Test Independente
-            // Usa exclusivamente `left` + `top` + `FractionalTranslation` (nunca alterna `right`/`bottom`
-            // entre null e valor no AnimatedPositioned, evitando sobreposição ao alternar eixo).
-            AnimatedPositioned(
-              duration: animDuration,
-              curve: animCurve,
-              left: isHorizontal
-                  ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
-                  : (flipSubBar
-                      ? (clampedPillPos.dx - 6.0)
-                      : (clampedPillPos.dx + _mainPillSize.width + 6.0)),
-              top: isHorizontal
-                  ? (flipSubBar
-                      ? (clampedPillPos.dy - 6.0)
-                      : (clampedPillPos.dy + _mainPillSize.height + 6.0))
-                  : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0))),
-              child: FractionalTranslation(
-                translation: isHorizontal
-                    ? Offset(-0.5, flipSubBar ? -1.0 : 0.0)
-                    : Offset(flipSubBar ? -1.0 : 0.0, isGrid ? 0.0 : -0.5),
-                child: RepaintBoundary(
+                // 2. Toolbar Principal (sem RepaintBoundary interno para o LiquidGlassBlendGroup ler a geometria ao vivo)
+                AnimatedPositioned(
+                  duration: animDuration,
+                  curve: animCurve,
+                  left: clampedPillPos.dx + mainBarPull.dx,
+                  top: clampedPillPos.dy + mainBarPull.dy,
                   child: IgnorePointer(
-                    ignoring: !showSubBarOrGrid || dockState.isEvadingStroke,
+                    ignoring: dockState.isEvadingStroke,
                     child: AnimatedOpacity(
                       duration: const Duration(milliseconds: 120),
                       opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
@@ -426,66 +537,120 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer> {
                         duration: const Duration(milliseconds: 140),
                         scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                         curve: Curves.easeOutCubic,
-                        child: Container(
-                          key: _clusterKey,
-                          child: AnimatedSwitcher(
-                            duration: Duration(
-                              milliseconds: MoscaroThemeController.instance.currentTheme.liquidGlassEconomy
-                                  ? 140
-                                  : 420,
-                            ),
-                            switchInCurve: Curves.easeOutBack,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) {
-                              return AnimatedBuilder(
-                                animation: animation,
-                                builder: (context, innerChild) {
-                                  final double v = animation.value;
-                                  // Mantém a sub-barra invisível enquanto ainda sobrepõe a barra principal
-                                  // (v <= 0.32) e aplica fade-in/out quadrático suave ao emergir/recolher.
-                                  final double fadeT = ((v - 0.32) / 0.68).clamp(0.0, 1.0);
-                                  final double easedOpacity = fadeT * fadeT;
-                                  return Transform.translate(
-                                    offset: morphOffset * (1.0 - v),
-                                    child: Transform.scale(
-                                      scale: 0.35 + 0.65 * v,
-                                      alignment: morphAlign,
-                                      child: Opacity(
-                                        opacity: easedOpacity,
-                                        child: innerChild,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: child,
-                              );
-                            },
-                            child: showSubBarOrGrid
-                                ? subBarOrGrid
-                                : const SizedBox.shrink(key: ValueKey('sub_bar_empty')),
-                          ),
+                        child: Transform.scale(
+                          scale: mainBarScale,
+                          child: toolbarWidget,
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        );
 
-        if (MoscaroGlassQuality.current == GlassQuality.premium) {
-          return RepaintBoundary(
-            child: LiquidGlassLayer(
-              settings: MoscaroGlassPreset.surface(),
-              child: LiquidGlassBlendGroup(
-                blend: 22.0,
-                child: stackContent,
-              ),
-            ),
-          );
-        }
-        return stackContent;
+                // 3. Gota Primária (Sub-Barra de Ferramenta / Grid Menu)
+                if (activeOrClosingSubBar != null && !isEdgeTab)
+                  Positioned(
+                    left: (isHorizontal
+                            ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                            : (flipSubBar
+                                ? (clampedPillPos.dx - 10.0)
+                                : (clampedPillPos.dx + _mainPillSize.width + 10.0))) +
+                        (morphOffset.dx * (1.0 - moveT)),
+                    top: (isHorizontal
+                            ? (flipSubBar
+                                ? (clampedPillPos.dy - 10.0)
+                                : (clampedPillPos.dy + _mainPillSize.height + 10.0))
+                            : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0)))) +
+                        (morphOffset.dy * (1.0 - moveT)),
+                    child: FractionalTranslation(
+                      translation: isHorizontal
+                          ? Offset(-0.5, flipSubBar ? -1.0 : 0.0)
+                          : Offset(flipSubBar ? -1.0 : 0.0, isGrid ? 0.0 : -0.5),
+                      child: IgnorePointer(
+                        ignoring: !showSubBarOrGrid || _pendingSubBarWidget != null || dockState.isEvadingStroke,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 120),
+                          opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 140),
+                            scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
+                            curve: Curves.easeOutCubic,
+                            child: Transform.scale(
+                              scaleX: subScaleX,
+                              scaleY: subScaleY,
+                              alignment: morphAlign,
+                              child: Opacity(
+                                opacity: subOpacity,
+                                child: Container(
+                                  key: _clusterKey,
+                                  child: activeOrClosingSubBar,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // 4. Gota Secundária Independente (ex: CardsSubBar)
+                if (activeOrClosingSecondary != null && !isEdgeTab)
+                  Positioned(
+                    left: (isHorizontal
+                            ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                            : (flipSubBar
+                                ? (clampedPillPos.dx - 10.0 - secondaryStackOffset)
+                                : (clampedPillPos.dx + _mainPillSize.width + 10.0 + secondaryStackOffset))) +
+                        (morphOffset.dx * (1.0 - moveT2)),
+                    top: (isHorizontal
+                            ? (flipSubBar
+                                ? (clampedPillPos.dy - 10.0 - secondaryStackOffset)
+                                : (clampedPillPos.dy + _mainPillSize.height + 10.0 + secondaryStackOffset))
+                            : (clampedPillPos.dy + (_mainPillSize.height / 2.0))) +
+                        (morphOffset.dy * (1.0 - moveT2)),
+                    child: FractionalTranslation(
+                      translation: isHorizontal
+                          ? Offset(-0.5, flipSubBar ? -1.0 : 0.0)
+                          : Offset(flipSubBar ? -1.0 : 0.0, -0.5),
+                      child: IgnorePointer(
+                        ignoring: !showSecondary || dockState.isEvadingStroke,
+                        child: AnimatedOpacity(
+                          duration: const Duration(milliseconds: 120),
+                          opacity: dockState.isEvadingStroke ? 0.18 : 1.0,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 140),
+                            scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
+                            curve: Curves.easeOutCubic,
+                            child: Transform.scale(
+                              scaleX: sub2ScaleX,
+                              scaleY: sub2ScaleY,
+                              alignment: morphAlign,
+                              child: Opacity(
+                                opacity: sub2Opacity,
+                                child: activeOrClosingSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+
+            if (MoscaroGlassQuality.current == GlassQuality.premium) {
+              return RepaintBoundary(
+                child: LiquidGlassLayer(
+                  settings: MoscaroGlassPreset.surface(),
+                  child: LiquidGlassBlendGroup(
+                    blend: liveBlend,
+                    child: stackContent,
+                  ),
+                ),
+              );
+            }
+            return stackContent;
+          },
+        );
       },
     );
       },

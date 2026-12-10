@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'canvas_dot_grid_painter.dart';
 import 'moscaro_liquid_pill_selector.dart';
+import 'sub_bar_glass_shell.dart';
 import 'svg_icon.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Sub-Barra elegante para alternância do estilo de fundo do canvas (Dot Grid, Isométrico, Pautado, Em Branco).
 /// Segue 100% o Design System Moscaro v2 (Liquid Glass, SVG puro, sem blocos monolíticos).
@@ -60,10 +61,10 @@ class CanvasBackgroundSubBar extends StatelessWidget {
           selectedValue: currentBackground,
           onSelected: onSelectBackground,
           accentColor: themeAccent,
-          itemExtent: isHorizontal ? 84.0 : 36.0,
-          crossAxisExtent: isHorizontal ? 38.0 : 36.0,
-          iconSize: 13.0,
-          fontSize: 11.0,
+          itemExtent: isHorizontal ? 84.0 : 34.0,
+          crossAxisExtent: isHorizontal ? 34.0 : 34.0,
+          iconSize: 12.5,
+          fontSize: 10.5,
           stackIconAndLabel: true,
           items: const [
             MoscaroLiquidPillItem(
@@ -93,10 +94,9 @@ class CanvasBackgroundSubBar extends StatelessWidget {
           ],
         );
 
-        final Widget content = Padding(
-          padding: isHorizontal
-              ? const EdgeInsets.symmetric(horizontal: 4.0, vertical: 2.0)
-              : const EdgeInsets.symmetric(horizontal: 2.0, vertical: 4.0),
+        return SubBarGlassShell(
+          isHorizontal: isHorizontal,
+          enableBlur: MoscaroTokens.enableSubBarsBlur,
           child: Flex(
             direction: direction,
             mainAxisSize: MainAxisSize.min,
@@ -106,43 +106,37 @@ class CanvasBackgroundSubBar extends StatelessWidget {
               if (currentBackground != CanvasBackgroundType.emBranco &&
                   onSelectGridSpacing != null) ...[
                 SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
-                Container(
-                  width: isHorizontal ? 1.0 : 16.0,
-                  height: isHorizontal ? 16.0 : 1.0,
-                  color: MoscaroTokens.borderSubtle,
-                ),
-                SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
-                MoscaroLiquidPillSelector<double>(
-                  direction: direction,
-                  selectedValue: _nearestScaleValue(gridSpacing),
-                  onSelected: onSelectGridSpacing!,
-                  accentColor: themeAccent,
-                  itemExtent: isHorizontal ? 30.0 : 28.0,
-                  crossAxisExtent: isHorizontal ? 30.0 : 32.0,
-                  borderRadius: 10.0,
-                  fontSize: 10.5,
-                  items: _scaleOptions,
+                ToolbarRecessedGroup(
+                  isHorizontal: isHorizontal,
+                  child: MoscaroLiquidPillSelector<double>(
+                    direction: direction,
+                    selectedValue: _nearestScaleValue(gridSpacing),
+                    onSelected: onSelectGridSpacing!,
+                    accentColor: themeAccent,
+                    itemExtent: isHorizontal ? 30.0 : 28.0,
+                    crossAxisExtent: isHorizontal ? 30.0 : 32.0,
+                    borderRadius: 10.0,
+                    fontSize: 10.5,
+                    items: _scaleOptions,
+                  ),
                 ),
               ],
               if (onClose != null) ...[
-                SizedBox(width: isHorizontal ? 4.0 : 0.0, height: isHorizontal ? 0.0 : 4.0),
-                Container(
-                  width: isHorizontal ? 1.0 : 16.0,
-                  height: isHorizontal ? 16.0 : 1.0,
-                  color: MoscaroTokens.borderSubtle,
-                ),
-                SizedBox(width: isHorizontal ? 4.0 : 0.0, height: isHorizontal ? 0.0 : 4.0),
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onClose,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4.0),
-                      child: SvgIcon(
-                        name: 'close',
-                        size: 12.0,
-                        color: MoscaroTokens.textSecondary,
+                SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
+                ToolbarRecessedGroup(
+                  isHorizontal: isHorizontal,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onClose,
+                      child: Padding(
+                        padding: const EdgeInsets.all(5.0),
+                        child: SvgIcon(
+                          name: 'close',
+                          size: 12.0,
+                          color: MoscaroTokens.textSecondary,
+                        ),
                       ),
                     ),
                   ),
@@ -150,13 +144,6 @@ class CanvasBackgroundSubBar extends StatelessWidget {
               ],
             ],
           ),
-        );
-
-        return content.moscaroV2(
-          borderRadius: MoscaroTokens.radiusPill,
-          enableBlur: MoscaroTokens.enableSubBarsBlur,
-          useOwnLayer: false,
-          padding: EdgeInsets.zero,
         );
       },
     );

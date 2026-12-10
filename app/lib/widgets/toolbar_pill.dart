@@ -13,6 +13,7 @@ import 'svg_icon.dart';
 import 'ink_models.dart';
 import 'selection_models.dart';
 import 'scrubbable_action_wrapper.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Pílula Flutuante Principal contendo Desfazer, Refazer, Caneta Ativa, Borracha, Grid e IA.
 class ToolbarPill extends StatefulWidget {
@@ -383,30 +384,41 @@ class _ToolbarPillState extends State<ToolbarPill> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // 1. Desfazer (Undo)
-              _ToolbarActionButton(
-                assetName: 'undo',
-                tooltip: 'Desfazer (Ctrl + Z)',
-                onPressed: widget.onUndo,
-                isEnabled: widget.canUndo,
-                iconSize: undoRedoIconSize,
+              // Grupo 1: Histórico (Desfazer / Refazer)
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                child: Flex(
+                  direction: orientation.axis,
+                  textDirection: textDirection,
+                  verticalDirection: verticalDirection,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _ToolbarActionButton(
+                      assetName: 'undo',
+                      tooltip: 'Desfazer (Ctrl + Z)',
+                      onPressed: widget.onUndo,
+                      isEnabled: widget.canUndo,
+                      iconSize: undoRedoIconSize,
+                    ),
+                    buildGap(2),
+                    _ToolbarActionButton(
+                      assetName: 'redo',
+                      tooltip: 'Refazer (Ctrl + Y)',
+                      onPressed: widget.onRedo,
+                      isEnabled: widget.canRedo,
+                      iconSize: undoRedoIconSize,
+                    ),
+                  ],
+                ),
               ),
-              buildGap(2),
+              buildGap(5),
 
-              // 2. Refazer (Redo)
-              _ToolbarActionButton(
-                assetName: 'redo',
-                tooltip: 'Refazer (Ctrl + Y)',
-                onPressed: widget.onRedo,
-                isEnabled: widget.canRedo,
-                iconSize: undoRedoIconSize,
-              ),
-              buildGap(4),
-              buildDivider(),
-              buildGap(6),
-
-              // 3 a 4.3: Ferramentas Principais com Lente Deslizante Liquid Glass Real (acima dos ícones)
-              TweenAnimationBuilder<Color?>(
+              // Grupo 2: Ferramentas de Traço com Lente Deslizante Liquid Glass Real
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                activeGlowColor: activeToolIdx >= 0 ? activeToolColor : null,
+                child: TweenAnimationBuilder<Color?>(
                 tween: ColorTween(end: activeToolColor),
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
@@ -492,7 +504,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
                                   curve: Curves.easeOutCubic,
                                   builder: (context, pulseProgress, _) {
                                     final double wave = pulseProgress * (1.0 - pulseProgress) * 4.0;
-                                    final double liveThickness = (0.80 + 0.20 * wave).clamp(0.0, 1.0);
+                                    final double liveThickness = (0.35 * wave).clamp(0.0, 1.0);
                                     return Stack(
                                       children: [
                                         AnimatedGlassIndicator(
@@ -528,62 +540,72 @@ class _ToolbarPillState extends State<ToolbarPill> {
                   );
                 },
               ),
-              buildGap(4),
-
-              // 5. Régua & Transferidor STEM (SVG)
-              _ToolbarActionButton(
-                assetName: 'ruler',
-                tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
-                onPressed: widget.onToggleRuler,
-                iconSize: iconSize,
-                customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
               ),
-              buildGap(4),
+              buildGap(5),
 
-              // 5.1 Inserir Cards no Canvas (Card STEM)
-              _ToolbarActionButton(
-                assetName: 'card',
-                tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
-                onPressed: widget.onToggleCards,
-                iconSize: iconSize,
-                customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
-              ),
-              buildGap(4),
+              // Grupo 3: Utilitários, CAS, Grid e IA
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                child: Flex(
+                  direction: orientation.axis,
+                  textDirection: textDirection,
+                  verticalDirection: verticalDirection,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    // 5. Régua & Transferidor STEM (SVG)
+                    _ToolbarActionButton(
+                      assetName: 'ruler',
+                      tooltip: 'Instrumentos de Medição STEM (Régua / Transferidor)',
+                      onPressed: widget.onToggleRuler,
+                      iconSize: iconSize,
+                      customActiveColor: widget.isRulerActive ? theme.accentPrimary : null,
+                    ),
+                    buildGap(3),
 
-              // 5.2 Motor CAS Local (Selecao Matematica no Canvas)
-              _ToolbarActionButton(
-                assetName: 'cas_math',
-                tooltip: 'Motor CAS Local (Ctrl + M)',
-                onPressed: widget.onToggleCasMath,
-                iconSize: iconSize,
-                customActiveColor: widget.isCasMathActive ? theme.accentPrimary : null,
-              ),
-              buildGap(4),
-              buildDivider(),
-              buildGap(6),
+                    // 5.1 Inserir Cards no Canvas (Card STEM)
+                    _ToolbarActionButton(
+                      assetName: 'card',
+                      tooltip: 'Inserir Cards (Texto, Markdown, LaTeX, Mermaid)',
+                      onPressed: widget.onToggleCards,
+                      iconSize: iconSize,
+                      customActiveColor: widget.isCardsActive ? theme.accentPrimary : null,
+                    ),
+                    buildGap(3),
 
-              // 6. Grid / Fundo (SVG)
-              _ToolbarActionButton(
-                assetName: 'grid',
-                tooltip: 'Fundo do Canvas',
-                onPressed: widget.onToggleGridMenu,
-                iconSize: iconSize,
-                customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
-                rotateWhenActive: true,
-              ),
-              buildGap(4),
-              buildDivider(),
-              buildGap(6),
+                    // 5.2 Motor CAS Local (Selecao Matematica no Canvas)
+                    _ToolbarActionButton(
+                      assetName: 'cas_math',
+                      tooltip: 'Motor CAS Local (Ctrl + M)',
+                      onPressed: widget.onToggleCasMath,
+                      iconSize: iconSize,
+                      customActiveColor: widget.isCasMathActive ? theme.accentPrimary : null,
+                    ),
+                    buildGap(3),
 
-              // 7. Botão IA (SVG)
-              TapRegion(
-                groupId: 'ai_sidebar_region',
-                child: _ToolbarActionButton(
-                  assetName: 'ai',
-                  tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
-                  onPressed: widget.onToggleAI,
-                  iconSize: iconSize,
-                  customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+                    // 6. Grid / Fundo (SVG)
+                    _ToolbarActionButton(
+                      assetName: 'grid',
+                      tooltip: 'Fundo do Canvas',
+                      onPressed: widget.onToggleGridMenu,
+                      iconSize: iconSize,
+                      customActiveColor: widget.isGridMenuOpen ? theme.accentPrimary : null,
+                      rotateWhenActive: true,
+                    ),
+                    buildGap(3),
+
+                    // 7. Botão IA (SVG)
+                    TapRegion(
+                      groupId: 'ai_sidebar_region',
+                      child: _ToolbarActionButton(
+                        assetName: 'ai',
+                        tooltip: widget.isAIOpen ? 'Fechar IA' : 'Assistente STEM IA',
+                        onPressed: widget.onToggleAI,
+                        iconSize: iconSize,
+                        customActiveColor: widget.isAIOpen ? MoscaroTokens.auroraPurple : null,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -596,27 +618,43 @@ class _ToolbarPillState extends State<ToolbarPill> {
       duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutBack,
       alignment: Alignment.center,
-      child: Flex(
-        direction: orientation.axis,
-        textDirection: textDirection,
-        verticalDirection: verticalDirection,
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          dragGrip,
-          buildGap(3),
-          buildDivider(),
-          buildGap(3),
-          actionPod,
-        ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.white.withValues(alpha: isLight ? 0.10 : 0.045),
+              Colors.transparent,
+              Colors.black.withValues(alpha: isLight ? 0.03 : 0.09),
+            ],
+            stops: const [0.0, 0.45, 1.0],
+          ),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 4.0 : (6.0 * barScaleFactor).clamp(4.0, 6.0),
+            vertical: isMobile ? 2.5 : (4.5 * barScaleFactor).clamp(3.0, 4.5),
+          ),
+          child: Flex(
+            direction: orientation.axis,
+            textDirection: textDirection,
+            verticalDirection: verticalDirection,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              dragGrip,
+              buildGap(4),
+              actionPod,
+            ],
+          ),
+        ),
       ),
     ).moscaroV2(
       borderRadius: MoscaroTokens.radiusPill,
       useOwnLayer: false,
-      padding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0),
-        vertical: isMobile ? 2.0 : (3.0 * barScaleFactor).clamp(2.0, 3.0),
-      ),
+      padding: EdgeInsets.zero,
     );
   }
 }
@@ -749,29 +787,43 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
                 child: ListenableBuilder(
                   listenable: _activeSpring,
                   builder: (context, child) {
-                    final double pop = 1.0 + (_activeSpring.value * (1.0 - _activeSpring.value)).clamp(0.0, 0.25) * 0.28;
-                    final bool useLiquidActive = isActive &&
-                        widget.showActiveCircle &&
+                    final double springT = _activeSpring.value.clamp(0.0, 1.15);
+                    final double pop = 1.0 + (springT * (1.0 - springT)).clamp(0.0, 0.25) * 0.28;
+                    final bool canRenderGlassCircle = widget.showActiveCircle &&
                         MoscaroGlassQuality.current != GlassQuality.minimal;
-                    Widget scaled = AnimatedScale(
+                    Widget scaled = Transform.scale(
                       scale: currentScale * pop,
-                      duration: const Duration(milliseconds: 60),
-                      curve: Curves.easeOutCubic,
                       child: child,
                     );
-                    if (useLiquidActive) {
+                    if (canRenderGlassCircle) {
+                      final double circleScale = (0.60 + 0.40 * springT).clamp(0.60, 1.12);
+                      final double circleOpacity = springT.clamp(0.0, 1.0);
                       scaled = SizedBox(
                         width: isMobile ? 30.0 : 34.0,
                         height: isMobile ? 30.0 : 34.0,
-                        child: AdaptiveGlass(
-                          shape: const LiquidOval(),
-                          quality: MoscaroGlassQuality.current,
-                          useOwnLayer: true,
-                          allowElevation: false,
-                          settings: MoscaroGlassPreset.activeLens(
-                            tintColor: activeColor,
-                          ),
-                          child: Center(child: scaled),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            IgnorePointer(
+                              child: Opacity(
+                                opacity: circleOpacity,
+                                child: Transform.scale(
+                                  scale: circleScale,
+                                  child: AdaptiveGlass(
+                                    shape: const LiquidOval(),
+                                    quality: MoscaroGlassQuality.current,
+                                    useOwnLayer: true,
+                                    allowElevation: false,
+                                    settings: MoscaroGlassPreset.activeLens(
+                                      tintColor: activeColor,
+                                    ),
+                                    child: const SizedBox.expand(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            scaled,
+                          ],
                         ),
                       );
                     }
