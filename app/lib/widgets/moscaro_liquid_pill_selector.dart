@@ -156,27 +156,32 @@ class _MoscaroLiquidPillSelectorState<T>
                       // 3. Lente Liquid Glass real ACIMA do conteúdo (refração + dispersão cromática + brilho especular contínuo)
                       Positioned.fill(
                         child: IgnorePointer(
-                          child: AnimatedGlassIndicator(
-                            backgroundKey: _contentKey,
-                            velocity: liveVelocity,
-                            itemCount: count,
-                            alignment: indicatorAlignment,
-                            direction: widget.direction,
-                            thickness: liveThickness,
-                            quality: MoscaroGlassQuality.current,
-                            indicatorColor: Colors.transparent,
-                            isBackgroundIndicator: false,
-                            paintBackground: false,
-                            paintGlass: true,
-                            paintInnerShadow: false,
-                            borderRadius: widget.borderRadius,
-                            settings: lensSettings,
-                            pinchStrength: isEconomy ? 0.0 : 0.65,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 2.0,
-                              vertical: 2.5,
-                            ),
-                            expansion: EdgeInsets.zero,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              AnimatedGlassIndicator(
+                                backgroundKey: _contentKey,
+                                velocity: liveVelocity,
+                                itemCount: count,
+                                alignment: indicatorAlignment,
+                                direction: widget.direction,
+                                thickness: liveThickness,
+                                quality: MoscaroGlassQuality.current,
+                                indicatorColor: Colors.transparent,
+                                isBackgroundIndicator: false,
+                                paintBackground: false,
+                                paintGlass: true,
+                                paintInnerShadow: false,
+                                borderRadius: widget.borderRadius,
+                                settings: lensSettings,
+                                pinchStrength: isEconomy ? 0.0 : 0.65,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2.0,
+                                  vertical: 2.5,
+                                ),
+                                expansion: EdgeInsets.zero,
+                              ),
+                            ],
                           ),
                         ),
                       ),

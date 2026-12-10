@@ -24,6 +24,7 @@ abstract final class MoscaroGlassQuality {
     LiquidGlassSettings settings,
     bool useOwnLayer,
     bool allowElevation,
+    GlassQuality quality,
   }) resolveNestedLayer(
     BuildContext context,
     LiquidGlassSettings settings, {
@@ -33,8 +34,7 @@ abstract final class MoscaroGlassQuality {
         context.dependOnInheritedWidgetOfExactType<InheritedLiquidGlass>();
     final bool avoidsRefraction = inherited?.avoidsRefraction ?? false;
     final bool ancestorBlur = inherited?.isBlurProvidedByAncestor ?? false;
-    final bool insideGlassContainer = avoidsRefraction || ancestorBlur;
-    final bool ownLayer = useOwnLayerOverride ?? !insideGlassContainer;
+    final bool ownLayer = useOwnLayerOverride ?? true;
     final bool elevate = !ownLayer && ancestorBlur;
     final resolvedSettings = (elevate && !avoidsRefraction)
         ? settings.copyWith(blur: inherited!.settings.blur)
@@ -43,6 +43,7 @@ abstract final class MoscaroGlassQuality {
       settings: resolvedSettings,
       useOwnLayer: ownLayer,
       allowElevation: elevate,
+      quality: MoscaroGlassQuality.current,
     );
   }
 }
@@ -160,7 +161,7 @@ extension MoscaroV2Extension on Widget {
             settings: surfaceSettings,
             quality: surfaceQuality,
             isBlurProvidedByAncestor: true,
-            avoidsRefraction: true,
+            avoidsRefraction: false,
             child: styledBox,
           ),
         );

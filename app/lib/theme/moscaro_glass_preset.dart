@@ -69,13 +69,14 @@ class MoscaroGlassPreset {
 
     return LiquidGlassSettings.ios26Indicator.copyWith(
       glassColor: tintColor.withValues(alpha: alpha),
-      bodyMode: GlassBodyMode.clear,
-      refractiveIndex: isEconomy ? 1.14 : 1.20,
+      refractiveIndex: isEconomy ? 1.16 : 1.22,
       chromaticAberration: isEconomy ? 0.0 : 0.04,
+      thickness: 28,
+      fresnelStrength: 0.75,
       ambientRim: 0.0,
       rimShade: 0.0,
-      rimLight: 0.24,
-      lightIntensity: 0.66,
+      rimLight: 0.65,
+      lightIntensity: 0.85,
       specularSharpness: GlassSpecularSharpness.soft,
     );
   }

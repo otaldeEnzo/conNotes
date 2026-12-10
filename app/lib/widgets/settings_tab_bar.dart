@@ -235,8 +235,7 @@ class _SettingsTabBarState extends State<SettingsTabBar> {
                                                       MoscaroTokens.radiusButton,
                                                 ),
                                                 settings: resolved.settings,
-                                                quality:
-                                                    MoscaroGlassQuality.current,
+                                                quality: resolved.quality,
                                                 child: Center(child: tabContent),
                                               );
                                             },

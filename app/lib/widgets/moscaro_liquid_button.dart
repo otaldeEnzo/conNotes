@@ -157,7 +157,7 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
 
           surface = AdaptiveGlass(
             useOwnLayer: resolved.useOwnLayer,
-            quality: MoscaroGlassQuality.current,
+            quality: resolved.quality,
             allowElevation: resolved.allowElevation,
             shape: widget.isCircle
                 ? const LiquidOval()

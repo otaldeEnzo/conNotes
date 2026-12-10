@@ -1107,9 +1107,12 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       return;
     }
     // BackdropFilter path (default): live compositor read via BackdropFilterLayer.
-    // Publish the clip rect so descendant premium glass can find the pass their
-    // FlutterFragCoord() is relative to (see enclosingBackdropPassRect).
-    backdropPassClipRectLocal = clipRect;
+    // Paint foreground shape contents (`insideGlass: false`) AFTER the
+    // BackdropFilterLayer closes rather than inside its offscreen subpass.
+    // This keeps nested LiquidGlassLayer children (e.g. active tab pills or
+    // toolbar buttons) in the parent/root pass so Impeller does not shift their
+    // FlutterFragCoord() origin or clip their bottom rim.
+    backdropPassClipRectLocal = null;
     final shaderLayer = (_shaderHandle.layer ??= BackdropFilterLayer())
       ..filter = ImageFilter.shader(renderShader!);
 
@@ -1120,14 +1123,13 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       (context, offset) {
         context.pushLayer(
           shaderLayer,
-          (context, offset) {
-            paintShapeContents(context, offset, shapes, insideGlass: false);
-          },
+          (context, offset) {},
           offset,
         );
       },
       oldLayer: _clipRectLayerHandle.layer ?? _ClipRectLayer(),
     );
+    paintShapeContents(context, offset, shapes, insideGlass: false);
   }
 
   /// Draws [shadows] under the glass.

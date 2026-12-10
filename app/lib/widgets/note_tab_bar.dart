@@ -345,7 +345,7 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                                                   shape: const LiquidRoundedSuperellipse(
                                                                     borderRadius: MoscaroTokens.radiusButton,
                                                                   ),
-                                                                  quality: MoscaroGlassQuality.current,
+                                                                  quality: resolved.quality,
                                                                   useOwnLayer: resolved.useOwnLayer,
                                                                   allowElevation: resolved.allowElevation,
                                                                   settings: resolved.settings,
