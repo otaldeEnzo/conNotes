@@ -4,9 +4,13 @@ import '../../models/bar_orientation.dart';
 import '../../models/graph_models.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../../theme/moscaro_glass_preset.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../canvas_contextual_bar_shell.dart';
+import '../sub_bar_glass_shell.dart';
 import '../svg_icon.dart';
+import '../toolbar_recessed_group.dart';
 
 enum _GraphSubBarTab { none, sliders, view }
 
@@ -195,86 +199,110 @@ class _GraphCardContextualBarState extends State<GraphCardContextualBar> {
             direction: isHorizontal ? Axis.horizontal : Axis.vertical,
             mainAxisSize: MainAxisSize.min,
             children: [
-              _BarActionButton(
-                icon: widget.data.is3D ? 'cube' : 'grid',
-                label: isHorizontal ? (widget.data.is3D ? '3D' : '2D') : null,
-                tooltip: 'Alternar entre 2D e 3D (${widget.data.is3D ? "3D" : "2D"})',
-                active: widget.data.is3D,
-                accent: accent,
-                onTap: _toggleDimension,
-              ),
-              _BarActionButton(
-                icon: 'cas_math',
-                tooltip: 'Painel de Equações',
-                active: widget.data.showEquationsPanel,
-                accent: accent,
-                onTap: () => widget.onChanged(
-                  widget.data.copyWith(
-                    showEquationsPanel: !widget.data.showEquationsPanel,
-                  ),
-                ),
-              ),
-              _BarActionButton(
-                icon: 'activity',
-                tooltip: 'Sliders de Parâmetros',
-                active: _activeTab == _GraphSubBarTab.sliders,
-                accent: accent,
-                onTap: () => _toggleTab(_GraphSubBarTab.sliders),
-              ),
-              _BarActionButton(
-                icon: 'layers',
-                tooltip: 'Opções de Visualização',
-                active: _activeTab == _GraphSubBarTab.view,
-                accent: accent,
-                onTap: () => _toggleTab(_GraphSubBarTab.view),
-              ),
-              _buildDivider(isHorizontal),
-              _BarActionButton(
-                icon: 'refresh',
-                tooltip: 'Resetar Câmera / Viewport',
-                accent: accent,
-                onTap: () {
-                  if (widget.onResetCamera != null) {
-                    widget.onResetCamera!();
-                  } else {
-                    widget.onChanged(
-                      widget.data.copyWith(
-                        viewport2D: const GraphViewport2D(),
-                        camera3D: const GraphCamera3D(),
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                activeGlowColor: (_activeTab != _GraphSubBarTab.none || widget.data.is3D || widget.data.showEquationsPanel)
+                    ? accent
+                    : null,
+                child: Flex(
+                  direction: isHorizontal ? Axis.horizontal : Axis.vertical,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _BarActionButton(
+                      icon: widget.data.is3D ? 'cube' : 'grid',
+                      label: isHorizontal ? (widget.data.is3D ? '3D' : '2D') : null,
+                      tooltip: 'Alternar entre 2D e 3D (${widget.data.is3D ? "3D" : "2D"})',
+                      active: widget.data.is3D,
+                      accent: accent,
+                      onTap: _toggleDimension,
+                    ),
+                    _BarActionButton(
+                      icon: 'cas_math',
+                      tooltip: 'Painel de Equações',
+                      active: widget.data.showEquationsPanel,
+                      accent: accent,
+                      onTap: () => widget.onChanged(
+                        widget.data.copyWith(
+                          showEquationsPanel: !widget.data.showEquationsPanel,
+                        ),
                       ),
-                    );
-                  }
-                },
+                    ),
+                    _BarActionButton(
+                      icon: 'activity',
+                      tooltip: 'Sliders de Parâmetros',
+                      active: _activeTab == _GraphSubBarTab.sliders,
+                      accent: accent,
+                      onTap: () => _toggleTab(_GraphSubBarTab.sliders),
+                    ),
+                    _BarActionButton(
+                      icon: 'layers',
+                      tooltip: 'Opções de Visualização',
+                      active: _activeTab == _GraphSubBarTab.view,
+                      accent: accent,
+                      onTap: () => _toggleTab(_GraphSubBarTab.view),
+                    ),
+                  ],
+                ),
               ),
-              if (widget.onOpenTable != null)
-                _BarActionButton(
-                  icon: 'table',
-                  tooltip: 'Tabela de Valores (x, y)',
-                  accent: accent,
-                  onTap: widget.onOpenTable!,
+              SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                child: Flex(
+                  direction: isHorizontal ? Axis.horizontal : Axis.vertical,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _BarActionButton(
+                      icon: 'refresh',
+                      tooltip: 'Resetar Câmera / Viewport',
+                      accent: accent,
+                      onTap: () {
+                        if (widget.onResetCamera != null) {
+                          widget.onResetCamera!();
+                        } else {
+                          widget.onChanged(
+                            widget.data.copyWith(
+                              viewport2D: const GraphViewport2D(),
+                              camera3D: const GraphCamera3D(),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    if (widget.onOpenTable != null)
+                      _BarActionButton(
+                        icon: 'table',
+                        tooltip: 'Tabela de Valores (x, y)',
+                        accent: accent,
+                        onTap: widget.onOpenTable!,
+                      ),
+                    if (widget.onOpenPresets != null)
+                      _BarActionButton(
+                        icon: 'sparkles',
+                        tooltip: 'Presets STEM',
+                        accent: accent,
+                        onTap: widget.onOpenPresets!,
+                      ),
+                    if (widget.onExportPng != null)
+                      _BarActionButton(
+                        icon: 'download',
+                        tooltip: 'Exportar PNG',
+                        accent: accent,
+                        onTap: widget.onExportPng!,
+                      ),
+                  ],
                 ),
-              if (widget.onOpenPresets != null)
-                _BarActionButton(
-                  icon: 'sparkles',
-                  tooltip: 'Presets STEM',
-                  accent: accent,
-                  onTap: widget.onOpenPresets!,
-                ),
-              if (widget.onExportPng != null)
-                _BarActionButton(
-                  icon: 'download',
-                  tooltip: 'Exportar PNG',
-                  accent: accent,
-                  onTap: widget.onExportPng!,
-                ),
+              ),
               if (widget.onDelete != null) ...[
-                _buildDivider(isHorizontal),
-                _BarActionButton(
-                  icon: 'trash',
-                  tooltip: 'Excluir Gráfico',
-                  accent: const Color(0xFFEF4444),
-                  isDanger: true,
-                  onTap: widget.onDelete!,
+                SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+                ToolbarRecessedGroup(
+                  isHorizontal: isHorizontal,
+                  child: _BarActionButton(
+                    icon: 'trash',
+                    tooltip: 'Excluir Gráfico',
+                    accent: const Color(0xFFEF4444),
+                    isDanger: true,
+                    onTap: widget.onDelete!,
+                  ),
                 ),
               ],
             ],
@@ -284,23 +312,28 @@ class _GraphCardContextualBarState extends State<GraphCardContextualBar> {
     );
   }
 
-  Widget _buildDivider(bool isHorizontal) {
-    return Container(
-      margin: EdgeInsets.symmetric(
-        horizontal: isHorizontal ? 4 : 0,
-        vertical: isHorizontal ? 0 : 4,
-      ),
-      width: isHorizontal ? 1 : 18,
-      height: isHorizontal ? 18 : 1,
-      color: MoscaroTokens.borderSubtle,
-    );
-  }
-
   Widget _buildSubBar(Color accent) {
+    final isHorizontal =
+        (widget.orientation?.axis ?? widget.direction) == Axis.horizontal;
     if (_activeTab == _GraphSubBarTab.sliders) {
-      return _buildSlidersSubBar(accent);
+      return ToolbarRecessedGroup(
+        isHorizontal: isHorizontal,
+        child: _buildSlidersSubBar(accent),
+      ).moscaroV2(
+        borderRadius: MoscaroTokens.radiusPill,
+        enableBlur: MoscaroTokens.enableSubBarsBlur,
+        useOwnLayer: false,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      );
     }
-    return _buildViewSubBar(accent);
+    return SubBarGlassShell(
+      isHorizontal: isHorizontal,
+      enableBlur: MoscaroTokens.enableSubBarsBlur,
+      child: ToolbarRecessedGroup(
+        isHorizontal: isHorizontal,
+        child: _buildViewSubBar(accent),
+      ),
+    );
   }
 
   Widget _buildSlidersSubBar(Color accent) {
@@ -551,45 +584,63 @@ class _BarActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isLight = MoscaroTokens.isLight;
+    final Color activeColor = (!isLight && accent.computeLuminance() < 0.25)
+        ? Color.lerp(accent, Colors.white, 0.38)!
+        : accent;
     final fg = active
-        ? accent
+        ? activeColor
         : (isDanger ? const Color(0xFFEF4444) : MoscaroTokens.iconInactive);
+    final bool useLiquid = active && MoscaroGlassQuality.current != GlassQuality.minimal;
+    final content = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: label != null ? 8 : 7,
+        vertical: 5,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgIcon(name: icon, size: 15, color: fg),
+          if (label != null) ...[
+            const SizedBox(width: 4),
+            Text(
+              label!,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
     return Tooltip(
       message: tooltip,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: label != null ? 8 : 7,
-            vertical: 6,
-          ),
-          decoration: BoxDecoration(
-            color: active ? accent.withValues(alpha: 0.16) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: active
-                ? Border.all(color: accent.withValues(alpha: 0.45), width: 1)
-                : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgIcon(name: icon, size: 15, color: fg),
-              if (label != null) ...[
-                const SizedBox(width: 4),
-                Text(
-                  label!,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+        child: useLiquid
+            ? AdaptiveGlass(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+                quality: MoscaroGlassQuality.current,
+                useOwnLayer: true,
+                allowElevation: false,
+                settings: MoscaroGlassPreset.activeLens(tintColor: accent),
+                child: content,
+              )
+            : Container(
+                decoration: active
+                    ? BoxDecoration(
+                        color: accent.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: accent.withValues(alpha: 0.45), width: 1),
+                      )
+                    : null,
+                child: content,
+              ),
       ),
     );
   }
@@ -613,27 +664,47 @@ class _ViewToggleChip extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: active ? accent.withValues(alpha: 0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active
-                ? accent.withValues(alpha: 0.55)
-                : MoscaroTokens.borderSubtle,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontFamily: 'Inter',
-            fontSize: 11,
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-            color: active ? accent : MoscaroTokens.textSecondary,
-          ),
-        ),
-      ),
+      child: (active && MoscaroGlassQuality.current != GlassQuality.minimal)
+          ? AdaptiveGlass(
+              shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+              quality: MoscaroGlassQuality.current,
+              useOwnLayer: true,
+              allowElevation: false,
+              settings: MoscaroGlassPreset.activeLens(tintColor: accent),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: MoscaroTokens.textPrimary,
+                  ),
+                ),
+              ),
+            )
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: active ? accent.withValues(alpha: 0.18) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: active
+                      ? accent.withValues(alpha: 0.55)
+                      : Colors.transparent,
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? MoscaroTokens.textPrimary : MoscaroTokens.textSecondary,
+                ),
+              ),
+            ),
     );
   }
 }

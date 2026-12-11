@@ -116,8 +116,16 @@ class CanvasLayerStack extends StatefulWidget {
   State<CanvasLayerStack> createState() => _CanvasLayerStackState();
 }
 
-class _CanvasLayerStackState extends State<CanvasLayerStack> {
+class _CanvasLayerStackState extends State<CanvasLayerStack> with TickerProviderStateMixin {
   late Listenable _dotGridRepaint;
+  late final AnimationController _bgTransitionController;
+  final ValueNotifier<double> _bgTransitionProgress = ValueNotifier<double>(1.0);
+  CanvasBackgroundType? _prevBackgroundType;
+
+  late final AnimationController _spacingAnimController;
+  late final ValueNotifier<double> _animatedGridSpacing;
+  double _spacingAnimStart = 28.0;
+  double _spacingAnimEnd = 28.0;
   late Listenable _glowRepaint;
   late Listenable _transientRepaint;
   late Listenable _selectionRepaint;
@@ -198,12 +206,44 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
   @override
   void initState() {
     super.initState();
+    final initialSpacing = widget.settings?.gridSpacing ?? 28.0;
+    _spacingAnimStart = initialSpacing;
+    _spacingAnimEnd = initialSpacing;
+    _animatedGridSpacing = ValueNotifier<double>(initialSpacing);
+
+    _bgTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    )..addListener(() {
+        _bgTransitionProgress.value =
+            Curves.easeOutCubic.transform(_bgTransitionController.value);
+      })
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _prevBackgroundType = null;
+          _bgTransitionProgress.value = 1.0;
+        }
+      });
+
+    _spacingAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        final t = Curves.easeOutCubic.transform(_spacingAnimController.value);
+        _animatedGridSpacing.value =
+            _spacingAnimStart + (_spacingAnimEnd - _spacingAnimStart) * t;
+      });
+
     _rebuildListenables();
     _syncCachedCardTabs();
   }
 
   @override
   void dispose() {
+    _bgTransitionController.dispose();
+    _bgTransitionProgress.dispose();
+    _spacingAnimController.dispose();
+    _animatedGridSpacing.dispose();
     for (final entry in _frozenTabCameras.values) {
       entry.pan.dispose();
       entry.zoom.dispose();
@@ -216,6 +256,8 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
     _dotGridRepaint = Listenable.merge([
       widget.panNotifier,
       widget.zoomNotifier,
+      _bgTransitionProgress,
+      _animatedGridSpacing,
       MoscaroThemeController.instance,
     ]);
     _glowRepaint = Listenable.merge([
@@ -262,6 +304,17 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
         oldWidget.rulerUpdateNotifier != widget.rulerUpdateNotifier ||
         oldWidget.activeStrokeUpdateNotifier != widget.activeStrokeUpdateNotifier) {
       _rebuildListenables();
+    }
+    if (oldWidget.backgroundType != widget.backgroundType) {
+      _prevBackgroundType = oldWidget.backgroundType;
+      _bgTransitionProgress.value = 0.0;
+      _bgTransitionController.forward(from: 0.0);
+    }
+    final newSpacing = widget.settings?.gridSpacing ?? 28.0;
+    if ((newSpacing - _spacingAnimEnd).abs() > 0.01) {
+      _spacingAnimStart = _animatedGridSpacing.value;
+      _spacingAnimEnd = newSpacing;
+      _spacingAnimController.forward(from: 0.0);
     }
     if (!identical(oldWidget.note, widget.note) ||
         oldWidget.note?.id != widget.note?.id ||
@@ -326,6 +379,9 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> {
               themeController: MoscaroThemeController.instance,
               mousePosition: null, // Passado null para desativar o CPU loop lento
               backgroundType: widget.backgroundType,
+              previousBackgroundType: _prevBackgroundType,
+              transitionNotifier: _bgTransitionProgress,
+              spacingNotifier: _animatedGridSpacing,
               gridSpacing: widget.settings?.gridSpacing ?? 28.0,
               enableMouseGlow: false,
               mouseGlowRadius: widget.settings?.mouseGlowRadius ?? 120.0,

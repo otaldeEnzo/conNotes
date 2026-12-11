@@ -201,6 +201,15 @@ class _RawLiquidGlassBlendGroup extends SingleChildRenderObjectWidget {
 @visibleForTesting
 class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry
     with TransformTrackingRenderObjectMixin {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (hitTestChildren(result, position: position)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return super.hitTest(result, position: position);
+  }
+
   RenderLiquidGlassBlendGroup({
     required super.renderLink,
     required super.devicePixelRatio,

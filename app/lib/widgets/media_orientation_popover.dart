@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
-import '../theme/moscaro_v2_extension.dart';
+import '../theme/toolbar_responsive_metrics.dart';
+import 'sub_bar_glass_shell.dart';
 import 'svg_icon.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Popover Flutuante Moscaro v2 para Orientação e Espelhamento de Mídia.
 /// Visual 100% idêntico à barra principal (mesmo fundo Moscaro Glass v2, mesmo raio, mesma borda e estilo de botões).
@@ -29,46 +31,44 @@ class MediaOrientationPopover extends StatelessWidget {
         final isLight = MoscaroTokens.isLight;
         final dividerColor = isLight ? Colors.black12 : Colors.white12;
 
-        final popoverContent = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PopoverActionButton(
-                iconName: 'rotate_cw',
-                tooltip: 'Girar 90° horário',
-                onPressed: onRotateCw,
-              ),
-              _PopoverActionButton(
-                iconName: 'rotate_ccw',
-                tooltip: 'Girar 90° anti-horário',
-                onPressed: onRotateCcw,
-              ),
-              Container(
-                width: 1.0,
-                height: 18.0,
-                color: dividerColor,
-                margin: const EdgeInsets.symmetric(horizontal: 4.0),
-              ),
-              _PopoverActionButton(
-                iconName: 'flip_h',
-                tooltip: 'Espelhar horizontal',
-                onPressed: onFlipH,
-              ),
-              _PopoverActionButton(
-                iconName: 'flip_v',
-                tooltip: 'Espelhar vertical',
-                onPressed: onFlipV,
-              ),
-            ],
+        return SubBarGlassShell(
+          isHorizontal: true,
+          enableBlur: MoscaroTokens.enableSubBarsBlur,
+          child: ToolbarRecessedGroup(
+            isHorizontal: true,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _PopoverActionButton(
+                  iconName: 'rotate_cw',
+                  tooltip: 'Girar 90° horário',
+                  onPressed: onRotateCw,
+                ),
+                _PopoverActionButton(
+                  iconName: 'rotate_ccw',
+                  tooltip: 'Girar 90° anti-horário',
+                  onPressed: onRotateCcw,
+                ),
+                Container(
+                  width: 1.0,
+                  height: 16.0,
+                  color: dividerColor,
+                  margin: const EdgeInsets.symmetric(horizontal: 4.0),
+                ),
+                _PopoverActionButton(
+                  iconName: 'flip_h',
+                  tooltip: 'Espelhar horizontal',
+                  onPressed: onFlipH,
+                ),
+                _PopoverActionButton(
+                  iconName: 'flip_v',
+                  tooltip: 'Espelhar vertical',
+                  onPressed: onFlipV,
+                ),
+              ],
+            ),
           ),
-        ).moscaroV2(
-          borderRadius: 24.0,
-          padding: EdgeInsets.zero,
-          useOwnLayer: false,
         );
-
-        return popoverContent;
       },
     );
   }
@@ -90,6 +90,7 @@ class _PopoverActionButton extends StatelessWidget {
     final theme = MoscaroThemeController.instance.currentTheme;
     final themeAccent = theme.accentPrimary;
     final isLight = MoscaroTokens.isLight;
+    final metrics = ToolbarResponsiveMetrics.of(context);
     final defaultColor = isLight ? MoscaroTokens.textSecondary : Colors.white70;
 
     return Tooltip(
@@ -101,16 +102,15 @@ class _PopoverActionButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           onTap: onPressed,
           hoverColor: themeAccent.withValues(alpha: 0.15),
-          child: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.transparent,
-            ),
-            child: SvgIcon(
-              name: iconName,
-              size: 16,
-              color: defaultColor,
+          child: SizedBox(
+            width: metrics.subBarInnerExtent,
+            height: metrics.subBarInnerExtent,
+            child: Center(
+              child: SvgIcon(
+                name: iconName,
+                size: (15.0 * metrics.scale).clamp(12.5, 17.0),
+                color: defaultColor,
+              ),
             ),
           ),
         ),

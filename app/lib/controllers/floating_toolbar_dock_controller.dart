@@ -60,27 +60,43 @@ class FloatingToolbarDockController extends ValueNotifier<FloatingBarDockState> 
       usableH > 0 ? (newY - topSafeInset) / usableH : 0.5,
     );
 
-    // Detecção das 3 bordas magnéticas permitidas (< 75px): Esquerda, Direita e Base
+    // Detecção contínua do campo magnético (< 150px) e zona de encaixe (< 75px)
+    const double glowRadius = 150.0;
     const double snapThreshold = 75.0;
-    ToolbarDockZone? snapPreview;
 
-    final distLeft = newX - leftSafeInset;
-    final distRight = (viewportSize.width - rightSafeInset) - (newX + barSize.width);
-    final distBottom = (viewportSize.height - bottomSafeInset) - (newY + barSize.height);
+    final distLeft = (newX - leftSafeInset).clamp(0.0, double.infinity);
+    final distRight = ((viewportSize.width - rightSafeInset) - (newX + barSize.width)).clamp(0.0, double.infinity);
+    final distBottom = ((viewportSize.height - bottomSafeInset) - (newY + barSize.height)).clamp(0.0, double.infinity);
 
-    if (distLeft < snapThreshold) {
-      snapPreview = ToolbarDockZone.leftCenter;
-    } else if (distRight < snapThreshold) {
-      snapPreview = ToolbarDockZone.rightCenter;
-    } else if (distBottom < snapThreshold) {
-      snapPreview = ToolbarDockZone.bottomCenter;
+    ToolbarDockZone? nearestZone;
+    double nearestDist = double.infinity;
+
+    if (distLeft < nearestDist) {
+      nearestDist = distLeft;
+      nearestZone = ToolbarDockZone.leftCenter;
     }
+    if (distRight < nearestDist) {
+      nearestDist = distRight;
+      nearestZone = ToolbarDockZone.rightCenter;
+    }
+    if (distBottom < nearestDist) {
+      nearestDist = distBottom;
+      nearestZone = ToolbarDockZone.bottomCenter;
+    }
+
+    final ToolbarDockZone? glowZone = nearestDist < glowRadius ? nearestZone : null;
+    final ToolbarDockZone? snapPreview = nearestDist < snapThreshold ? nearestZone : null;
+    final double proximity = glowZone != null
+        ? (1.0 - (nearestDist / glowRadius)).clamp(0.0, 1.0)
+        : 0.0;
 
     value = current.copyWith(
       zone: ToolbarDockZone.floating,
       normalizedPosition: newNormalized,
       activeSnapPreviewZone: snapPreview,
-      clearSnapPreview: snapPreview == null,
+      magneticGlowZone: glowZone,
+      snapProximity: proximity,
+      clearSnapPreview: glowZone == null,
     );
   }
 

@@ -60,6 +60,9 @@ class CanvasDotGridPainter extends CustomPainter {
   final MoscaroThemeController? themeController;
   final Offset? mousePosition;
   final CanvasBackgroundType backgroundType;
+  final CanvasBackgroundType? previousBackgroundType;
+  final ValueNotifier<double>? transitionNotifier;
+  final ValueNotifier<double>? spacingNotifier;
   final bool isDrawing;
   final double gridSpacing;
   final bool enableMouseGlow;
@@ -79,6 +82,9 @@ class CanvasDotGridPainter extends CustomPainter {
     this.themeController,
     required this.mousePosition,
     required this.backgroundType,
+    this.previousBackgroundType,
+    this.transitionNotifier,
+    this.spacingNotifier,
     this.isDrawing = false,
     this.gridSpacing = 28.0,
     this.enableMouseGlow = true,
@@ -188,25 +194,43 @@ class CanvasDotGridPainter extends CustomPainter {
     final double worldTop = -effPan.dy / effZoom;
     final double worldRight = (size.width - effPan.dx) / effZoom;
     final double worldBottom = (size.height - effPan.dy) / effZoom;
+    final double effSpacing = spacingNotifier?.value ?? gridSpacing;
+    final double t = (transitionNotifier?.value ?? 1.0).clamp(0.0, 1.0);
+    final CanvasBackgroundType? prevType = previousBackgroundType;
 
-    // 2. Textura Procedural STEM (se ativa)
-    if (effTexture != CanvasTextureType.none && backgroundType != CanvasBackgroundType.emBranco) {
-      _paintTextureOverlay(canvas, worldLeft, worldTop, worldRight, worldBottom, effTexture, effTheme);
+    void paintPatternForType(CanvasBackgroundType type, double alpha) {
+      if (alpha <= 0.005) return;
+      final bool needsLayer = alpha < 0.995;
+      if (needsLayer) {
+        canvas.saveLayer(
+          null,
+          Paint()..color = Color.fromARGB((alpha * 255).round(), 255, 255, 255),
+        );
+      }
+      if (effTexture != CanvasTextureType.none && type != CanvasBackgroundType.emBranco) {
+        _paintTextureOverlay(canvas, worldLeft, worldTop, worldRight, worldBottom, effTexture, effTheme);
+      }
+      if (type == CanvasBackgroundType.dotGrid) {
+        _paintDotGrid(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme, effSpacing);
+      } else if (type == CanvasBackgroundType.pautado) {
+        _paintPautadoNotebook(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme, effSpacing);
+      } else if (type == CanvasBackgroundType.isometric) {
+        _paintIsometricLattice(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme, effSpacing);
+      }
+      if (type != CanvasBackgroundType.emBranco) {
+        _paintNotebookMarginAndHeader(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
+        _paintOriginBoundaries(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
+      }
+      if (needsLayer) {
+        canvas.restore();
+      }
     }
 
-    // 3. Renderização de Padrões de Fundo (World Coordinates)
-    if (backgroundType == CanvasBackgroundType.dotGrid) {
-      _paintDotGrid(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
-    } else if (backgroundType == CanvasBackgroundType.pautado) {
-      _paintPautadoNotebook(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
-    } else if (backgroundType == CanvasBackgroundType.isometric) {
-      _paintIsometricLattice(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
-    }
-
-    // 4. Pautas Universais de Caderno e Origem (Apenas quando não for modo emBranco)
-    if (backgroundType != CanvasBackgroundType.emBranco) {
-      _paintNotebookMarginAndHeader(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
-      _paintOriginBoundaries(canvas, worldLeft, worldTop, worldRight, worldBottom, effZoom, effTheme);
+    if (prevType != null && prevType != backgroundType && t < 1.0) {
+      paintPatternForType(prevType, 1.0 - t);
+      paintPatternForType(backgroundType, t);
+    } else {
+      paintPatternForType(backgroundType, 1.0);
     }
 
     canvas.restore();
@@ -478,13 +502,14 @@ class CanvasDotGridPainter extends CustomPainter {
     double bottom,
     double effZoom,
     ThemeDefinition effTheme,
+    double effSpacing,
   ) {
-    double spacing = gridSpacing;
+    double spacing = effSpacing;
     final scaledSpacing = spacing * effZoom;
     if (scaledSpacing < 14.0) {
-      spacing = gridSpacing * 2.0;
+      spacing = effSpacing * 2.0;
     } else if (scaledSpacing > 140.0) {
-      spacing = gridSpacing / 2.0;
+      spacing = effSpacing / 2.0;
     }
 
     final double startX = (left / spacing).floor() * spacing;
@@ -525,8 +550,9 @@ class CanvasDotGridPainter extends CustomPainter {
     double bottom,
     double effZoom,
     ThemeDefinition effTheme,
+    double effSpacing,
   ) {
-    final double lineSpacing = gridSpacing * (34.0 / 28.0);
+    final double lineSpacing = effSpacing * (34.0 / 28.0);
     final double startY = math.max(0.0, (top / lineSpacing).floor() * lineSpacing);
     final double clampedLeft = math.max(0.0, left);
 
@@ -564,8 +590,9 @@ class CanvasDotGridPainter extends CustomPainter {
     double bottom,
     double effZoom,
     ThemeDefinition effTheme,
+    double effSpacing,
   ) {
-    final double S = gridSpacing * (32.0 / 28.0); // Lado do triângulo equilátero
+    final double S = effSpacing * (32.0 / 28.0); // Lado do triângulo equilátero
     final double H = S * (math.sqrt(3) / 2.0); // Altura exata: S * sin(60°) ≈ 27.7128
     const double invSlope = 1.0 / 1.7320508075688772; // dx/dy = 1 / sqrt(3) ≈ 0.57735
 
@@ -699,6 +726,9 @@ class CanvasDotGridPainter extends CustomPainter {
         oldDelegate.themeController != themeController ||
         oldDelegate.mousePosition != mousePosition ||
         oldDelegate.backgroundType != backgroundType ||
+        oldDelegate.previousBackgroundType != previousBackgroundType ||
+        oldDelegate.transitionNotifier != transitionNotifier ||
+        oldDelegate.spacingNotifier != spacingNotifier ||
         oldDelegate.isDrawing != isDrawing ||
         oldDelegate.gridSpacing != gridSpacing ||
         oldDelegate.enableMouseGlow != enableMouseGlow ||

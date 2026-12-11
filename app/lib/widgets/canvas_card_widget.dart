@@ -560,6 +560,7 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       _cachedTransformPan = widget.panNotifier;
       _cachedOverlayTransformListenable = Listenable.merge([
         _dragOffsetNotifier,
+        FloatingBarsSpatialCoordinator.instance.dragTransformVersion,
         if (widget.zoomNotifier != null) widget.zoomNotifier!,
         if (widget.panNotifier != null) widget.panNotifier!,
       ]);

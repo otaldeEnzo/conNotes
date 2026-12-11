@@ -71,6 +71,9 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
         final bool isLight = MoscaroTokens.isLight;
         final bool enabled = widget.onPressed != null;
         final bool active = widget.isSelected || widget.isPrimary;
+        final bool isMicroButton =
+            (widget.width != null && widget.width! <= 24) ||
+            (widget.height != null && widget.height! <= 24);
         final bool useLiquid = MoscaroGlassQuality.current != GlassQuality.minimal;
         final Color effectiveAccent = widget.accentColor ?? theme.accentPrimary;
 
@@ -149,9 +152,16 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                   tintColor: _isHovered && enabled ? effectiveAccent : null,
                   isHovered: _isHovered && enabled,
                 );
+          final LiquidGlassSettings effectiveGlassSettings =
+              (!active && isMicroButton)
+                  ? glassSettings.copyWith(
+                      thickness: 8.0,
+                      chromaticAberration: 0.0,
+                    )
+                  : glassSettings;
           final resolved = MoscaroGlassQuality.resolveNestedLayer(
             context,
-            glassSettings,
+            effectiveGlassSettings,
             useOwnLayerOverride: widget.useOwnLayer,
           );
 

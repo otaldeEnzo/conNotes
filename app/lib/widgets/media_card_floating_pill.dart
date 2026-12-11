@@ -1,14 +1,19 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../models/canvas_card_model.dart';
 import '../services/media_compression_service.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import 'media_orientation_popover.dart';
 import 'svg_icon.dart';
 import 'canvas_contextual_bar_shell.dart';
 import 'modals/media_source_picker_sheet.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Pílula Flutuante de Ações para o Card de Mídia (100% Moscaro Glass v2).
 /// Totalmente integrada ao MoscaroThemeController, reativa a temas claros/escuros e livre de emojis.
@@ -133,122 +138,106 @@ class _MediaCardFloatingPillState extends State<MediaCardFloatingPill> {
     return ListenableBuilder(
       listenable: MoscaroThemeController.instance,
       builder: (context, _) {
-        final isLight = MoscaroTokens.isLight;
         final theme = MoscaroThemeController.instance.currentTheme;
         final themeAccent = theme.accentPrimary;
-        final dividerColor = isLight ? Colors.black12 : Colors.white12;
 
         final isHorizontal = widget.direction == Axis.horizontal;
-        final pillRow = Container(
-          padding: isHorizontal
-              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-              : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-          decoration: BoxDecoration(
-            color: isLight
-                ? Colors.black.withValues(alpha: 0.035)
-                : Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-            border: Border.all(
-              color: isLight
-                  ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-                  : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-              width: 0.8,
+        final pillRow = Flex(
+          direction: widget.direction,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Grupo 1: IA, Contraste e Tela Cheia
+            ToolbarRecessedGroup(
+              isHorizontal: isHorizontal,
+              activeGlowColor: widget.card.invertLuminance ? themeAccent : null,
+              child: Flex(
+                direction: widget.direction,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.onSolveWithAi != null)
+                    _PillActionButton(
+                      iconName: 'sparkle',
+                      tooltip: 'Resolver exercício com IA',
+                      iconColor: themeAccent,
+                      onPressed: widget.onSolveWithAi!,
+                    ),
+                  if (widget.onExtractLatex != null)
+                    _PillActionButton(
+                      iconName: 'ai',
+                      tooltip: 'Extrair LaTeX / OCR para novo card',
+                      onPressed: widget.onExtractLatex!,
+                    ),
+                  _PillActionButton(
+                    iconName: 'contrast',
+                    tooltip: widget.card.invertLuminance
+                        ? 'Luminância invertida (fundo escuro)'
+                        : 'Inverter luminância (Dark Mode)',
+                    isActive: widget.card.invertLuminance,
+                    onPressed: _toggleInvertLuminance,
+                  ),
+                  if (widget.onOpenLightbox != null)
+                    _PillActionButton(
+                      iconName: 'maximize',
+                      tooltip: 'Ver em tela cheia (duplo clique)',
+                      onPressed: widget.onOpenLightbox!,
+                    ),
+                ],
+              ),
             ),
-          ),
-          child: Flex(
-            direction: widget.direction,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Ação IA: Resolver Exercício com IA
-              if (widget.onSolveWithAi != null)
-                _PillActionButton(
-                  iconName: 'sparkle',
-                  tooltip: 'Resolver exercício com IA',
-                  iconColor: themeAccent,
-                  onPressed: widget.onSolveWithAi!,
-                ),
 
-              // Ação IA: Extrair LaTeX / OCR
-              if (widget.onExtractLatex != null)
-                _PillActionButton(
-                  iconName: 'ai',
-                  tooltip: 'Extrair LaTeX / OCR para novo card',
-                  onPressed: widget.onExtractLatex!,
-                ),
+            SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
 
-              // Inverter Luminância (Dark Mode para Gráficos Brancos)
-              _PillActionButton(
-                iconName: 'contrast',
-                tooltip: widget.card.invertLuminance
-                    ? 'Luminância invertida (fundo escuro)'
-                    : 'Inverter luminância (Dark Mode)',
-                isActive: widget.card.invertLuminance,
-                onPressed: _toggleInvertLuminance,
+            // Grupo 2: Orientação e Substituição
+            ToolbarRecessedGroup(
+              isHorizontal: isHorizontal,
+              activeGlowColor: _isOrientationPopoverOpen ? themeAccent : null,
+              child: Flex(
+                direction: widget.direction,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PillActionButton(
+                    iconName: 'rotate_cw',
+                    tooltip: 'Orientação e Espelhamento de Imagem',
+                    isActive: _isOrientationPopoverOpen,
+                    onPressed: () {
+                      setState(() {
+                        _isOrientationPopoverOpen = !_isOrientationPopoverOpen;
+                      });
+                    },
+                  ),
+                  _PillActionButton(
+                    iconName: 'restore',
+                    tooltip: 'Substituir imagem...',
+                    onPressed: () => _handleReplaceImage(context),
+                  ),
+                ],
               ),
+            ),
 
-              // Visualizar em Tela Cheia (Lightbox)
-              if (widget.onOpenLightbox != null)
-                _PillActionButton(
-                  iconName: 'maximize',
-                  tooltip: 'Ver em tela cheia (duplo clique)',
-                  onPressed: widget.onOpenLightbox!,
-                ),
+            SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
 
-              Container(
-                width: isHorizontal ? 1.0 : 18.0,
-                height: isHorizontal ? 18.0 : 1.0,
-                color: dividerColor,
-                margin: EdgeInsets.symmetric(
-                  horizontal: isHorizontal ? 4.0 : 0.0,
-                  vertical: isHorizontal ? 0.0 : 4.0,
-                ),
+            // Grupo 3: Duplicar / Excluir
+            ToolbarRecessedGroup(
+              isHorizontal: isHorizontal,
+              child: Flex(
+                direction: widget.direction,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _PillActionButton(
+                    iconName: 'plus',
+                    tooltip: 'Duplicar card (Ctrl+D)',
+                    onPressed: widget.onDuplicateCard,
+                  ),
+                  _PillActionButton(
+                    iconName: 'trash',
+                    tooltip: 'Excluir card',
+                    iconColor: const Color(0xFFFF5252),
+                    onPressed: widget.onDeleteCard,
+                  ),
+                ],
               ),
-
-              // Botão de Rotação / Orientação (Abre o popover Moscaro v2 ancorado)
-              _PillActionButton(
-                iconName: 'rotate_cw',
-                tooltip: 'Orientação e Espelhamento de Imagem',
-                isActive: _isOrientationPopoverOpen,
-                onPressed: () {
-                  setState(() {
-                    _isOrientationPopoverOpen = !_isOrientationPopoverOpen;
-                  });
-                },
-              ),
-
-              // Substituir imagem
-              _PillActionButton(
-                iconName: 'restore',
-                tooltip: 'Substituir imagem...',
-                onPressed: () => _handleReplaceImage(context),
-              ),
-
-              Container(
-                width: isHorizontal ? 1.0 : 18.0,
-                height: isHorizontal ? 18.0 : 1.0,
-                color: dividerColor,
-                margin: EdgeInsets.symmetric(
-                  horizontal: isHorizontal ? 4.0 : 0.0,
-                  vertical: isHorizontal ? 0.0 : 4.0,
-                ),
-              ),
-
-              // Duplicar Card
-              _PillActionButton(
-                iconName: 'plus',
-                tooltip: 'Duplicar card (Ctrl+D)',
-                onPressed: widget.onDuplicateCard,
-              ),
-
-              // Deletar Card
-              _PillActionButton(
-                iconName: 'trash',
-                tooltip: 'Excluir card',
-                iconColor: const Color(0xFFFF5252),
-                onPressed: widget.onDeleteCard,
-              ),
-            ],
-          ),
+            ),
+          ],
         );
 
         final layoutScope = ContextualBarLayoutScope.of(context);
@@ -338,10 +327,21 @@ class _PillActionButtonState extends State<_PillActionButton> {
     final theme = MoscaroThemeController.instance.currentTheme;
     final themeAccent = theme.accentPrimary;
     final isLight = MoscaroTokens.isLight;
+    final metrics = ToolbarResponsiveMetrics.of(context);
     final defaultColor = isLight ? MoscaroTokens.textSecondary : Colors.white70;
+    final Color activeIconColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
 
-    final effectiveColor = widget.iconColor ?? (widget.isActive ? themeAccent : (_isHovered ? themeAccent : defaultColor));
+    final effectiveColor = widget.iconColor ?? (widget.isActive ? activeIconColor : (_isHovered ? activeIconColor : defaultColor));
     final double scale = _isPressed ? 0.90 : (_isHovered ? 1.08 : 1.0);
+    final bool useLiquid = widget.isActive && MoscaroGlassQuality.current != GlassQuality.minimal;
+
+    final iconWidget = SvgIcon(
+      name: widget.iconName,
+      size: (15.5 * metrics.scale).clamp(13.0, 17.5),
+      color: effectiveColor,
+    );
 
     return Tooltip(
       message: widget.tooltip,
@@ -361,34 +361,46 @@ class _PillActionButtonState extends State<_PillActionButton> {
             scale: scale,
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutCubic,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.isActive
-                    ? themeAccent.withValues(alpha: 0.25)
-                    : (_isHovered
-                        ? (isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.08))
-                        : Colors.transparent),
-                border: widget.isActive
-                    ? Border.all(color: themeAccent.withValues(alpha: 0.4), width: 1.0)
-                    : null,
-                boxShadow: widget.isActive
-                    ? [
-                        BoxShadow(
-                          color: themeAccent.withValues(alpha: 0.35),
-                          blurRadius: 6,
-                          spreadRadius: 1,
+            child: SizedBox(
+              width: metrics.buttonExtent,
+              height: metrics.buttonExtent,
+              child: Center(
+                child: useLiquid
+                    ? SizedBox(
+                        width: metrics.activeGlassExtent,
+                        height: metrics.activeGlassExtent,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            AdaptiveGlass(
+                              shape: const LiquidOval(),
+                              quality: MoscaroGlassQuality.current,
+                              useOwnLayer: true,
+                              allowElevation: false,
+                              settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                              child: const SizedBox.expand(),
+                            ),
+                            iconWidget,
+                          ],
                         ),
-                      ]
-                    : null,
-              ),
-              child: SvgIcon(
-                name: widget.iconName,
-                size: 16,
-                color: effectiveColor,
+                      )
+                    : Container(
+                        width: metrics.activeGlassExtent,
+                        height: metrics.activeGlassExtent,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: widget.isActive
+                              ? themeAccent.withValues(alpha: 0.25)
+                              : (_isHovered
+                                  ? (isLight ? Colors.black.withValues(alpha: 0.05) : Colors.white.withValues(alpha: 0.08))
+                                  : Colors.transparent),
+                          border: widget.isActive
+                              ? Border.all(color: themeAccent.withValues(alpha: 0.4), width: 1.0)
+                              : null,
+                        ),
+                        child: iconWidget,
+                      ),
               ),
             ),
           ),

@@ -7,6 +7,7 @@ import '../models/bar_orientation.dart';
 import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import 'sub_bar_glass_shell.dart';
 import 'toolbar_recessed_group.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -221,6 +222,8 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
     final verticalDirection = widget.orientation == BarOrientation.deg270 ? VerticalDirection.up : VerticalDirection.down;
 
     final bool isHorizontal = widget.direction == Axis.horizontal;
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final double innerExtent = metrics.subBarInnerExtent;
     return IgnorePointer(
       ignoring: !widget.isVisible,
       child: AnimatedOpacity(
@@ -230,15 +233,15 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
           isHorizontal: isHorizontal,
           enableBlur: MoscaroTokens.enableSubBarsBlur,
           padding: isHorizontal
-              ? const EdgeInsets.symmetric(horizontal: 5.0, vertical: 2.5)
-              : const EdgeInsets.symmetric(horizontal: 2.5, vertical: 5.0),
+              ? EdgeInsets.symmetric(horizontal: (4.5 * metrics.scale).clamp(3.0, 5.5), vertical: 2.0)
+              : EdgeInsets.symmetric(horizontal: 2.0, vertical: (4.5 * metrics.scale).clamp(3.0, 5.5)),
           child: SizedBox(
-            height: isHorizontal ? 32 : null,
-            width: isHorizontal ? null : 32,
+            height: isHorizontal ? innerExtent : null,
+            width: isHorizontal ? null : innerExtent,
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: isHorizontal ? 520 : 32,
-                maxHeight: isHorizontal ? 32 : 520,
+                maxWidth: isHorizontal ? 520 : innerExtent,
+                maxHeight: isHorizontal ? innerExtent : 520,
               ),
             child: Flex(
               direction: widget.direction,
@@ -327,7 +330,10 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
                     },
                     tooltip: 'Novo Slot de Caneta',
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                    constraints: BoxConstraints(
+                      minWidth: (innerExtent - 2.0).clamp(22.0, 28.0),
+                      minHeight: (innerExtent - 2.0).clamp(22.0, 28.0),
+                    ),
                   ),
                 ),
               ],
@@ -410,20 +416,15 @@ class _PenSlotsSubBarState extends State<PenSlotsSubBar> with SingleTickerProvid
                         ),
                 );
 
-                if (useLiquid) {
+                if (useLiquid && isSelected) {
                   return ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
                     child: AdaptiveGlass(
                       shape: const LiquidRoundedSuperellipse(borderRadius: 14),
-                      quality: isSelected ? MoscaroGlassQuality.current : GlassQuality.standard,
+                      quality: MoscaroGlassQuality.current,
                       useOwnLayer: true,
                       allowElevation: false,
-                      settings: isSelected
-                          ? MoscaroGlassPreset.activeLens(tintColor: displayColor)
-                          : MoscaroGlassPreset.buttonSurface(
-                              tintColor: displayColor,
-                              isHovered: false,
-                            ),
+                      settings: MoscaroGlassPreset.activeLens(tintColor: displayColor),
                       child: Center(widthFactor: 1.0, heightFactor: 1.0, child: innerContent),
                     ),
                   );

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../models/bar_orientation.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_theme_controller.dart';
@@ -184,11 +185,12 @@ class _ToolbarPillState extends State<ToolbarPill> {
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
     final screenH = MediaQuery.sizeOf(context).height;
-    final bool isMobile = screenW < 600;
-    final double barScaleFactor = screenW > 1024 ? 1.0 : (screenW >= 600 ? 0.88 : 0.74);
-    final double iconSize = isMobile ? 16.0 : (20.0 * barScaleFactor).clamp(14.0, 20.0);
-    final double undoRedoIconSize = isMobile ? 15.0 : (18.0 * barScaleFactor).clamp(13.0, 18.0);
-    final double dragGripSize = isMobile ? 12.0 : (14.0 * barScaleFactor).clamp(10.0, 14.0);
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final bool isMobile = metrics.isCompact;
+    final double barScaleFactor = metrics.scale;
+    final double iconSize = metrics.iconSize;
+    final double undoRedoIconSize = metrics.undoRedoIconSize;
+    final double dragGripSize = metrics.dragGripSize;
 
     final isLight = MoscaroTokens.isLight;
     final theme = MoscaroThemeController.instance.currentTheme;
@@ -368,8 +370,14 @@ class _ToolbarPillState extends State<ToolbarPill> {
 
     final actionPod = Container(
       padding: isHorizontal
-          ? EdgeInsets.symmetric(horizontal: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0), vertical: isMobile ? 1.5 : 2.0)
-          : EdgeInsets.symmetric(horizontal: isMobile ? 1.5 : 2.0, vertical: isMobile ? 3.0 : (5.0 * barScaleFactor).clamp(3.0, 5.0)),
+          ? EdgeInsets.symmetric(
+              horizontal: (3.5 * barScaleFactor).clamp(2.5, 4.0),
+              vertical: (1.0 * barScaleFactor).clamp(0.5, 1.5),
+            )
+          : EdgeInsets.symmetric(
+              horizontal: (1.0 * barScaleFactor).clamp(0.5, 1.5),
+              vertical: (3.5 * barScaleFactor).clamp(2.5, 4.0),
+            ),
       child: ConstrainedBox(
         constraints: isHorizontal
             ? BoxConstraints(maxWidth: (screenW - 56.0).clamp(120.0, 680.0))
@@ -400,6 +408,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
                       onPressed: widget.onUndo,
                       isEnabled: widget.canUndo,
                       iconSize: undoRedoIconSize,
+                      showActiveCircle: false,
                     ),
                     buildGap(2),
                     _ToolbarActionButton(
@@ -408,6 +417,7 @@ class _ToolbarPillState extends State<ToolbarPill> {
                       onPressed: widget.onRedo,
                       isEnabled: widget.canRedo,
                       iconSize: undoRedoIconSize,
+                      showActiveCircle: false,
                     ),
                   ],
                 ),
@@ -418,124 +428,133 @@ class _ToolbarPillState extends State<ToolbarPill> {
               ToolbarRecessedGroup(
                 isHorizontal: isHorizontal,
                 activeGlowColor: activeToolIdx >= 0 ? activeToolColor : null,
-                child: TweenAnimationBuilder<Color?>(
-                tween: ColorTween(end: activeToolColor),
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedToolColor, _) {
-                  final Color liveToolColor = animatedToolColor ?? activeToolColor;
-                  final double targetT = activeToolIdx >= 0
-                      ? ((activeToolIdx / 4.0) * 2.0 - 1.0)
-                      : 0.0;
-                  final double alignedT = isHorizontal
-                      ? (textDirection == TextDirection.rtl ? -targetT : targetT)
-                      : (verticalDirection == VerticalDirection.up ? -targetT : targetT);
+                child: Builder(
+                  builder: (context) {
+                    final double targetT = activeToolIdx >= 0
+                        ? ((activeToolIdx / 4.0) * 2.0 - 1.0)
+                        : 0.0;
+                    final double alignedT = isHorizontal
+                        ? (textDirection == TextDirection.rtl ? -targetT : targetT)
+                        : (verticalDirection == VerticalDirection.up ? -targetT : targetT);
 
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      RepaintBoundary(
-                        key: _toolsContentKey,
-                        child: Flex(
-                          direction: orientation.axis,
-                          textDirection: textDirection,
-                          verticalDirection: verticalDirection,
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // 3. Caneta STEM com Scrubbing
-                            penButton,
+                    final Widget toolsContent = RepaintBoundary(
+                      key: _toolsContentKey,
+                      child: Flex(
+                        direction: orientation.axis,
+                        textDirection: textDirection,
+                        verticalDirection: verticalDirection,
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          // 3. Caneta STEM com Scrubbing
+                          penButton,
 
-                            // 4. Borracha Inteligente com Scrubbing
-                            eraserButton,
+                          // 4. Borracha Inteligente com Scrubbing
+                          eraserButton,
 
-                            // 4.1 Formas Geométricas (SVG)
-                            _ToolbarActionButton(
-                              assetName: 'shapes',
-                              tooltip: 'Formas Inteligentes',
-                              onPressed: widget.onSelectShapes,
-                              iconSize: iconSize,
-                              customActiveColor: widget.isShapesActive ? theme.accentPrimary : null,
-                              showActiveCircle: false,
-                            ),
+                          // 4.1 Formas Geométricas (SVG)
+                          _ToolbarActionButton(
+                            assetName: 'shapes',
+                            tooltip: 'Formas Inteligentes',
+                            onPressed: widget.onSelectShapes,
+                            iconSize: iconSize,
+                            customActiveColor: widget.isShapesActive ? theme.accentPrimary : null,
+                            showActiveCircle: false,
+                          ),
 
-                            // 4.2 Seleção e Transformação (SVG)
-                            _ToolbarActionButton(
-                              assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
-                              tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
-                              onPressed: widget.onSelectTool,
-                              iconSize: iconSize,
-                              customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
-                              showActiveCircle: false,
-                            ),
+                          // 4.2 Seleção e Transformação (SVG)
+                          _ToolbarActionButton(
+                            assetName: widget.selectionType == SelectionType.rectangle ? 'select_rect' : 'select_lasso',
+                            tooltip: 'Seleção e Transformação (${widget.selectionType == SelectionType.rectangle ? "Retângulo" : "Laço"})',
+                            onPressed: widget.onSelectTool,
+                            iconSize: iconSize,
+                            customActiveColor: widget.isSelectActive ? theme.accentPrimary : null,
+                            showActiveCircle: false,
+                          ),
 
-                            // 4.3 Ponteiro Laser STEM (SVG)
-                            _ToolbarActionButton(
-                              assetName: 'laser',
-                              tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
-                              onPressed: widget.onSelectLaser,
-                              iconSize: iconSize,
-                              customActiveColor: widget.isLaserActive ? theme.accentPrimary : null,
-                              showActiveCircle: false,
-                            ),
-                          ],
-                        ),
+                          // 4.3 Ponteiro Laser STEM (SVG)
+                          _ToolbarActionButton(
+                            assetName: 'laser',
+                            tooltip: 'Ponteiro Laser Efêmero (Apresentação STEM)',
+                            onPressed: widget.onSelectLaser,
+                            iconSize: iconSize,
+                            customActiveColor: widget.isLaserActive ? theme.accentPrimary : null,
+                            showActiveCircle: false,
+                          ),
+                        ],
                       ),
-                      if (activeToolIdx >= 0)
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween<double>(end: alignedT),
-                              duration: Duration(milliseconds: theme.liquidGlassEconomy ? 150 : 260),
-                              curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                              builder: (context, t, _) {
-                                final Alignment align = isHorizontal
-                                    ? Alignment(t, 0.0)
-                                    : Alignment(0.0, t);
-                                return TweenAnimationBuilder<double>(
-                                  key: ValueKey('toolbar_lens_$_toolTransitionTick'),
-                                  tween: Tween<double>(begin: 0.0, end: 1.0),
-                                  duration: Duration(milliseconds: theme.liquidGlassEconomy ? 160 : 300),
-                                  curve: Curves.easeOutCubic,
-                                  builder: (context, pulseProgress, _) {
-                                    final double wave = pulseProgress * (1.0 - pulseProgress) * 4.0;
-                                    final double liveThickness = (0.80 + 0.20 * wave).clamp(0.0, 1.0);
-                                    return Stack(
-                                      children: [
-                                        AnimatedGlassIndicator(
-                                          backgroundKey: _toolsContentKey,
-                                          velocity: 0.0,
-                                          itemCount: 5,
-                                          alignment: align,
-                                          direction: orientation.axis,
-                                          thickness: liveThickness,
-                                          quality: MoscaroGlassQuality.current,
-                                          indicatorColor: Colors.transparent,
-                                          isBackgroundIndicator: false,
-                                          paintBackground: false,
-                                          paintGlass: true,
-                                          paintInnerShadow: false,
-                                          borderRadius: MoscaroTokens.radiusPill,
-                                          pinchStrength: theme.liquidGlassEconomy ? 0.0 : 0.65,
-                                          padding: const EdgeInsets.symmetric(horizontal: 0.0, vertical: 3.5),
-                                          expansion: EdgeInsets.zero,
-                                          settings: MoscaroGlassPreset.activeLens(
-                                            tintColor: liveToolColor,
-                                          ),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                );
-                              },
+                    );
+
+                    return Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        toolsContent,
+                        if (activeToolIdx >= 0)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: TweenAnimationBuilder<Color?>(
+                                tween: ColorTween(end: activeToolColor),
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, animatedToolColor, _) {
+                                  final Color liveToolColor = animatedToolColor ?? activeToolColor;
+                                  return TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(end: alignedT),
+                                    duration: Duration(milliseconds: theme.liquidGlassEconomy ? 140 : 240),
+                                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                                    builder: (context, t, _) {
+                                      final Alignment align = isHorizontal
+                                          ? Alignment(t, 0.0)
+                                          : Alignment(0.0, t);
+                                      return TweenAnimationBuilder<double>(
+                                        key: ValueKey('toolbar_lens_$_toolTransitionTick'),
+                                        tween: Tween<double>(begin: 0.0, end: 1.0),
+                                        duration: Duration(milliseconds: theme.liquidGlassEconomy ? 150 : 260),
+                                        curve: Curves.easeOutCubic,
+                                        builder: (context, pulseProgress, _) {
+                                          final double wave = pulseProgress * (1.0 - pulseProgress) * 4.0;
+                                          final double liveThickness = (0.80 + 0.20 * wave).clamp(0.0, 1.0);
+                                          return Stack(
+                                            children: [
+                                              AnimatedGlassIndicator(
+                                                backgroundKey: _toolsContentKey,
+                                                velocity: 0.0,
+                                                itemCount: 5,
+                                                alignment: align,
+                                                direction: orientation.axis,
+                                                thickness: liveThickness,
+                                                quality: MoscaroGlassQuality.current,
+                                                indicatorColor: Colors.transparent,
+                                                isBackgroundIndicator: false,
+                                                paintBackground: false,
+                                                paintGlass: true,
+                                                paintInnerShadow: false,
+                                                borderRadius: MoscaroTokens.radiusPill,
+                                                pinchStrength: theme.liquidGlassEconomy ? 0.0 : 0.65,
+                                                padding: EdgeInsets.symmetric(
+                                                  horizontal: 0.0,
+                                                  vertical: (2.5 * barScaleFactor).clamp(1.5, 3.0),
+                                                ),
+                                                expansion: EdgeInsets.zero,
+                                                settings: MoscaroGlassPreset.activeLens(
+                                                  tintColor: liveToolColor,
+                                                ),
+                                              ),
+                                            ],
+                                          );
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                    ],
-                  );
-                },
-              ),
+                      ],
+                    );
+                  },
+                ),
               ),
               buildGap(5),
 
@@ -610,41 +629,36 @@ class _ToolbarPillState extends State<ToolbarPill> {
       ),
     );
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutBack,
-      alignment: Alignment.center,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.white.withValues(alpha: isLight ? 0.10 : 0.045),
-              Colors.transparent,
-              Colors.black.withValues(alpha: isLight ? 0.03 : 0.09),
-            ],
-            stops: const [0.0, 0.45, 1.0],
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: isLight ? 0.10 : 0.045),
+            Colors.transparent,
+            Colors.black.withValues(alpha: isLight ? 0.03 : 0.09),
+          ],
+          stops: const [0.0, 0.45, 1.0],
         ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 4.0 : (6.0 * barScaleFactor).clamp(4.0, 6.0),
-            vertical: isMobile ? 2.5 : (4.5 * barScaleFactor).clamp(3.0, 4.5),
-          ),
-          child: Flex(
-            direction: orientation.axis,
-            textDirection: textDirection,
-            verticalDirection: verticalDirection,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              dragGrip,
-              buildGap(4),
-              actionPod,
-            ],
-          ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: (5.0 * barScaleFactor).clamp(3.5, 6.0),
+          vertical: (3.0 * barScaleFactor).clamp(2.0, 3.5),
+        ),
+        child: Flex(
+          direction: orientation.axis,
+          textDirection: textDirection,
+          verticalDirection: verticalDirection,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            dragGrip,
+            buildGap(4),
+            actionPod,
+          ],
         ),
       ),
     ).moscaroV2(
@@ -720,15 +734,19 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
   @override
   Widget build(BuildContext context) {
     final isLight = MoscaroTokens.isLight;
-    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final isMobile = metrics.isCompact;
     final bool isActive = widget.customActiveColor != null;
     final Color activeColor = widget.customActiveColor ?? MoscaroTokens.auroraBlue;
+    final Color activeIconColor = (!isLight && activeColor.computeLuminance() < 0.25)
+        ? Color.lerp(activeColor, Colors.white, 0.38)!
+        : activeColor;
     final Color defaultColor = isLight ? MoscaroTokens.iconInactive : Colors.white70;
     final Color disabledColor = isLight ? Colors.black26 : Colors.white24;
 
     final Color currentColor = !widget.isEnabled
         ? disabledColor
-        : (isActive ? activeColor : (_isHovered ? activeColor : defaultColor));
+        : (isActive ? activeIconColor : (_isHovered ? activeIconColor : defaultColor));
 
     final double currentScale = !widget.isEnabled
         ? 1.0
@@ -773,8 +791,8 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
             message: widget.tooltip,
             child: Container(
               constraints: BoxConstraints(
-                minWidth: isMobile ? 36.0 : 44.0,
-                minHeight: isMobile ? 36.0 : 44.0,
+                minWidth: metrics.buttonExtent,
+                minHeight: metrics.buttonExtent,
               ),
               alignment: Alignment.center,
               child: GlassGlow(
@@ -790,12 +808,12 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
                       scale: currentScale * pop,
                       child: child,
                     );
-                    if (isLiquid && widget.showActiveCircle) {
+                    if (isLiquid && widget.showActiveCircle && springT > 0.01) {
                       final double circleScale = (0.60 + 0.40 * springT).clamp(0.60, 1.12);
                       final double circleOpacity = springT.clamp(0.0, 1.0);
                       scaled = SizedBox(
-                        width: isMobile ? 30.0 : 34.0,
-                        height: isMobile ? 30.0 : 34.0,
+                        width: metrics.activeGlassExtent,
+                        height: metrics.activeGlassExtent,
                         child: Stack(
                           alignment: Alignment.center,
                           children: [

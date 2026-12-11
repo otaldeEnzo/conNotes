@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 
 /// Invólucro visual unificado para todas as Sub-barras flutuantes (Moscaro v2).
-/// Aplica o mesmo sheen especular de cima para baixo e espessura canônica única (`40.0px`)
-/// para todas as sub-barras, participando nativamente do `LiquidGlassBlendGroup`.
+/// Aplica o mesmo sheen especular de cima para baixo e espessura dinâmica unificada
+/// (`ToolbarResponsiveMetrics.subBarThickness`) para todas as sub-barras,
+/// participando nativamente do `LiquidGlassBlendGroup`.
 class SubBarGlassShell extends StatelessWidget {
-  static const double canonicalThickness = 40.0;
+  static const double canonicalThickness = 34.0;
 
   final Widget child;
   final bool isHorizontal;
@@ -24,14 +26,18 @@ class SubBarGlassShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isLight = MoscaroTokens.isLight;
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final double thickness = metrics.subBarThickness;
+    final double hPad = (5.0 * metrics.scale).clamp(3.5, 6.0);
+    final double vPad = (2.0 * metrics.scale).clamp(1.5, 2.5);
     final EdgeInsetsGeometry effectivePadding = padding ??
         (isHorizontal
-            ? const EdgeInsets.symmetric(horizontal: 5.5, vertical: 3.0)
-            : const EdgeInsets.symmetric(horizontal: 3.0, vertical: 5.5));
+            ? EdgeInsets.symmetric(horizontal: hPad, vertical: vPad)
+            : EdgeInsets.symmetric(horizontal: vPad, vertical: hPad));
 
     return SizedBox(
-      height: isHorizontal ? canonicalThickness : null,
-      width: isHorizontal ? null : canonicalThickness,
+      height: isHorizontal ? thickness : null,
+      width: isHorizontal ? null : thickness,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),

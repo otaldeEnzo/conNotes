@@ -3,10 +3,14 @@ import 'package:flutter/services.dart';
 import '../../models/table_models.dart';
 import '../../services/table_formula_engine.dart';
 import '../../theme/moscaro_theme_controller.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../../theme/moscaro_glass_preset.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../canvas_contextual_bar_shell.dart';
+import '../sub_bar_glass_shell.dart';
 import '../svg_icon.dart';
+import '../toolbar_recessed_group.dart';
 
 /// Barra contextual flutuante em estilo barra dupla (Moscaro v2) para o Card de Tabela.
 class TableCardContextualBar extends StatefulWidget {
@@ -124,140 +128,147 @@ class _TableCardContextualBarState extends State<TableCardContextualBar> {
   }
 
   Widget? _buildSubBar(Color accent) {
+    final isHorizontal = widget.direction == Axis.horizontal;
     if (_activeSubBar == 'size') {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _SubBtn(
-            label: '+Linha',
-            accent: accent,
-            onTap: () => _resizeTable(
-              widget.data.rows.length + 1,
-              widget.data.columns.length,
-            ),
-          ),
-          const SizedBox(width: 4),
-          _SubBtn(
-            label: '+Coluna',
-            accent: accent,
-            onTap: () => _resizeTable(
-              widget.data.rows.length,
-              widget.data.columns.length + 1,
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 38,
-            height: 24,
-            child: TextField(
-              controller: _rowsCtrl,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 11,
-                color: MoscaroTokens.textPrimary,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
+      return SubBarGlassShell(
+        isHorizontal: isHorizontal,
+        enableBlur: MoscaroTokens.enableSubBarsBlur,
+        child: ToolbarRecessedGroup(
+          isHorizontal: isHorizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _SubBtn(
+                label: '+Linha',
+                accent: accent,
+                onTap: () => _resizeTable(
+                  widget.data.rows.length + 1,
+                  widget.data.columns.length,
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              '×',
-              style: TextStyle(
-                fontSize: 12,
-                color: MoscaroTokens.textSecondary,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 38,
-            height: 24,
-            child: TextField(
-              controller: _colsCtrl,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 11,
-                color: MoscaroTokens.textPrimary,
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
+              const SizedBox(width: 4),
+              _SubBtn(
+                label: '+Coluna',
+                accent: accent,
+                onTap: () => _resizeTable(
+                  widget.data.rows.length,
+                  widget.data.columns.length + 1,
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 38,
+                height: 24,
+                child: TextField(
+                  controller: _rowsCtrl,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 11,
+                    color: MoscaroTokens.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  '×',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: MoscaroTokens.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 38,
+                height: 24,
+                child: TextField(
+                  controller: _colsCtrl,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: 'JetBrains Mono',
+                    fontSize: 11,
+                    color: MoscaroTokens.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              _SubBtn(
+                label: 'Aplicar',
+                accent: accent,
+                filled: true,
+                onTap: () {
+                  final r = int.tryParse(_rowsCtrl.text.trim()) ??
+                      widget.data.rows.length;
+                  final c = int.tryParse(_colsCtrl.text.trim()) ??
+                      widget.data.columns.length;
+                  _resizeTable(r, c);
+                  setState(() => _activeSubBar = null);
+                },
+              ),
+            ],
           ),
-          const SizedBox(width: 6),
-          _SubBtn(
-            label: 'Aplicar',
-            accent: accent,
-            filled: true,
-            onTap: () {
-              final r = int.tryParse(_rowsCtrl.text.trim()) ??
-                  widget.data.rows.length;
-              final c = int.tryParse(_colsCtrl.text.trim()) ??
-                  widget.data.columns.length;
-              _resizeTable(r, c);
-              setState(() => _activeSubBar = null);
-            },
-          ),
-        ],
-      ).moscaroV2(
-        borderRadius: MoscaroTokens.radiusPill,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        useOwnLayer: false,
+        ),
       );
     }
 
     if (_activeSubBar == 'regression') {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _SubBtn(
-            label: 'Linear',
-            accent: accent,
-            onTap: () {
-              final pts = TableFormulaEngine.extractPointPairs(widget.data);
-              widget.onPlotColumns(pts, 1);
-              setState(() => _activeSubBar = null);
-            },
+      return SubBarGlassShell(
+        isHorizontal: isHorizontal,
+        enableBlur: MoscaroTokens.enableSubBarsBlur,
+        child: ToolbarRecessedGroup(
+          isHorizontal: isHorizontal,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _SubBtn(
+                label: 'Linear',
+                accent: accent,
+                onTap: () {
+                  final pts = TableFormulaEngine.extractPointPairs(widget.data);
+                  widget.onPlotColumns(pts, 1);
+                  setState(() => _activeSubBar = null);
+                },
+              ),
+              const SizedBox(width: 4),
+              _SubBtn(
+                label: 'Grau 2',
+                accent: accent,
+                onTap: () {
+                  final pts = TableFormulaEngine.extractPointPairs(widget.data);
+                  widget.onPlotColumns(pts, 2);
+                  setState(() => _activeSubBar = null);
+                },
+              ),
+              const SizedBox(width: 4),
+              _SubBtn(
+                label: 'Grau 3',
+                accent: accent,
+                onTap: () {
+                  final pts = TableFormulaEngine.extractPointPairs(widget.data);
+                  widget.onPlotColumns(pts, 3);
+                  setState(() => _activeSubBar = null);
+                },
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          _SubBtn(
-            label: 'Grau 2',
-            accent: accent,
-            onTap: () {
-              final pts = TableFormulaEngine.extractPointPairs(widget.data);
-              widget.onPlotColumns(pts, 2);
-              setState(() => _activeSubBar = null);
-            },
-          ),
-          const SizedBox(width: 4),
-          _SubBtn(
-            label: 'Grau 3',
-            accent: accent,
-            onTap: () {
-              final pts = TableFormulaEngine.extractPointPairs(widget.data);
-              widget.onPlotColumns(pts, 3);
-              setState(() => _activeSubBar = null);
-            },
-          ),
-        ],
-      ).moscaroV2(
-        borderRadius: MoscaroTokens.radiusPill,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        useOwnLayer: false,
+        ),
       );
     }
 
@@ -284,22 +295,9 @@ class _TableCardContextualBarState extends State<TableCardContextualBar> {
       onReattach: widget.onReattach,
       onReset: widget.onReset,
       secondaryChild: _buildSubBar(accent),
-      child: Container(
-        padding: isHorizontal
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-            : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-        decoration: BoxDecoration(
-          color: MoscaroTokens.isLight
-              ? Colors.black.withValues(alpha: 0.035)
-              : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-          border: Border.all(
-            color: MoscaroTokens.isLight
-                ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-                : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-            width: 0.8,
-          ),
-        ),
+      child: ToolbarRecessedGroup(
+        isHorizontal: isHorizontal,
+        activeGlowColor: _activeSubBar != null ? accent : null,
         child: Flex(
           direction: widget.direction,
           mainAxisSize: MainAxisSize.min,
@@ -360,38 +358,58 @@ class _BarBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        decoration: BoxDecoration(
-          color: isActive ? accent.withValues(alpha: 0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SvgIcon(
-              name: icon,
-              size: 13,
-              color: isActive ? accent : MoscaroTokens.textPrimary,
-            ),
-            if (label != null) ...[
-              const SizedBox(width: 4),
-              Text(
-                label!,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: isActive ? accent : MoscaroTokens.textPrimary,
-                ),
+    final isLight = MoscaroTokens.isLight;
+    final Color activeColor = (!isLight && accent.computeLuminance() < 0.25)
+        ? Color.lerp(accent, Colors.white, 0.38)!
+        : accent;
+    final bool useLiquid = isActive && MoscaroGlassQuality.current != GlassQuality.minimal;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgIcon(
+            name: icon,
+            size: 13,
+            color: isActive ? activeColor : MoscaroTokens.textPrimary,
+          ),
+          if (label != null) ...[
+            const SizedBox(width: 4),
+            Text(
+              label!,
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: isActive ? activeColor : MoscaroTokens.textPrimary,
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
+    );
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: useLiquid
+          ? AdaptiveGlass(
+              shape: const LiquidRoundedSuperellipse(borderRadius: 12),
+              quality: MoscaroGlassQuality.current,
+              useOwnLayer: true,
+              allowElevation: false,
+              settings: MoscaroGlassPreset.activeLens(tintColor: accent),
+              child: content,
+            )
+          : Container(
+              decoration: isActive
+                  ? BoxDecoration(
+                      color: accent.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    )
+                  : null,
+              child: content,
+            ),
     );
   }
 }

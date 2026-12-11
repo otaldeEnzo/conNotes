@@ -19,6 +19,8 @@ class FloatingBarDockState {
   final BarOrientation orientation;
   final bool isMinimized;
   final ToolbarDockZone? activeSnapPreviewZone;
+  final ToolbarDockZone? magneticGlowZone;
+  final double snapProximity;
   final bool isEvadingStroke;
 
   Axis get axis => orientation.axis;
@@ -29,6 +31,8 @@ class FloatingBarDockState {
     this.orientation = BarOrientation.deg0,
     this.isMinimized = false,
     this.activeSnapPreviewZone,
+    this.magneticGlowZone,
+    this.snapProximity = 0.0,
     this.isEvadingStroke = false,
   });
 
@@ -39,6 +43,8 @@ class FloatingBarDockState {
     Axis? axis,
     bool? isMinimized,
     ToolbarDockZone? activeSnapPreviewZone,
+    ToolbarDockZone? magneticGlowZone,
+    double? snapProximity,
     bool clearSnapPreview = false,
     bool? isEvadingStroke,
   }) {
@@ -53,6 +59,10 @@ class FloatingBarDockState {
       activeSnapPreviewZone: clearSnapPreview
           ? null
           : (activeSnapPreviewZone ?? this.activeSnapPreviewZone),
+      magneticGlowZone: clearSnapPreview
+          ? null
+          : (magneticGlowZone ?? this.magneticGlowZone),
+      snapProximity: clearSnapPreview ? 0.0 : (snapProximity ?? this.snapProximity),
       isEvadingStroke: isEvadingStroke ?? this.isEvadingStroke,
     );
   }

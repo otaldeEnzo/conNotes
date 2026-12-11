@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import '../theme/moscaro_theme_controller.dart';
 import 'canvas_dot_grid_painter.dart';
 import 'moscaro_liquid_pill_selector.dart';
@@ -55,14 +56,16 @@ class CanvasBackgroundSubBar extends StatelessWidget {
         final theme = MoscaroThemeController.instance.currentTheme;
         final themeAccent = theme.accentPrimary;
         final isHorizontal = direction == Axis.horizontal;
+        final metrics = ToolbarResponsiveMetrics.of(context);
+        final double innerExtent = metrics.subBarInnerExtent;
 
         final backgroundSelector = MoscaroLiquidPillSelector<CanvasBackgroundType>(
           direction: direction,
           selectedValue: currentBackground,
           onSelected: onSelectBackground,
           accentColor: themeAccent,
-          itemExtent: isHorizontal ? 84.0 : 34.0,
-          crossAxisExtent: isHorizontal ? 34.0 : 34.0,
+          itemExtent: isHorizontal ? (80.0 * metrics.scale).clamp(68.0, 88.0) : innerExtent,
+          crossAxisExtent: innerExtent,
           iconSize: 12.5,
           fontSize: 10.5,
           stackIconAndLabel: true,
@@ -94,6 +97,9 @@ class CanvasBackgroundSubBar extends StatelessWidget {
           ],
         );
 
+        final bool showSizeSelector =
+            currentBackground != CanvasBackgroundType.emBranco && onSelectGridSpacing != null;
+
         return SubBarGlassShell(
           isHorizontal: isHorizontal,
           enableBlur: MoscaroTokens.enableSubBarsBlur,
@@ -103,24 +109,58 @@ class CanvasBackgroundSubBar extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               backgroundSelector,
-              if (currentBackground != CanvasBackgroundType.emBranco &&
-                  onSelectGridSpacing != null) ...[
-                SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
-                ToolbarRecessedGroup(
-                  isHorizontal: isHorizontal,
-                  child: MoscaroLiquidPillSelector<double>(
-                    direction: direction,
-                    selectedValue: _nearestScaleValue(gridSpacing),
-                    onSelected: onSelectGridSpacing!,
-                    accentColor: themeAccent,
-                    itemExtent: isHorizontal ? 30.0 : 28.0,
-                    crossAxisExtent: isHorizontal ? 30.0 : 32.0,
-                    borderRadius: 10.0,
-                    fontSize: 10.5,
-                    items: _scaleOptions,
+              if (onSelectGridSpacing != null)
+                ClipRect(
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 240),
+                    reverseDuration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    alignment: isHorizontal ? Alignment.centerLeft : Alignment.topCenter,
+                    child: IgnorePointer(
+                      ignoring: !showSizeSelector,
+                      child: AnimatedOpacity(
+                        opacity: showSizeSelector ? 1.0 : 0.0,
+                        duration: const Duration(milliseconds: 170),
+                        curve: Curves.easeOutCubic,
+                        child: AnimatedScale(
+                          scale: showSizeSelector ? 1.0 : 0.86,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: isHorizontal ? Alignment.centerLeft : Alignment.topCenter,
+                          child: showSizeSelector
+                              ? Flex(
+                                  direction: direction,
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: isHorizontal ? 5.0 : 0.0,
+                                      height: isHorizontal ? 0.0 : 5.0,
+                                    ),
+                                    ToolbarRecessedGroup(
+                                      isHorizontal: isHorizontal,
+                                      child: MoscaroLiquidPillSelector<double>(
+                                        direction: direction,
+                                        selectedValue: _nearestScaleValue(gridSpacing),
+                                        onSelected: onSelectGridSpacing!,
+                                        accentColor: themeAccent,
+                                        itemExtent: isHorizontal
+                                            ? (28.0 * metrics.scale).clamp(24.0, 32.0)
+                                            : (26.0 * metrics.scale).clamp(22.0, 30.0),
+                                        crossAxisExtent: (innerExtent - 2.0).clamp(22.0, 30.0),
+                                        borderRadius: 10.0,
+                                        fontSize: 10.5,
+                                        items: _scaleOptions,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ],
               if (onClose != null) ...[
                 SizedBox(width: isHorizontal ? 5.0 : 0.0, height: isHorizontal ? 0.0 : 5.0),
                 ToolbarRecessedGroup(

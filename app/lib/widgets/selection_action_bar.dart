@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_extension.dart';
+import '../theme/toolbar_responsive_metrics.dart';
+import 'sub_bar_glass_shell.dart';
 import 'svg_icon.dart';
 import 'canvas_contextual_bar_shell.dart';
 import 'scrubbable_action_wrapper.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Barra Flutuante de Ações Rápidas da Seleção (Vidro Líquido Moscaro v2).
 /// Permite Duplicar, Mudar Cor de todos os traços e Excluir.
@@ -76,6 +81,12 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
   @override
   Widget build(BuildContext context) {
     final isHorizontal = widget.direction == Axis.horizontal;
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final themeAccent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final Color activeIconColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
 
     Widget weightButton = _buildActionButton(
       assetName: 'stroke_weight',
@@ -94,157 +105,148 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
       );
     }
 
-    final isLight = MoscaroTokens.isLight;
-    final barButtons = Container(
-      padding: isHorizontal
-          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-          : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-      decoration: BoxDecoration(
-        color: isLight
-            ? Colors.black.withValues(alpha: 0.035)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-        border: Border.all(
-          color: isLight
-              ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-              : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-          width: 0.8,
+    final barButtons = Flex(
+      direction: widget.direction,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Grupo 1: Edição e Transformação
+        ToolbarRecessedGroup(
+          isHorizontal: isHorizontal,
+          activeGlowColor: _isColorPickerOpen ? themeAccent : null,
+          child: Flex(
+            direction: widget.direction,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildActionButton(
+                assetName: 'duplicate',
+                tooltip: 'Duplicar Traços (Ctrl+D)',
+                onPressed: widget.onDuplicate,
+              ),
+              const SizedBox(width: 2, height: 2),
+              _buildActionButton(
+                assetName: 'palette',
+                tooltip: 'Mudar Cor dos Traços',
+                onPressed: () {
+                  setState(() {
+                    _isColorPickerOpen = !_isColorPickerOpen;
+                  });
+                },
+                isActive: _isColorPickerOpen,
+              ),
+              if (widget.onScaleStrokeWidth != null) ...[
+                const SizedBox(width: 2, height: 2),
+                weightButton,
+              ],
+              const SizedBox(width: 2, height: 2),
+              _buildRotationButton(),
+            ],
+          ),
         ),
-      ),
-      child: Flex(
-        direction: widget.direction,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 1. Duplicar
-          _buildActionButton(
-            assetName: 'duplicate',
-            tooltip: 'Duplicar Traços (Ctrl+D)',
-            onPressed: widget.onDuplicate,
-          ),
-          const SizedBox(width: 4, height: 4),
 
-          // 2. Mudar Cor
-          _buildActionButton(
-            assetName: 'palette',
-            tooltip: 'Mudar Cor dos Traços',
-            onPressed: () {
-              setState(() {
-                _isColorPickerOpen = !_isColorPickerOpen;
-              });
-            },
-            isActive: _isColorPickerOpen,
-          ),
-          const SizedBox(width: 4, height: 4),
-
-          // 2.5 Ajuste de Espessura
-          if (widget.onScaleStrokeWidth != null) ...[
-            weightButton,
-            const SizedBox(width: 4, height: 4),
-          ],
-
-          // 3. Rotação (Clique: +90° | Arrastar: 360° Livre)
-          _buildRotationButton(),
-          const SizedBox(width: 4, height: 4),
-
-          if (widget.onAskAi != null) ...[
-            // 3.5 Perguntar à IA
-            _buildActionButton(
-              assetName: 'ai',
-              tooltip: 'Perguntar à IA sobre a seleção',
-              onPressed: widget.onAskAi!,
-            ),
-            const SizedBox(width: 4, height: 4),
-          ],
-
-          if (widget.onPlotMath != null) ...[
-            // 3.6 Plotar Gráfico da Seleção
-            widget.isPlottingMath
-                ? Tooltip(
-                    message: 'Reconhecendo expressão...',
-                    child: SizedBox(
-                      width: 30,
-                      height: 30,
-                      child: Center(
-                        child: SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 1.8,
-                            color: MoscaroThemeController.instance.currentTheme.accentPrimary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : _buildActionButton(
-                    assetName: 'activity',
-                    tooltip: 'Plotar Gráfico da Seleção',
-                    onPressed: widget.onPlotMath!,
+        if (widget.onAskAi != null || widget.onPlotMath != null || widget.onCasMath != null) ...[
+          SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+          // Grupo 2: IA e Matemática
+          ToolbarRecessedGroup(
+            isHorizontal: isHorizontal,
+            child: Flex(
+              direction: widget.direction,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.onAskAi != null) ...[
+                  _buildActionButton(
+                    assetName: 'ai',
+                    tooltip: 'Perguntar à IA sobre a seleção',
+                    onPressed: widget.onAskAi!,
                   ),
-            const SizedBox(width: 4, height: 4),
-          ],
-          if (widget.onCasMath != null) ...[
-            _buildActionButton(
-              assetName: 'cas_math',
-              tooltip: 'Resolver no Motor CAS Local',
-              hoverColor: MoscaroThemeController.instance.currentTheme.accentPrimary,
-              onPressed: widget.onCasMath!,
+                  const SizedBox(width: 2, height: 2),
+                ],
+                if (widget.onPlotMath != null) ...[
+                  widget.isPlottingMath
+                      ? Tooltip(
+                          message: 'Reconhecendo expressão...',
+                          child: SizedBox(
+                            width: metrics.buttonExtent,
+                            height: metrics.buttonExtent,
+                            child: Center(
+                              child: SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: activeIconColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : _buildActionButton(
+                          assetName: 'activity',
+                          tooltip: 'Plotar Gráfico da Seleção',
+                          onPressed: widget.onPlotMath!,
+                        ),
+                  const SizedBox(width: 2, height: 2),
+                ],
+                if (widget.onCasMath != null)
+                  _buildActionButton(
+                    assetName: 'cas_math',
+                    tooltip: 'Resolver no Motor CAS Local',
+                    hoverColor: activeIconColor,
+                    onPressed: widget.onCasMath!,
+                  ),
+              ],
             ),
-            const SizedBox(width: 4, height: 4),
-          ],
-
-          Container(
-            width: isHorizontal ? 1 : 16,
-            height: isHorizontal ? 16 : 1,
-            color: MoscaroTokens.borderSubtle,
           ),
-          const SizedBox(width: 4, height: 4),
+        ],
 
-          // 4. Deletar
-          _buildActionButton(
+        SizedBox(width: isHorizontal ? 4 : 0, height: isHorizontal ? 0 : 4),
+        // Grupo 3: Excluir
+        ToolbarRecessedGroup(
+          isHorizontal: isHorizontal,
+          child: _buildActionButton(
             assetName: 'trash',
             tooltip: 'Excluir Traços (Delete)',
             hoverColor: Colors.redAccent,
             onPressed: widget.onDelete,
           ),
-        ],
-      ),
+        ),
+      ],
     );
 
     Widget? colorPickerWidget;
     if (_isColorPickerOpen) {
-      colorPickerWidget = Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Wrap(
-          direction: isHorizontal ? Axis.horizontal : Axis.vertical,
-          spacing: 6,
-          runSpacing: 4,
-          children: widget.availableColors.map((color) {
-            return GestureDetector(
-              onTap: () {
-                widget.onChangeColor(color);
-                setState(() {
-                  _isColorPickerOpen = false;
-                });
-              },
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.5),
-                  boxShadow: [
-                    BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: 6),
-                  ],
+      colorPickerWidget = SubBarGlassShell(
+        isHorizontal: isHorizontal,
+        enableBlur: MoscaroTokens.enableSubBarsBlur,
+        child: ToolbarRecessedGroup(
+          isHorizontal: isHorizontal,
+          child: Wrap(
+            direction: isHorizontal ? Axis.horizontal : Axis.vertical,
+            spacing: 6,
+            runSpacing: 4,
+            children: widget.availableColors.map((color) {
+              return GestureDetector(
+                onTap: () {
+                  widget.onChangeColor(color);
+                  setState(() {
+                    _isColorPickerOpen = false;
+                  });
+                },
+                child: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.4),
+                    boxShadow: [
+                      BoxShadow(color: color.withValues(alpha: 0.40), blurRadius: 5),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }).toList(),
+              );
+            }).toList(),
+          ),
         ),
-      ).moscaroV2(
-        borderRadius: 20.0,
-        padding: EdgeInsets.zero,
       );
     }
 
@@ -267,6 +269,7 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
   }
 
   Widget _buildRotationButton() {
+    final metrics = ToolbarResponsiveMetrics.of(context);
     return Tooltip(
       message: 'Girar (Clique: 90° | Arraste: Livre)',
       child: GestureDetector(
@@ -278,16 +281,15 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: widget.onRotate90,
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.transparent,
-              ),
-              child: const SvgIcon(
-                assetName: 'rotate',
-                size: 18,
-                color: Colors.white70,
+            child: SizedBox(
+              width: metrics.buttonExtent,
+              height: metrics.buttonExtent,
+              child: Center(
+                child: SvgIcon(
+                  assetName: 'rotate',
+                  size: metrics.iconSize,
+                  color: MoscaroTokens.iconInactive,
+                ),
               ),
             ),
           ),
@@ -303,6 +305,20 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
     Color? hoverColor,
     bool isActive = false,
   }) {
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final themeAccent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final Color activeIconColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
+    final bool useLiquid = isActive && MoscaroGlassQuality.current != GlassQuality.minimal;
+
+    final iconWidget = SvgIcon(
+      assetName: assetName,
+      size: metrics.iconSize,
+      color: isActive ? activeIconColor : (hoverColor ?? MoscaroTokens.iconInactive),
+    );
+
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -310,16 +326,42 @@ class _SelectionActionBarState extends State<SelectionActionBar> {
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: onPressed,
-          child: Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isActive ? MoscaroTokens.auroraBlue.withValues(alpha: 0.2) : Colors.transparent,
-            ),
-            child: SvgIcon(
-              assetName: assetName,
-              size: 18,
-              color: isActive ? MoscaroTokens.auroraBlue : Colors.white70,
+          child: SizedBox(
+            width: metrics.buttonExtent,
+            height: metrics.buttonExtent,
+            child: Center(
+              child: useLiquid
+                  ? SizedBox(
+                      width: metrics.activeGlassExtent,
+                      height: metrics.activeGlassExtent,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AdaptiveGlass(
+                            shape: const LiquidOval(),
+                            quality: MoscaroGlassQuality.current,
+                            useOwnLayer: true,
+                            allowElevation: false,
+                            settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                            child: const SizedBox.expand(),
+                          ),
+                          iconWidget,
+                        ],
+                      ),
+                    )
+                  : Container(
+                      width: metrics.activeGlassExtent,
+                      height: metrics.activeGlassExtent,
+                      alignment: Alignment.center,
+                      decoration: isActive
+                          ? BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: themeAccent.withValues(alpha: 0.2),
+                              border: Border.all(color: themeAccent.withValues(alpha: 0.45), width: 1.0),
+                            )
+                          : null,
+                      child: iconWidget,
+                    ),
             ),
           ),
         ),

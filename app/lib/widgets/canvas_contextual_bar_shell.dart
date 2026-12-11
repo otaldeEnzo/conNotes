@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../controllers/floating_bars_spatial_coordinator.dart';
 import '../models/bar_orientation.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import 'svg_icon.dart';
 import 'moscaro_sleek_scrollbar.dart';
 import 'card_format_floating_pill.dart';
@@ -121,8 +123,8 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
     final isEconomy = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
     _secondaryAnimController = AnimationController(
       vsync: this,
-      duration: Duration(milliseconds: isEconomy ? 140 : 420),
-      reverseDuration: Duration(milliseconds: isEconomy ? 120 : 280),
+      duration: Duration(milliseconds: isEconomy ? 140 : 300),
+      reverseDuration: Duration(milliseconds: isEconomy ? 110 : 200),
     );
     _secondaryAnimController.addStatusListener((status) {
       if (status == AnimationStatus.dismissed) {
@@ -391,6 +393,11 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
                 : Offset(bridgeRight ? 2.5 : -2.5, 0.0))
             : Offset.zero;
 
+        final metrics = ToolbarResponsiveMetrics.of(context);
+        final bool isLight = MoscaroTokens.isLight;
+        final double shellHPad = (5.0 * metrics.scale).clamp(3.5, 6.0);
+        final double shellVPad = (2.5 * metrics.scale).clamp(2.0, 3.0);
+
         final mainCapsule = Container(
           constraints: BoxConstraints(
             maxWidth: isHorizontal
@@ -400,16 +407,36 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
                 ? math.min(260.0, maxAvailableHeight)
                 : math.min(widget.maxCrossLength, maxAvailableHeight),
           ),
-          child: RepaintBoundary(
+          child: Container(
             key: _mainPillKey,
-            child: shellContent.moscaroV2(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: isLight ? 0.10 : 0.045),
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: isLight ? 0.03 : 0.09),
+                  ],
+                  stops: const [0.0, 0.45, 1.0],
+                ),
+              ),
+              child: Padding(
+                padding: isHorizontal
+                    ? EdgeInsets.symmetric(horizontal: shellHPad, vertical: shellVPad)
+                    : EdgeInsets.symmetric(horizontal: shellVPad, vertical: shellHPad),
+                child: shellContent,
+              ),
+            ).moscaroV2(
               borderRadius: MoscaroTokens.radiusPill,
               enableBlur: MoscaroTokens.enableCardsBlur,
               borderColor: (_isDragging || isReactive)
                   ? theme.accentPrimary.withValues(alpha: _isDragging ? 0.65 : 0.45)
-                  : (MoscaroTokens.isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
+                  : (isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow),
               borderWidth: _isDragging ? MoscaroTokens.borderWidthAurora : MoscaroTokens.borderWidthSubtle,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: EdgeInsets.zero,
               useOwnLayer: false,
             ),
           ),
@@ -656,23 +683,22 @@ class _CanvasContextualBarShellState extends State<CanvasContextualBarShell>
         Widget morphedLayout = fullLayout;
         if (MoscaroGlassQuality.current == GlassQuality.premium) {
           morphedLayout = LiquidGlassLayer(
-            settings: LiquidGlassSettings(
-              blur: (theme.liquidGlassBlur * 0.3).clamp(2.0, 5.5),
-              thickness: theme.liquidGlassLens.clamp(18.0, 32.0),
-              glassColor: MoscaroTokens.glassTint.withValues(
-                alpha: (MoscaroTokens.glassTint.a * (theme.liquidGlassOpacity / 0.24))
-                    .clamp(0.02, 0.85),
-              ),
-              lightIntensity: theme.liquidGlassLightStrength.clamp(0.55, 1.0),
-              ambientStrength: 0.35,
-              ambientRim: 0.35,
-              chromaticAberration: 0.025,
-              refractiveIndex: 1.35,
-              saturation: theme.liquidGlassVibrancy ? 1.25 : 1.0,
-              bodyMode: GlassBodyMode.clear,
-            ),
-            child: LiquidGlassBlendGroup(
-              blend: 22.0,
+            settings: MoscaroGlassPreset.surface(),
+            child: AnimatedBuilder(
+              animation: _secondaryAnimController,
+              builder: (context, child) {
+                final double t = _secondaryAnimController.value;
+                final double blendU = ((t - 0.62) / 0.24).clamp(0.0, 1.0);
+                final double blendSmooth = blendU * blendU * (3.0 - 2.0 * blendU);
+                final double wingBlend = (_displayedSecondaryChild != null)
+                    ? 38.0 * (1.0 - blendSmooth)
+                    : 0.0;
+                final double bridgeBlend = !widget.isDetached ? 16.0 : 0.0;
+                return LiquidGlassBlendGroup(
+                  blend: math.max(wingBlend, bridgeBlend),
+                  child: child!,
+                );
+              },
               child: fullLayout,
             ),
           );

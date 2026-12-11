@@ -33,6 +33,7 @@ class _ParsedNotePayload {
   final DateTime createdAt;
   final DateTime updatedAt;
   final Map<String, dynamic>? historyData;
+  final Map<String, dynamic>? contextualBarStates;
 
   const _ParsedNotePayload({
     required this.id,
@@ -55,6 +56,7 @@ class _ParsedNotePayload {
     required this.createdAt,
     required this.updatedAt,
     required this.historyData,
+    this.contextualBarStates,
   });
 
   static _ParsedNotePayload fromMap(Map<String, dynamic> map, {String? filePath}) {
@@ -119,6 +121,9 @@ class _ParsedNotePayload {
 
     final historyData = (canvasData['historyData'] as Map<String, dynamic>?) ??
         (map['historyData'] as Map<String, dynamic>?);
+    final rawBarStates = canvasData['contextualBarStates'];
+    final contextualBarStates =
+        rawBarStates is Map ? Map<String, dynamic>.from(rawBarStates) : null;
 
     DateTime parseDate(dynamic val) {
       if (val is String) {
@@ -152,6 +157,7 @@ class _ParsedNotePayload {
       createdAt: parseDate(header['createdAt'] ?? map['createdAt']),
       updatedAt: parseDate(header['updatedAt'] ?? map['updatedAt']),
       historyData: historyData,
+      contextualBarStates: contextualBarStates,
     );
   }
 
@@ -174,6 +180,7 @@ class _ParsedNotePayload {
       strokes: strokes,
       cards: cards,
       aiChatHistory: aiChatHistory,
+      contextualBarStates: contextualBarStates,
       children: children.map((c) => c.toNoteDocument()).toList(),
       aiSummary: aiSummary,
       summaryUpdatedAt: summaryUpdatedAt,

@@ -234,6 +234,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   // Interação (Renderização Híbrida)
   final ValueNotifier<bool> _isInteractingNotifier = ValueNotifier(false);
+  Offset? _lastSelectionBarPan;
+  double? _lastSelectionBarZoom;
+  Offset? _lastGraphBarPan;
+  double? _lastGraphBarZoom;
   final ValueNotifier<Offset?> _casPopoverOffsetNotifier = ValueNotifier(null);
   Timer? _interactionTimer;
 
@@ -452,11 +456,18 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
   void _hydrateNoteIfNeeded(NoteDocument targetNote) {
     if (targetNote.isContentLoaded) {
+      FloatingBarsSpatialCoordinator.instance.importNoteBarStates(
+        targetNote.contextualBarStates,
+      );
       _scheduleAdjacentTabsPrewarm();
       return;
     }
     WorkspaceStorageService.instance.ensureNoteLoaded(targetNote).then((hydrated) {
       if (!mounted || _selectedNoteId != hydrated.id) return;
+      FloatingBarsSpatialCoordinator.instance.importNoteBarStates(
+        hydrated.contextualBarStates,
+        notify: false,
+      );
       setState(() {
         _panNotifier.value = Offset(hydrated.panX, hydrated.panY);
         _zoomNotifier.value = hydrated.zoomScale;
@@ -669,9 +680,25 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _updateSettings(updated);
   }
 
+  void _syncContextualBarStatesToNote(NoteDocument note) {
+    final exported = FloatingBarsSpatialCoordinator.instance.exportNoteBarStates();
+    note.contextualBarStates
+      ..clear()
+      ..addAll(exported);
+  }
+
+  void _handleContextualBarPersistentStateChanged() {
+    final note = _currentNote;
+    if (note == null || !note.isContentLoaded) return;
+    _syncContextualBarStatesToNote(note);
+    WorkspaceStorageService.instance.scheduleAutoSave(note);
+  }
+
   @override
   void initState() {
     super.initState();
+    FloatingBarsSpatialCoordinator.instance.onPersistentStateChanged =
+        _handleContextualBarPersistentStateChanged;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkPendingHighlightTarget();
     });
@@ -702,6 +729,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _aiMessages
         ..clear()
         ..addAll(initialResolved.aiChatHistory);
+      if (initialResolved.isContentLoaded) {
+        FloatingBarsSpatialCoordinator.instance.importNoteBarStates(
+          initialResolved.contextualBarStates,
+          notify: false,
+        );
+      }
     } else if (_notes.isNotEmpty) {
       final first = _notes.first;
       if (!_activeNoteIds.contains(first.id)) {
@@ -714,6 +747,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       _aiMessages
         ..clear()
         ..addAll(first.aiChatHistory);
+      if (first.isContentLoaded) {
+        FloatingBarsSpatialCoordinator.instance.importNoteBarStates(
+          first.contextualBarStates,
+          notify: false,
+        );
+      }
     }
     final initialSettings = SettingsService.instance.currentSettings;
     _settings = initialSettings;
@@ -884,6 +923,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _isAiStreaming = false;
     final previousNote = _currentNote;
     if (previousNote != null) {
+      _syncContextualBarStatesToNote(previousNote);
       final aiChanged = _syncAiMessagesToNote(previousNote, true);
       if (previousNote.isContentLoaded && (aiChanged || _cameraDirtyForCurrentNote)) {
         WorkspaceStorageService.instance.scheduleAutoSave(previousNote);
@@ -1171,6 +1211,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     _pendingEraserSamples.clear();
     _pendingEraserSweptBox = null;
     _pendingEraserNote = null;
+    if (FloatingBarsSpatialCoordinator.instance.onPersistentStateChanged ==
+        _handleContextualBarPersistentStateChanged) {
+      FloatingBarsSpatialCoordinator.instance.onPersistentStateChanged = null;
+    }
     super.dispose();
   }
 
@@ -3039,7 +3083,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               ),
             ),
 
-              // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a Coordinator e Selection)
+              // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a Coordinator, Selection e Pan/Zoom)
               ListenableBuilder(
                 listenable: Listenable.merge([
                   _selectionUpdateNotifier,
@@ -3056,11 +3100,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           ? _selectionState.bounds!.shift(_selectionState.dragOffset)
                           : _selectionState.bounds!);
 
+                  final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                  final initPan = _panNotifier.value;
                   final targetScreenRect = Rect.fromLTRB(
-                    effectiveBounds.left * _zoomScale + _panOffset.dx,
-                    effectiveBounds.top * _zoomScale + _panOffset.dy,
-                    effectiveBounds.right * _zoomScale + _panOffset.dx,
-                    effectiveBounds.bottom * _zoomScale + _panOffset.dy,
+                    effectiveBounds.left * initZoom + initPan.dx,
+                    effectiveBounds.top * initZoom + initPan.dy,
+                    effectiveBounds.right * initZoom + initPan.dx,
+                    effectiveBounds.bottom * initZoom + initPan.dy,
                   );
 
                   final coordinator = FloatingBarsSpatialCoordinator.instance;
@@ -3071,27 +3117,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       ? barEstimatedSize
                       : Size(barEstimatedSize.height, barEstimatedSize.width);
 
-                  final placement = coordinator.resolveContextualBar(
+                  final initialPlacement = coordinator.resolveContextualBar(
                     categoryKey: 'stroke_selection',
                     targetElementScreenAABB: targetScreenRect,
                     contextualBarSize: barSize,
                   );
 
-                  if (placement.isHiddenOffscreen) {
-                    return const SizedBox.shrink();
-                  }
-
                   final isCategoryDragging = coordinator.isCategoryDragging('stroke_selection');
                   final isEvadingStroke = FloatingToolbarDockController.instance.state.isEvadingStroke;
 
-                  return AnimatedPositioned(
-                    duration: (isCategoryDragging || _isInteractingNotifier.value)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                    top: placement.screenOffset.dy,
-                    left: placement.screenOffset.dx,
-                    child: RepaintBoundary(
+                  final barChild = RepaintBoundary(
                       child: IgnorePointer(
                         ignoring: isEvadingStroke,
                         child: AnimatedOpacity(
@@ -3109,12 +3144,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                         const [],
                                     selectedStrokeCount: _selectionState.selectedStrokeIds.length,
                                     availableColors: _penSlots.map((s) => s.color).toSet().toList(),
-                                    direction: placement.effectiveAxis,
+                                    direction: initialPlacement.effectiveAxis,
                                     isDetached: isDetached,
                                     isEvadingStroke: isEvadingStroke,
                                     onDragStart: (details) => coordinator.startCategoryDrag(
                                       'stroke_selection',
-                                      placement.screenOffset,
+                                      coordinator.getBarScreenRect('stroke_selection')?.topLeft ?? initialPlacement.screenOffset,
                                       cursorGlobalPosition: details.globalPosition,
                                       targetElementScreenAABB: targetScreenRect,
                                     ),
@@ -3161,17 +3196,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                               onRotatePanEnd: _onRotatePanEnd,
                               onDelete: _deleteSelection,
                               onDeselect: _deselect,
-                              direction: placement.effectiveAxis,
+                              direction: initialPlacement.effectiveAxis,
                               isDetached: isDetached,
                               isEvadingStroke: isEvadingStroke,
-                              openPopoversUpward: placement.openPopoversUpward,
-                              openPopoversLeftward: placement.openPopoversLeftward,
+                              openPopoversUpward: initialPlacement.openPopoversUpward,
+                              openPopoversLeftward: initialPlacement.openPopoversLeftward,
                               onToggleAxis: ([gripCenter]) => coordinator.toggleCategoryAxis('stroke_selection', gripCenter: gripCenter),
                               onReattach: () => coordinator.reattachCategory('stroke_selection'),
                               onReset: () => coordinator.resetCategory('stroke_selection'),
                               onDragStart: (details) => coordinator.startCategoryDrag(
                                 'stroke_selection',
-                                placement.screenOffset,
+                                coordinator.getBarScreenRect('stroke_selection')?.topLeft ?? initialPlacement.screenOffset,
                                 cursorGlobalPosition: details.globalPosition,
                                 targetElementScreenAABB: targetScreenRect,
                               ),
@@ -3205,7 +3240,47 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           ),
                         ),
                       ),
-                    ),
+                    );
+                  return ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _panNotifier,
+                      _zoomNotifier,
+                      coordinator.dragTransformVersion,
+                    ]),
+                    child: barChild,
+                    builder: (context, staticBarChild) {
+                      final liveZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                      final livePan = _panNotifier.value;
+                      final bool isTransformTick =
+                          _lastSelectionBarPan != livePan || _lastSelectionBarZoom != liveZoom;
+                      _lastSelectionBarPan = livePan;
+                      _lastSelectionBarZoom = liveZoom;
+
+                      final liveRect = Rect.fromLTRB(
+                        effectiveBounds.left * liveZoom + livePan.dx,
+                        effectiveBounds.top * liveZoom + livePan.dy,
+                        effectiveBounds.right * liveZoom + livePan.dx,
+                        effectiveBounds.bottom * liveZoom + livePan.dy,
+                      );
+                      final livePlacement = coordinator.resolveContextualBar(
+                        categoryKey: 'stroke_selection',
+                        targetElementScreenAABB: liveRect,
+                        contextualBarSize: barSize,
+                      );
+                      if (livePlacement.isHiddenOffscreen) {
+                        return const SizedBox.shrink();
+                      }
+                      final isCategoryDragging = coordinator.isCategoryDragging('stroke_selection');
+                      return AnimatedPositioned(
+                        duration: (isCategoryDragging || _isInteractingNotifier.value || isTransformTick)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                        top: livePlacement.screenOffset.dy,
+                        left: livePlacement.screenOffset.dx,
+                        child: staticBarChild!,
+                      );
+                    },
                   );
                 },
               ),
@@ -3237,8 +3312,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               ListenableBuilder(
                 listenable: Listenable.merge([
                   _selectedCardIdNotifier,
-                  _panNotifier,
-                  _zoomNotifier,
                   _canvasUpdateNotifier,
                   FloatingBarsSpatialCoordinator.instance,
                   FloatingToolbarDockController.instance,
@@ -3260,13 +3333,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     return const SizedBox.shrink();
                   }
                   final tableData = card.tableData ?? TableCardData.initial();
-                  final zoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
-                  final pan = _panNotifier.value;
+                  final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                  final initPan = _panNotifier.value;
                   final cardScreenAABB = Rect.fromLTWH(
-                    card.x * zoom + pan.dx,
-                    card.y * zoom + pan.dy,
-                    card.width * zoom,
-                    card.height * zoom,
+                    card.x * initZoom + initPan.dx,
+                    card.y * initZoom + initPan.dy,
+                    card.width * initZoom,
+                    card.height * initZoom,
                   );
                   final coordinator = FloatingBarsSpatialCoordinator.instance;
                   const categoryKey = 'table_card';
@@ -3280,10 +3353,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     targetElementScreenAABB: cardScreenAABB,
                     contextualBarSize: barSize,
                   );
-                  return Positioned(
-                    left: placement.screenOffset.dx,
-                    top: placement.screenOffset.dy,
-                    child: MoscaroMorphContainer(
+                  final tableBarChild = MoscaroMorphContainer(
                       isVisible: true,
                       originOffset: direction == Axis.horizontal
                           ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
@@ -3308,7 +3378,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       onReset: () => coordinator.resetCategory(categoryKey),
                       onDragStart: (details) => coordinator.startCategoryDrag(
                         categoryKey,
-                        placement.screenOffset,
+                        coordinator.getBarScreenRect(categoryKey)?.topLeft ?? placement.screenOffset,
                         cursorGlobalPosition: details.globalPosition,
                         targetElementScreenAABB: cardScreenAABB,
                       ),
@@ -3347,7 +3417,37 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         });
                       },
                     ),
-                    ),
+                    );
+                  return ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _panNotifier,
+                      _zoomNotifier,
+                      coordinator.dragTransformVersion,
+                    ]),
+                    child: tableBarChild,
+                    builder: (context, staticTableBar) {
+                      final liveZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                      final livePan = _panNotifier.value;
+                      final liveAABB = Rect.fromLTWH(
+                        card.x * liveZoom + livePan.dx,
+                        card.y * liveZoom + livePan.dy,
+                        card.width * liveZoom,
+                        card.height * liveZoom,
+                      );
+                      final livePlacement = coordinator.resolveContextualBar(
+                        categoryKey: categoryKey,
+                        targetElementScreenAABB: liveAABB,
+                        contextualBarSize: barSize,
+                      );
+                      if (livePlacement.isHiddenOffscreen) {
+                        return const SizedBox.shrink();
+                      }
+                      return Positioned(
+                        left: livePlacement.screenOffset.dx,
+                        top: livePlacement.screenOffset.dy,
+                        child: staticTableBar!,
+                      );
+                    },
                   );
                 },
               ),
@@ -3356,8 +3456,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               ListenableBuilder(
                 listenable: Listenable.merge([
                   _selectedCardIdNotifier,
-                  _panNotifier,
-                  _zoomNotifier,
                   _canvasUpdateNotifier,
                   FloatingBarsSpatialCoordinator.instance,
                   FloatingToolbarDockController.instance,
@@ -3388,11 +3486,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       ? barEstimatedSize
                       : Size(barEstimatedSize.height, barEstimatedSize.width);
 
+                  final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                  final initPan = _panNotifier.value;
                   final cardScreenAABB = Rect.fromLTWH(
-                    card.x * _zoomScale + _panOffset.dx,
-                    card.y * _zoomScale + _panOffset.dy,
-                    card.width * _zoomScale,
-                    card.height * _zoomScale,
+                    card.x * initZoom + initPan.dx,
+                    card.y * initZoom + initPan.dy,
+                    card.width * initZoom,
+                    card.height * initZoom,
                   );
 
                   final placement = coordinator.resolveContextualBar(
@@ -3402,24 +3502,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     ownerCardId: card.id,
                   );
 
-                  if (placement.isHiddenOffscreen) {
-                    return const SizedBox.shrink();
-                  }
-
                   if ((_selectionState.selectedCardIds.length + _selectionState.selectedStrokeIds.length) > 1) {
                     return const SizedBox.shrink();
                   }
-                  final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
                   final graphData = card.graphData ?? GraphCardData.initial();
 
-                  return AnimatedPositioned(
-                    duration: (isCategoryDragging || _isInteractingNotifier.value)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-                    left: placement.screenOffset.dx,
-                    top: placement.screenOffset.dy,
-                    child: MoscaroMorphContainer(
+                  final graphBarChild = MoscaroMorphContainer(
                       isVisible: true,
                       originOffset: placement.effectiveAxis == Axis.horizontal
                           ? Offset(0, placement.screenOffset.dy < cardScreenAABB.top ? 36 : -36)
@@ -3451,7 +3539,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         onReset: () => coordinator.resetCategory(categoryKey),
                         onDragStart: (details) => coordinator.startCategoryDrag(
                           categoryKey,
-                          placement.screenOffset,
+                          coordinator.getBarScreenRect(categoryKey)?.topLeft ?? placement.screenOffset,
                           cursorGlobalPosition: details.globalPosition,
                           targetElementScreenAABB: cardScreenAABB,
                         ),
@@ -3489,7 +3577,49 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                           WorkspaceStorageService.instance.scheduleAutoSave(n);
                         },
                       ),
-                    ),
+                    );
+
+                  return ListenableBuilder(
+                    listenable: Listenable.merge([
+                      _panNotifier,
+                      _zoomNotifier,
+                      coordinator.dragTransformVersion,
+                    ]),
+                    child: graphBarChild,
+                    builder: (context, staticGraphBar) {
+                      final liveZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
+                      final livePan = _panNotifier.value;
+                      final bool isTransformTick =
+                          _lastGraphBarPan != livePan || _lastGraphBarZoom != liveZoom;
+                      _lastGraphBarPan = livePan;
+                      _lastGraphBarZoom = liveZoom;
+
+                      final liveAABB = Rect.fromLTWH(
+                        card.x * liveZoom + livePan.dx,
+                        card.y * liveZoom + livePan.dy,
+                        card.width * liveZoom,
+                        card.height * liveZoom,
+                      );
+                      final livePlacement = coordinator.resolveContextualBar(
+                        categoryKey: categoryKey,
+                        targetElementScreenAABB: liveAABB,
+                        contextualBarSize: barSize,
+                        ownerCardId: card.id,
+                      );
+                      if (livePlacement.isHiddenOffscreen) {
+                        return const SizedBox.shrink();
+                      }
+                      final isCategoryDragging = coordinator.isCategoryDragging(categoryKey);
+                      return AnimatedPositioned(
+                        duration: (isCategoryDragging || _isInteractingNotifier.value || isTransformTick)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+                        left: livePlacement.screenOffset.dx,
+                        top: livePlacement.screenOffset.dy,
+                        child: staticGraphBar!,
+                      );
+                    },
                   );
                 },
               ),
@@ -3534,7 +3664,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
                     transitionBuilder: (child, animation) {
-                      return ClipRect(
+                      return FadeTransition(
+                        opacity: animation,
                         child: SlideTransition(
                           position: Tween<Offset>(
                             begin: const Offset(0.0, -0.35),
@@ -3702,7 +3833,6 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     _aiSidebarWidthNotifier,
                     _isAiSidebarResizingNotifier,
                     SettingsService.instance.settingsNotifier,
-                    FloatingBarsSpatialCoordinator.instance,
                   ]),
                   builder: (context, _) {
                     final isAnySubBarVisible = !_isSettingsOpen &&
@@ -3787,7 +3917,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
                         // MovableToolbarContainer (Toolbar Principal + Sub-Barras acopladas com Ghost Snap)
                         if (!_isSettingsOpen)
-                          MovableToolbarContainer(
+                          ListenableBuilder(
+                            listenable: Listenable.merge([
+                              _isAIOpenNotifier,
+                              _aiSidebarWidthNotifier,
+                              _isAiSidebarResizingNotifier,
+                            ]),
+                            builder: (context, _) => MovableToolbarContainer(
                             dockController: FloatingToolbarDockController.instance,
                             viewportSize: MediaQuery.sizeOf(context),
                             leftSafeInset: (_isSidebarOpen ? math.min(376.0, MediaQuery.sizeOf(context).width * 0.85) : 12.0) +
@@ -4131,15 +4267,21 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   _selectionUpdateNotifier.value++;
                                 },
                                 onToggleAI: () {
-                                  setState(() {
-                                    _isAIOpen = !_isAIOpen;
-                                    if (_isAIOpen && MediaQuery.sizeOf(context).width < 600) {
+                                  final nextOpen = !_isAIOpen;
+                                  final shouldCloseSidebar = nextOpen && _isSidebarOpen && MediaQuery.sizeOf(context).width < 600;
+                                  if (shouldCloseSidebar) {
+                                    setState(() {
+                                      _isAIOpen = nextOpen;
                                       _isSidebarOpen = false;
-                                    }
-                                  });
+                                    });
+                                  } else {
+                                    _isAIOpen = nextOpen;
+                                  }
+                                  _isAIOpenNotifier.value = nextOpen;
                                 },
                               );
                             },
+                          ),
                           ),
                       ],
                     );

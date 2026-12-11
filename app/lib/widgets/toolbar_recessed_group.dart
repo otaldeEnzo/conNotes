@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 
 /// Cápsula interna rebaixada ("recessed well") para agrupar blocos funcionais
 /// dentro de barras Liquid Glass, criando profundidade tátil e ritmo visual.
@@ -18,6 +19,9 @@ class ToolbarRecessedGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isLight = MoscaroTokens.isLight;
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    final double hPad = (3.0 * metrics.scale).clamp(2.0, 3.5);
+    final double vPad = (1.5 * metrics.scale).clamp(1.0, 2.0);
     final Color fill = isLight
         ? Colors.black.withValues(alpha: 0.045)
         : Colors.black.withValues(alpha: 0.22);
@@ -29,8 +33,8 @@ class ToolbarRecessedGroup extends StatelessWidget {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       padding: isHorizontal
-          ? const EdgeInsets.symmetric(horizontal: 3.5, vertical: 2.0)
-          : const EdgeInsets.symmetric(horizontal: 2.0, vertical: 3.5),
+          ? EdgeInsets.symmetric(horizontal: hPad, vertical: vPad)
+          : EdgeInsets.symmetric(horizontal: vPad, vertical: hPad),
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),

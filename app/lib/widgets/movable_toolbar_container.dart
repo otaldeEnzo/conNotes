@@ -9,6 +9,7 @@ import '../models/bar_orientation.dart';
 import '../models/floating_bar_dock_state.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import 'svg_icon.dart';
 
 typedef MovableToolbarBuilder = Widget Function(
@@ -68,9 +69,12 @@ class MovableToolbarContainer extends StatefulWidget {
 class _MovableToolbarContainerState extends State<MovableToolbarContainer>
     with TickerProviderStateMixin {
   final GlobalKey _clusterKey = GlobalKey();
+  final GlobalKey _secondaryKey = GlobalKey();
   final GlobalKey _mainPillKey = GlobalKey();
   late final AnimationController _splitController;
   late final AnimationController _secondarySplitController;
+  late final AnimationController _rotationController;
+  double _rotationDirection = 1.0;
   Widget? _cachedSubBarWidget;
   Widget? _pendingSubBarWidget;
   Key? _cachedSubBarKey;
@@ -79,6 +83,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
   bool _wasSecondarySubBarVisible = false;
   Size _mainPillSize = const Size(380, 34);
   Size _clusterSize = const Size(380, 38);
+  Size _secondarySize = const Size(420, 34);
   Axis _previousAxis = Axis.horizontal;
   bool _isDragging = false;
   Offset _currentPillPos = Offset.zero;
@@ -88,6 +93,11 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
   BarOrientation? _lastOrientation;
   double? _lastLeftSafeInset;
   double? _lastRightSafeInset;
+  Axis? _cachedToolbarAxis;
+  BarOrientation? _cachedToolbarOrientation;
+  bool? _cachedToolbarMinimized;
+  Widget? _cachedToolbarWidget;
+  bool _toolbarDirty = true;
   Listenable? _dockAndThemeListenable;
 
   Listenable get _effectiveDockAndThemeListenable =>
@@ -129,6 +139,10 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
           });
         }
       });
+    _rotationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _measureCluster());
   }
 
@@ -136,12 +150,14 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
   void dispose() {
     _splitController.dispose();
     _secondarySplitController.dispose();
+    _rotationController.dispose();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant MovableToolbarContainer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _toolbarDirty = true;
     if (oldWidget.dockController != widget.dockController) {
       _dockAndThemeListenable = Listenable.merge([
         widget.dockController.stateNotifier,
@@ -175,6 +191,15 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
       if ((clusterBox.size.width - _clusterSize.width).abs() > 1.0 ||
           (clusterBox.size.height - _clusterSize.height).abs() > 1.0) {
         _clusterSize = clusterBox.size;
+        changed = true;
+      }
+    }
+
+    final secondaryBox = _secondaryKey.currentContext?.findRenderObject() as RenderBox?;
+    if (secondaryBox != null && secondaryBox.hasSize) {
+      if ((secondaryBox.size.width - _secondarySize.width).abs() > 1.0 ||
+          (secondaryBox.size.height - _secondarySize.height).abs() > 1.0) {
+        _secondarySize = secondaryBox.size;
         changed = true;
       }
     }
@@ -215,10 +240,11 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
       listenable: _effectiveDockAndThemeListenable,
       builder: (context, _) {
         final dockState = widget.dockController.state;
-        final bool shouldMeasure = _lastMeasuredViewportSize != effectiveViewport ||
-            _lastOrientation != dockState.orientation ||
-            _lastZone != dockState.zone ||
-            _lastMeasuredClusterRect == null;
+        final bool shouldMeasure = !_isDragging &&
+            (_lastMeasuredViewportSize != effectiveViewport ||
+                _lastOrientation != dockState.orientation ||
+                _lastZone != dockState.zone ||
+                _lastMeasuredClusterRect == null);
         if (shouldMeasure) {
           _lastMeasuredViewportSize = effectiveViewport;
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -298,7 +324,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
             : (dockState.normalizedPosition.dx > 0.50 || dockState.zone == ToolbarDockZone.rightCenter);
         final bool flipSubBar = _isDragging ? _dragInitialFlip : naturalFlip;
 
-        _notifySpatialCoordinator(clampedPillPos, _mainPillSize);
+        if (!_isDragging) {
+          _notifySpatialCoordinator(clampedPillPos, _mainPillSize);
+        }
 
         final bool isDockPositionChanged = _lastZone != dockState.zone ||
             _lastNormalizedPos != dockState.normalizedPosition ||
@@ -307,71 +335,97 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
             _lastRightSafeInset != widget.rightSafeInset ||
             isRotating;
 
+        final bool orientationChanged = _lastOrientation != null && _lastOrientation != dockState.orientation;
+        if (orientationChanged && !_isDragging) {
+          final int delta = (dockState.orientation.index - _lastOrientation!.index + 4) % 4;
+          _rotationDirection = delta == 3 ? -1.0 : 1.0;
+          final bool isEconomyRot = MoscaroThemeController.instance.currentTheme.liquidGlassEconomy;
+          _rotationController.duration = Duration(milliseconds: isEconomyRot ? 150 : 280);
+          _rotationController.forward(from: 0.0);
+        }
+
         _lastZone = dockState.zone;
         _lastNormalizedPos = dockState.normalizedPosition;
         _lastOrientation = dockState.orientation;
         _lastLeftSafeInset = widget.leftSafeInset;
         _lastRightSafeInset = widget.rightSafeInset;
 
-        final Widget toolbarWidget = Container(
-          key: _mainPillKey,
-          child: isEdgeTab
-              ? _buildEdgeTabHandle(dockState.zone)
-              : widget.toolbarBuilder(
-                  context,
-                  dockState.axis,
-                  dockState.isMinimized,
-                  (details) {
-                    _dragInitialFlip = naturalFlip;
-                    setState(() => _isDragging = true);
-                    widget.dockController.startDrag(
-                      _currentPillPos,
-                      effectiveViewport,
-                      _mainPillSize,
-                      leftSafeInset: widget.leftSafeInset,
-                      rightSafeInset: widget.rightSafeInset,
-                    );
-                  },
-                  (details) {
-                    widget.dockController.updateDrag(
-                      details.delta,
-                      effectiveViewport,
-                      _mainPillSize,
-                      leftSafeInset: widget.leftSafeInset,
-                      rightSafeInset: widget.rightSafeInset,
-                    );
-                  },
-                  (details) {
-                    setState(() => _isDragging = false);
-                    widget.dockController.endDrag();
-                  },
-                  ([gripCenter]) {
-                    widget.dockController.toggleAxis(
-                      gripCenterGlobal: gripCenter,
-                      viewportSize: effectiveViewport,
-                      currentBarSize: _mainPillSize,
-                      leftSafeInset: widget.leftSafeInset,
-                      rightSafeInset: widget.rightSafeInset,
-                    );
-                  },
-                  widget.dockController.toggleMinimized,
-                  widget.dockController.resetToDefault,
-                  onRotate: (clockwise, [gripCenter]) {
-                    widget.dockController.rotate(
-                      clockwise: clockwise,
-                      gripCenterGlobal: gripCenter,
-                      viewportSize: effectiveViewport,
-                      currentBarSize: _mainPillSize,
-                      leftSafeInset: widget.leftSafeInset,
-                      rightSafeInset: widget.rightSafeInset,
-                    );
-                  },
-                  orientation: dockState.orientation,
-                ),
-        );
+        final bool needsToolbarRebuild = _cachedToolbarWidget == null ||
+            (!_isDragging && _toolbarDirty) ||
+            _cachedToolbarAxis != dockState.axis ||
+            _cachedToolbarOrientation != dockState.orientation ||
+            _cachedToolbarMinimized != dockState.isMinimized;
+        if (needsToolbarRebuild) {
+          _toolbarDirty = false;
+          _cachedToolbarAxis = dockState.axis;
+          _cachedToolbarOrientation = dockState.orientation;
+          _cachedToolbarMinimized = dockState.isMinimized;
+          _cachedToolbarWidget = Container(
+            key: _mainPillKey,
+            child: isEdgeTab
+                ? _buildEdgeTabHandle(dockState.zone)
+                : widget.toolbarBuilder(
+                    context,
+                    dockState.axis,
+                    dockState.isMinimized,
+                    (details) {
+                      _dragInitialFlip = naturalFlip;
+                      setState(() => _isDragging = true);
+                      widget.dockController.startDrag(
+                        _currentPillPos,
+                        effectiveViewport,
+                        _mainPillSize,
+                        leftSafeInset: widget.leftSafeInset,
+                        rightSafeInset: widget.rightSafeInset,
+                      );
+                    },
+                    (details) {
+                      widget.dockController.updateDrag(
+                        details.delta,
+                        effectiveViewport,
+                        _mainPillSize,
+                        leftSafeInset: widget.leftSafeInset,
+                        rightSafeInset: widget.rightSafeInset,
+                      );
+                    },
+                    (details) {
+                      setState(() {
+                        _isDragging = false;
+                        _toolbarDirty = true;
+                      });
+                      widget.dockController.endDrag();
+                    },
+                    ([gripCenter]) {
+                      widget.dockController.toggleAxis(
+                        gripCenterGlobal: gripCenter,
+                        viewportSize: effectiveViewport,
+                        currentBarSize: _mainPillSize,
+                        leftSafeInset: widget.leftSafeInset,
+                        rightSafeInset: widget.rightSafeInset,
+                      );
+                    },
+                    widget.dockController.toggleMinimized,
+                    widget.dockController.resetToDefault,
+                    onRotate: (clockwise, [gripCenter]) {
+                      widget.dockController.rotate(
+                        clockwise: clockwise,
+                        gripCenterGlobal: gripCenter,
+                        viewportSize: effectiveViewport,
+                        currentBarSize: _mainPillSize,
+                        leftSafeInset: widget.leftSafeInset,
+                        rightSafeInset: widget.rightSafeInset,
+                      );
+                    },
+                    orientation: dockState.orientation,
+                  ),
+          );
+        }
+        final Widget toolbarWidget = _cachedToolbarWidget!;
 
         Widget? subBarWidget;
-        if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
+        if (_isDragging && _cachedSubBarWidget != null && widget.isSubBarVisible && _cachedToolbarAxis == dockState.axis && _cachedToolbarOrientation == dockState.orientation) {
+          subBarWidget = _cachedSubBarWidget;
+        } else if (!isEdgeTab && widget.isSubBarVisible && widget.subBarBuilder != null) {
           subBarWidget = widget.subBarBuilder!(context, dockState.axis, dockState.orientation);
         }
 
@@ -423,7 +477,9 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
 
         // Gota secundária independente (ex: CardsSubBar)
         Widget? secondaryWidget;
-        if (!isEdgeTab && widget.isSecondarySubBarVisible && widget.secondarySubBarBuilder != null) {
+        if (_isDragging && _cachedSecondarySubBarWidget != null && widget.isSecondarySubBarVisible) {
+          secondaryWidget = _cachedSecondarySubBarWidget;
+        } else if (!isEdgeTab && widget.isSecondarySubBarVisible && widget.secondarySubBarBuilder != null) {
           secondaryWidget = widget.secondarySubBarBuilder!(context, dockState.axis, dockState.orientation);
         }
         final bool showSecondary = secondaryWidget != null && !isEdgeTab;
@@ -441,12 +497,14 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
           _cachedSecondarySubBarWidget = secondaryWidget;
         }
 
+        final metrics = ToolbarResponsiveMetrics.fromSize(effectiveViewport);
         final Widget? activeOrClosingSubBar = _cachedSubBarWidget ?? (showSubBarOrGrid ? subBarOrGrid : null);
         final Widget? activeOrClosingSecondary =
             _cachedSecondarySubBarWidget ?? (showSecondary ? secondaryWidget : null);
+        final double morphDist = metrics.morphOffsetDistance;
         final Offset morphOffset = isHorizontal
-            ? Offset(0.0, flipSubBar ? 42.0 : -42.0)
-            : Offset(flipSubBar ? 42.0 : -42.0, 0.0);
+            ? Offset(0.0, flipSubBar ? morphDist : -morphDist)
+            : Offset(flipSubBar ? morphDist : -morphDist, 0.0);
         final Alignment morphAlign = isHorizontal
             ? (flipSubBar ? Alignment.bottomCenter : Alignment.topCenter)
             : (flipSubBar ? Alignment.centerRight : Alignment.centerLeft);
@@ -457,8 +515,24 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
         const animCurve = Cubic(0.22, 1.0, 0.36, 1.0);
 
         return AnimatedBuilder(
-          animation: Listenable.merge([_splitController, _secondarySplitController]),
+          animation: Listenable.merge([_splitController, _secondarySplitController, _rotationController]),
           builder: (context, _) {
+            final double rotT = _rotationController.value;
+            final bool isRotAnimating = _rotationController.isAnimating && rotT > 0.0 && rotT < 1.0;
+            final double rotWave = isRotAnimating ? math.sin(rotT * math.pi) : 0.0;
+            final double rotAngle = isRotAnimating
+                ? (-0.085 * _rotationDirection * math.exp(-4.2 * rotT) * math.cos(rotT * math.pi * 1.4))
+                : 0.0;
+            final double rotScalePulse = isRotAnimating
+                ? (1.0 - 0.075 * rotWave * (1.0 - rotT) + 0.025 * math.sin(rotT * math.pi * 2.0) * (1.0 - rotT))
+                : 1.0;
+            final double rotScaleX = isRotAnimating
+                ? (rotScalePulse + (isHorizontal ? 0.045 * rotWave : -0.035 * rotWave))
+                : 1.0;
+            final double rotScaleY = isRotAnimating
+                ? (rotScalePulse + (isHorizontal ? -0.035 * rotWave : 0.045 * rotWave))
+                : 1.0;
+
             final double t = _splitController.value;
             final double moveT = Curves.easeInOutCubic.transform(t);
             final double blendU = ((t - 0.62) / 0.24).clamp(0.0, 1.0);
@@ -471,7 +545,10 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
             final double blendSmooth2 = blendU2 * blendU2 * (3.0 - 2.0 * blendU2);
             final double secondaryBlend = (activeOrClosingSecondary != null) ? 38.0 * (1.0 - blendSmooth2) : 0.0;
 
-            final double liveBlend = math.max(primaryBlend, secondaryBlend);
+            final double rotBlendPulse = (activeOrClosingSubBar != null || activeOrClosingSecondary != null)
+                ? 14.0 * rotWave
+                : 0.0;
+            final double liveBlend = math.max(math.max(primaryBlend, secondaryBlend), rotBlendPulse);
 
             // Micro-puxão e recuo elástico da barra principal sincronizado com a cisão da gota
             final double neckTension = (t > 0.0 && t < 0.86)
@@ -509,15 +586,62 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                 ? (baseScale2 + stretch2).clamp(0.45, 1.18)
                 : (baseScale2 - squeeze2).clamp(0.45, 1.15);
             final double sub2Opacity = (t2 / 0.10).clamp(0.0, 1.0);
-            final double secondaryStackOffset =
-                (activeOrClosingSubBar != null ? 50.0 * moveT : 0.0);
+            final bool bothSubBarsActive =
+                activeOrClosingSubBar != null && activeOrClosingSecondary != null && !isGrid;
+            const double sideBySideGap = 10.0;
+            final double primarySpan = isHorizontal ? _clusterSize.width : _clusterSize.height;
+            final double secondarySpan = isHorizontal ? _secondarySize.width : _secondarySize.height;
+            final double availableSpan = isHorizontal
+                ? (effectiveViewport.width - widget.leftSafeInset - widget.rightSafeInset - 16.0)
+                : (effectiveViewport.height - topSafeInset - bottomSafeInset - 16.0);
+            final bool canSideBySide = bothSubBarsActive &&
+                primarySpan > 10.0 &&
+                secondarySpan > 10.0 &&
+                (primarySpan + sideBySideGap + secondarySpan) <= availableSpan;
+
+            final double secondaryStackOffset = (!canSideBySide && activeOrClosingSubBar != null)
+                ? metrics.secondaryStackOffset * moveT
+                : 0.0;
+
+            final double mainCenterParallel = isHorizontal
+                ? (clampedPillPos.dx + _mainPillSize.width / 2.0)
+                : (clampedPillPos.dy + _mainPillSize.height / 2.0);
+            final double minParallel = isHorizontal ? widget.leftSafeInset : topSafeInset;
+            final double maxParallel = isHorizontal
+                ? (effectiveViewport.width - widget.rightSafeInset)
+                : (effectiveViewport.height - bottomSafeInset);
+
+            double primaryAnchorParallel = mainCenterParallel;
+            double secondaryAnchorParallel = mainCenterParallel;
+            if (canSideBySide) {
+              final double combinedSpan = primarySpan + sideBySideGap + secondarySpan;
+              final double groupStart = (mainCenterParallel - combinedSpan / 2.0)
+                  .clamp(minParallel, math.max(minParallel, maxParallel - combinedSpan));
+              final double targetPrimaryCenter = groupStart + primarySpan / 2.0;
+              final double targetSecondaryCenter = groupStart + primarySpan + sideBySideGap + secondarySpan / 2.0;
+              primaryAnchorParallel =
+                  mainCenterParallel + (targetPrimaryCenter - mainCenterParallel) * moveT2;
+              secondaryAnchorParallel =
+                  mainCenterParallel + (targetSecondaryCenter - mainCenterParallel) * moveT;
+            }
 
             final Widget stackContent = Stack(
               children: [
-                // 1. Ghost Snap Preview composto nas bordas magnéticas (Esquerda, Direita, Base)
+                // 0. Glow magnético progressivo no trilho alvo (acende conforme a barra se aproxima)
+                if (_isDragging && dockState.magneticGlowZone != null && dockState.snapProximity > 0.01)
+                  _buildMagneticRailGlow(
+                    zone: dockState.magneticGlowZone!,
+                    proximity: dockState.snapProximity,
+                    currentDragPos: clampedPillPos,
+                    viewport: effectiveViewport,
+                    bottomSafeInset: bottomSafeInset,
+                  ),
+
+                // 1. Ghost Snap Preview minimalista nas bordas magnéticas (Esquerda, Direita, Base)
                 if (dockState.activeSnapPreviewZone != null)
                   _buildDualCapsuleGhostPreview(
                     zone: dockState.activeSnapPreviewZone!,
+                    proximity: dockState.snapProximity,
                     isSubBarOpen: widget.isSubBarVisible || widget.isSecondarySubBarVisible,
                     currentDragPos: clampedPillPos,
                   ),
@@ -537,9 +661,13 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                         duration: const Duration(milliseconds: 140),
                         scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                         curve: Curves.easeOutCubic,
-                        child: Transform.scale(
-                          scale: mainBarScale,
-                          child: toolbarWidget,
+                        child: Transform.rotate(
+                          angle: rotAngle,
+                          child: Transform.scale(
+                            scaleX: mainBarScale * rotScaleX,
+                            scaleY: mainBarScale * rotScaleY,
+                            child: toolbarWidget,
+                          ),
                         ),
                       ),
                     ),
@@ -550,7 +678,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                 if (activeOrClosingSubBar != null && !isEdgeTab)
                   Positioned(
                     left: (isHorizontal
-                            ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                            ? primaryAnchorParallel
                             : (flipSubBar
                                 ? (clampedPillPos.dx - 10.0)
                                 : (clampedPillPos.dx + _mainPillSize.width + 10.0))) +
@@ -559,7 +687,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                             ? (flipSubBar
                                 ? (clampedPillPos.dy - 10.0)
                                 : (clampedPillPos.dy + _mainPillSize.height + 10.0))
-                            : (clampedPillPos.dy + (isGrid ? 360.0 : (_mainPillSize.height / 2.0)))) +
+                            : (isGrid ? (clampedPillPos.dy + 360.0) : primaryAnchorParallel)) +
                         (morphOffset.dy * (1.0 - moveT)),
                     child: FractionalTranslation(
                       translation: isHorizontal
@@ -574,15 +702,18 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                             duration: const Duration(milliseconds: 140),
                             scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                             curve: Curves.easeOutCubic,
-                            child: Transform.scale(
-                              scaleX: subScaleX,
-                              scaleY: subScaleY,
-                              alignment: morphAlign,
-                              child: Opacity(
-                                opacity: subOpacity,
-                                child: Container(
-                                  key: _clusterKey,
-                                  child: activeOrClosingSubBar,
+                            child: Transform.rotate(
+                              angle: rotAngle * 0.75,
+                              child: Transform.scale(
+                                scaleX: subScaleX * rotScaleX,
+                                scaleY: subScaleY * rotScaleY,
+                                alignment: morphAlign,
+                                child: Opacity(
+                                  opacity: subOpacity,
+                                  child: Container(
+                                    key: _clusterKey,
+                                    child: activeOrClosingSubBar,
+                                  ),
                                 ),
                               ),
                             ),
@@ -596,7 +727,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                 if (activeOrClosingSecondary != null && !isEdgeTab)
                   Positioned(
                     left: (isHorizontal
-                            ? (clampedPillPos.dx + (_mainPillSize.width / 2.0))
+                            ? secondaryAnchorParallel
                             : (flipSubBar
                                 ? (clampedPillPos.dx - 10.0 - secondaryStackOffset)
                                 : (clampedPillPos.dx + _mainPillSize.width + 10.0 + secondaryStackOffset))) +
@@ -605,7 +736,7 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                             ? (flipSubBar
                                 ? (clampedPillPos.dy - 10.0 - secondaryStackOffset)
                                 : (clampedPillPos.dy + _mainPillSize.height + 10.0 + secondaryStackOffset))
-                            : (clampedPillPos.dy + (_mainPillSize.height / 2.0))) +
+                            : secondaryAnchorParallel) +
                         (morphOffset.dy * (1.0 - moveT2)),
                     child: FractionalTranslation(
                       translation: isHorizontal
@@ -620,13 +751,19 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
                             duration: const Duration(milliseconds: 140),
                             scale: _isDragging ? 1.025 : (dockState.isEvadingStroke ? 0.985 : 1.0),
                             curve: Curves.easeOutCubic,
-                            child: Transform.scale(
-                              scaleX: sub2ScaleX,
-                              scaleY: sub2ScaleY,
-                              alignment: morphAlign,
-                              child: Opacity(
-                                opacity: sub2Opacity,
-                                child: activeOrClosingSecondary,
+                            child: Transform.rotate(
+                              angle: rotAngle * 0.65,
+                              child: Transform.scale(
+                                scaleX: sub2ScaleX * rotScaleX,
+                                scaleY: sub2ScaleY * rotScaleY,
+                                alignment: morphAlign,
+                                child: Opacity(
+                                  opacity: sub2Opacity,
+                                  child: Container(
+                                    key: _secondaryKey,
+                                    child: activeOrClosingSecondary,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -657,150 +794,295 @@ class _MovableToolbarContainerState extends State<MovableToolbarContainer>
     );
   }
 
-  /// Desenha a silhueta composta das cápsulas no trilho magnético (Ghost Snap Preview)
-  Widget _buildDualCapsuleGhostPreview({
+  /// Aura luminosa progressiva no trilho magnético conforme a barra se aproxima (0.0 -> 1.0).
+  Widget _buildMagneticRailGlow({
     required ToolbarDockZone zone,
-    required bool isSubBarOpen,
+    required double proximity,
     required Offset currentDragPos,
+    required Size viewport,
+    required double bottomSafeInset,
   }) {
-    return ListenableBuilder(
-      listenable: MoscaroThemeController.instance,
-      builder: (context, _) {
-        final theme = MoscaroThemeController.instance.currentTheme;
-        final previewColor = theme.accentPrimary;
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final glowColor = theme.accentPrimary;
+    final double intensity = math.pow(proximity.clamp(0.0, 1.0), 1.3).toDouble();
+    final double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
 
-        final double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
-        final double bottomSafeInset = widget.bottomSafeInset ??
-            (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
-                MediaQuery.viewInsetsOf(context).bottom);
-
-        final double majorDim = math.max(_mainPillSize.width, _mainPillSize.height);
-        final double minorDim = math.min(_mainPillSize.width, _mainPillSize.height);
-        final double toolbarMainLen = majorDim > 50.0 ? majorDim : 540.0;
-        final double toolbarThickness = minorDim > 20.0 ? minorDim : 46.0;
-        final double subBarMainLen = (_clusterSize.width > 50.0 && (_clusterSize.width - _mainPillSize.width).abs() > 10.0)
-            ? math.min(360.0, math.max(_clusterSize.width, _clusterSize.height))
-            : 340.0;
-        const double subBarThickness = 44.0;
-        const double gap = 6.0;
-
-        Widget ghostToolbar(bool isH) => Container(
-              width: isH ? toolbarMainLen : toolbarThickness,
-              height: isH ? toolbarThickness : toolbarMainLen,
-              decoration: BoxDecoration(
-                color: previewColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-                border: Border.all(color: previewColor.withValues(alpha: 0.55), width: 1.5),
-                boxShadow: [
-                  BoxShadow(color: previewColor.withValues(alpha: 0.20), blurRadius: 16),
-                ],
-              ),
-            );
-
-        Widget ghostSubBar(bool isH) => Container(
-              width: isH ? subBarMainLen : subBarThickness,
-              height: isH ? subBarThickness : subBarMainLen,
-              decoration: BoxDecoration(
-                color: previewColor.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-                border: Border.all(color: previewColor.withValues(alpha: 0.40), width: 1.2),
-              ),
-            );
-
-        double? left;
-        double? top;
-        double? right;
-        double? bottom;
-        Widget previewContent;
-
-        switch (zone) {
-          case ToolbarDockZone.bottomCenter:
-            bottom = bottomSafeInset;
-            left = currentDragPos.dx.clamp(
-              widget.leftSafeInset,
-              math.max(widget.leftSafeInset, widget.viewportSize.width - widget.rightSafeInset - toolbarMainLen),
-            );
-            previewContent = Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (isSubBarOpen) ...[
-                  ghostSubBar(true),
-                  const SizedBox(height: gap),
-                ],
-                ghostToolbar(true),
-              ],
-            );
-            break;
-
-          case ToolbarDockZone.leftCenter:
-            left = widget.leftSafeInset;
-            final maxGhostH = toolbarMainLen;
-            final clampedY = currentDragPos.dy.clamp(
-              topSafeInset,
-              math.max(topSafeInset, widget.viewportSize.height - bottomSafeInset - maxGhostH),
-            ).toDouble();
-            top = clampedY;
-            previewContent = Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                ghostToolbar(false),
-                if (isSubBarOpen) ...[
-                  const SizedBox(width: gap),
-                  ghostSubBar(false),
-                ],
-              ],
-            );
-            break;
-
-          case ToolbarDockZone.rightCenter:
-            right = widget.rightSafeInset;
-            final maxGhostH = toolbarMainLen;
-            final clampedY = currentDragPos.dy.clamp(
-              topSafeInset,
-              math.max(topSafeInset, widget.viewportSize.height - bottomSafeInset - maxGhostH),
-            ).toDouble();
-            top = clampedY;
-            previewContent = Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                if (isSubBarOpen) ...[
-                  ghostSubBar(false),
-                  const SizedBox(width: gap),
-                ],
-                ghostToolbar(false),
-              ],
-            );
-            break;
-
-          case ToolbarDockZone.floating:
-            return const SizedBox.shrink();
-        }
-
+    switch (zone) {
+      case ToolbarDockZone.bottomCenter:
+        final double railWidth = math.max(180.0, math.max(_mainPillSize.width, _mainPillSize.height) + 48.0);
+        final double centerX = (currentDragPos.dx + _mainPillSize.width / 2.0)
+            .clamp(widget.leftSafeInset + railWidth / 2.0, viewport.width - widget.rightSafeInset - railWidth / 2.0);
         return Positioned(
-          left: left,
-          top: top,
-          right: right,
-          bottom: bottom,
+          left: centerX - railWidth / 2.0,
+          bottom: math.max(0.0, bottomSafeInset - 10.0),
+          width: railWidth,
+          height: 32.0,
           child: IgnorePointer(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0.0, end: 1.0),
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutBack,
-              builder: (context, progress, child) => Opacity(
-                opacity: progress.clamp(0.0, 1.0),
-                child: Transform.scale(
-                  scale: 0.95 + (0.05 * progress),
-                  child: child,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.bottomCenter,
+                      radius: 0.95,
+                      colors: [
+                        glowColor.withValues(alpha: 0.22 * intensity),
+                        glowColor.withValues(alpha: 0.06 * intensity),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
+                    ),
+                  ),
                 ),
-              ),
-              child: previewContent,
+                Positioned(
+                  bottom: 8.0,
+                  left: 18.0,
+                  right: 18.0,
+                  child: Container(
+                    height: 1.5,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(1.0),
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          glowColor.withValues(alpha: 0.20 + 0.60 * intensity),
+                          Colors.transparent,
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: glowColor.withValues(alpha: 0.45 * intensity),
+                          blurRadius: 8.0 + 6.0 * intensity,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
-      },
+
+      case ToolbarDockZone.leftCenter:
+      case ToolbarDockZone.rightCenter:
+        final bool isLeft = zone == ToolbarDockZone.leftCenter;
+        final double railHeight = math.max(180.0, math.max(_mainPillSize.width, _mainPillSize.height) + 48.0);
+        final double centerY = (currentDragPos.dy + _mainPillSize.height / 2.0)
+            .clamp(topSafeInset + railHeight / 2.0, viewport.height - bottomSafeInset - railHeight / 2.0);
+        final double edgeInset = isLeft ? math.max(0.0, widget.leftSafeInset - 10.0) : math.max(0.0, widget.rightSafeInset - 10.0);
+        return Positioned(
+          left: isLeft ? edgeInset : null,
+          right: isLeft ? null : edgeInset,
+          top: centerY - railHeight / 2.0,
+          width: 32.0,
+          height: railHeight,
+          child: IgnorePointer(
+            child: Stack(
+              alignment: isLeft ? Alignment.centerLeft : Alignment.centerRight,
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: isLeft ? Alignment.centerLeft : Alignment.centerRight,
+                      radius: 0.95,
+                      colors: [
+                        glowColor.withValues(alpha: 0.22 * intensity),
+                        glowColor.withValues(alpha: 0.06 * intensity),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 18.0,
+                  bottom: 18.0,
+                  left: isLeft ? 8.0 : null,
+                  right: isLeft ? null : 8.0,
+                  child: Container(
+                    width: 1.5,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(1.0),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          glowColor.withValues(alpha: 0.20 + 0.60 * intensity),
+                          Colors.transparent,
+                        ],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: glowColor.withValues(alpha: 0.45 * intensity),
+                          blurRadius: 8.0 + 6.0 * intensity,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+      case ToolbarDockZone.floating:
+        return const SizedBox.shrink();
+    }
+  }
+
+  /// Desenha a silhueta minimalista e translúcida das cápsulas no trilho magnético (Ghost Snap Preview)
+  Widget _buildDualCapsuleGhostPreview({
+    required ToolbarDockZone zone,
+    required double proximity,
+    required bool isSubBarOpen,
+    required Offset currentDragPos,
+  }) {
+    final theme = MoscaroThemeController.instance.currentTheme;
+    final previewColor = theme.accentPrimary;
+    final metrics = ToolbarResponsiveMetrics.fromSize(widget.viewportSize);
+    final double intensity = math.pow(proximity.clamp(0.0, 1.0), 1.15).toDouble();
+
+    final double topSafeInset = FloatingBarsSpatialCoordinator.topSafeInset;
+    final double bottomSafeInset = widget.bottomSafeInset ??
+        (math.max(16.0, MediaQuery.paddingOf(context).bottom + 8.0) +
+            MediaQuery.viewInsetsOf(context).bottom);
+
+    final double majorDim = math.max(_mainPillSize.width, _mainPillSize.height);
+    final double minorDim = math.min(_mainPillSize.width, _mainPillSize.height);
+    final double toolbarMainLen = majorDim > 50.0 ? majorDim : 460.0;
+    final double toolbarThickness = minorDim > 20.0 ? minorDim : 44.0;
+    final double subBarMainLen = (_clusterSize.width > 50.0 && (_clusterSize.width - _mainPillSize.width).abs() > 10.0)
+        ? math.min(360.0, math.max(_clusterSize.width, _clusterSize.height))
+        : 320.0;
+    final double subBarThickness = metrics.subBarThickness;
+    const double gap = 10.0;
+
+    Widget ghostToolbar(bool isH) => Container(
+          width: isH ? toolbarMainLen : toolbarThickness,
+          height: isH ? toolbarThickness : toolbarMainLen,
+          decoration: BoxDecoration(
+            color: previewColor.withValues(alpha: 0.018 + 0.024 * intensity),
+            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+            border: Border.all(
+              color: previewColor.withValues(alpha: 0.28 + 0.44 * intensity),
+              width: 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: previewColor.withValues(alpha: 0.14 * intensity),
+                blurRadius: 10.0 + 6.0 * intensity,
+              ),
+            ],
+          ),
+        );
+
+    Widget ghostSubBar(bool isH) => Container(
+          width: isH ? subBarMainLen : subBarThickness,
+          height: isH ? subBarThickness : subBarMainLen,
+          decoration: BoxDecoration(
+            color: previewColor.withValues(alpha: 0.012 + 0.018 * intensity),
+            borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
+            border: Border.all(
+              color: previewColor.withValues(alpha: 0.22 + 0.34 * intensity),
+              width: 0.9,
+            ),
+          ),
+        );
+
+    double? left;
+    double? top;
+    double? right;
+    double? bottom;
+    Widget previewContent;
+
+    switch (zone) {
+      case ToolbarDockZone.bottomCenter:
+        bottom = bottomSafeInset;
+        left = currentDragPos.dx.clamp(
+          widget.leftSafeInset,
+          math.max(widget.leftSafeInset, widget.viewportSize.width - widget.rightSafeInset - toolbarMainLen),
+        );
+        previewContent = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (isSubBarOpen) ...[
+              ghostSubBar(true),
+              const SizedBox(height: gap),
+            ],
+            ghostToolbar(true),
+          ],
+        );
+        break;
+
+      case ToolbarDockZone.leftCenter:
+        left = widget.leftSafeInset;
+        final maxGhostH = toolbarMainLen;
+        final clampedY = currentDragPos.dy.clamp(
+          topSafeInset,
+          math.max(topSafeInset, widget.viewportSize.height - bottomSafeInset - maxGhostH),
+        ).toDouble();
+        top = clampedY;
+        previewContent = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            ghostToolbar(false),
+            if (isSubBarOpen) ...[
+              const SizedBox(width: gap),
+              ghostSubBar(false),
+            ],
+          ],
+        );
+        break;
+
+      case ToolbarDockZone.rightCenter:
+        right = widget.rightSafeInset;
+        final maxGhostH = toolbarMainLen;
+        final clampedY = currentDragPos.dy.clamp(
+          topSafeInset,
+          math.max(topSafeInset, widget.viewportSize.height - bottomSafeInset - maxGhostH),
+        ).toDouble();
+        top = clampedY;
+        previewContent = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (isSubBarOpen) ...[
+              ghostSubBar(false),
+              const SizedBox(width: gap),
+            ],
+            ghostToolbar(false),
+          ],
+        );
+        break;
+
+      case ToolbarDockZone.floating:
+        return const SizedBox.shrink();
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      right: right,
+      bottom: bottom,
+      child: IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          builder: (context, progress, child) => Opacity(
+            opacity: progress.clamp(0.0, 1.0),
+            child: Transform.scale(
+              scale: 0.96 + (0.04 * progress),
+              child: child,
+            ),
+          ),
+          child: previewContent,
+        ),
+      ),
     );
   }
 

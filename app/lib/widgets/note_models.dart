@@ -130,6 +130,7 @@ class NoteDocument {
   String? nativeDocId;
   final List<CanvasCardModel> cards;
   final List<AiMessage> aiChatHistory;
+  final Map<String, dynamic> contextualBarStates;
   String? aiSummary;
   DateTime? summaryUpdatedAt;
 
@@ -164,6 +165,9 @@ class NoteDocument {
     aiChatHistory
       ..clear()
       ..addAll(fullDoc.aiChatHistory);
+    contextualBarStates
+      ..clear()
+      ..addAll(fullDoc.contextualBarStates);
     panX = fullDoc.panX;
     panY = fullDoc.panY;
     zoomScale = fullDoc.zoomScale;
@@ -195,6 +199,7 @@ class NoteDocument {
     List<InkStroke>? strokes,
     List<CanvasCardModel>? cards,
     List<AiMessage>? aiChatHistory,
+    Map<String, dynamic>? contextualBarStates,
     this.panX = 0.0,
     this.panY = 0.0,
     this.zoomScale = 1.0,
@@ -211,6 +216,9 @@ class NoteDocument {
         _strokesList = strokes != null ? List<InkStroke>.from(strokes) : [],
         cards = cards ?? [],
         aiChatHistory = aiChatHistory ?? [],
+        contextualBarStates = contextualBarStates != null
+            ? Map<String, dynamic>.from(contextualBarStates)
+            : {},
         createdAt = createdAt ?? DateTime.now(),
         updatedAt = updatedAt ?? DateTime.now() {
     // Desduplica traços por ID mantendo a primeira ocorrência (precisão float original)
@@ -439,6 +447,7 @@ class NoteDocument {
         'backgroundType': backgroundType.name,
         'strokes': _strokesList.map((s) => s.toJson()).toList(),
         'cards': cards.map((c) => c.toMap()).toList(),
+        if (contextualBarStates.isNotEmpty) 'contextualBarStates': contextualBarStates,
         'historyData': AppUndoManager.instance.serializeHistory(id, maxCommands: 50),
       },
       'aiChatHistory': aiChatHistory.map((m) => m.toJson()).toList(),
@@ -506,6 +515,9 @@ class NoteDocument {
 
     final historyData = (canvasData['historyData'] as Map<String, dynamic>?) ??
         (map['historyData'] as Map<String, dynamic>?);
+    final rawBarStates = canvasData['contextualBarStates'];
+    final Map<String, dynamic>? contextualBarStates =
+        rawBarStates is Map ? Map<String, dynamic>.from(rawBarStates) : null;
     if (historyData != null) {
       AppUndoManager.instance.restoreHistory(id, historyData);
     }
@@ -534,6 +546,7 @@ class NoteDocument {
       strokes: strokes,
       cards: parsedCards,
       aiChatHistory: parsedAiChatHistory,
+      contextualBarStates: contextualBarStates,
       children: children,
       aiSummary: metadata['aiSummary'] as String?,
       summaryUpdatedAt: metadata['summaryUpdatedAt'] != null ? parseDate(metadata['summaryUpdatedAt']) : null,

@@ -12,14 +12,19 @@ import '../services/mobile_share_service.dart';
 import '../services/pdf_document_service.dart';
 import '../services/pdf_search_engine.dart';
 import '../services/settings_service.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../services/diagnostics_override_controller.dart';
+import '../theme/moscaro_glass_preset.dart';
 import '../theme/moscaro_theme_controller.dart';
 import '../theme/moscaro_v2_tokens.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import 'ink_models.dart';
 import 'pdf_page_organizer_modal.dart';
 import 'pdf_search_pill_input.dart';
+import 'sub_bar_glass_shell.dart';
 import 'svg_icon.dart';
 import 'canvas_contextual_bar_shell.dart';
+import 'toolbar_recessed_group.dart';
 
 /// Enum of AI STEM actions available for PDF cards.
 enum PdfAiAction {
@@ -763,75 +768,54 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
   }) {
     final currentMode = widget.card.pdfDisplayMode;
 
-    final inner = Container(
-      height: 34.0,
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
-      decoration: BoxDecoration(
-        color: glassTint,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(
-          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-          width: 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isLight
-                ? const Color(0x180F172A)
-                : Colors.black.withValues(alpha: 0.35),
-            blurRadius: 14.0,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 2.0, right: 6.0),
-            child: SvgIcon(name: 'layers', size: 13.0, color: MoscaroTokens.textSecondary),
-          ),
-          _buildSubPillModeOption(
-            title: 'Coluna Contínua',
-            icon: 'layers',
-            isSelected: currentMode == PdfDisplayMode.continuous,
-            themeAccent: themeAccent,
-            onTap: () => _selectDisplayMode(PdfDisplayMode.continuous),
-          ),
-          const SizedBox(width: 5.0),
-          _buildSubPillModeOption(
-            title: 'Página Única',
-            icon: 'file',
-            isSelected: currentMode == PdfDisplayMode.singlePage,
-            themeAccent: themeAccent,
-            onTap: () => _selectDisplayMode(PdfDisplayMode.singlePage),
-          ),
-          const SizedBox(width: 5.0),
-          _buildSubPillModeOption(
-            title: 'Grade / Mesa',
-            icon: 'grid',
-            isSelected: currentMode == PdfDisplayMode.grid,
-            themeAccent: themeAccent,
-            onTap: () => _selectDisplayMode(PdfDisplayMode.grid),
-          ),
-          const SizedBox(width: 5.0),
-          _buildDivider(MoscaroTokens.borderSubtle),
-          _PillActionButton(
-            iconName: 'close',
-            tooltip: 'Fechar modos (Esc)',
-            size: 22.0,
-            iconSize: 11.0,
-            onPressed: () => setState(() => _activeSubPill = _SubPillType.none),
-          ),
-        ],
-      ),
-    );
-
-    return inner.moscaroV2(
-      borderRadius: 20.0,
+    return SubBarGlassShell(
+      isHorizontal: true,
       enableBlur: blur > 0,
-      padding: EdgeInsets.zero,
-      useOwnLayer: false,
+      child: ToolbarRecessedGroup(
+        isHorizontal: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 2.0, right: 6.0),
+              child: SvgIcon(name: 'layers', size: 13.0, color: MoscaroTokens.textSecondary),
+            ),
+            _buildSubPillModeOption(
+              title: 'Coluna Contínua',
+              icon: 'layers',
+              isSelected: currentMode == PdfDisplayMode.continuous,
+              themeAccent: themeAccent,
+              onTap: () => _selectDisplayMode(PdfDisplayMode.continuous),
+            ),
+            const SizedBox(width: 4.0),
+            _buildSubPillModeOption(
+              title: 'Página Única',
+              icon: 'file',
+              isSelected: currentMode == PdfDisplayMode.singlePage,
+              themeAccent: themeAccent,
+              onTap: () => _selectDisplayMode(PdfDisplayMode.singlePage),
+            ),
+            const SizedBox(width: 4.0),
+            _buildSubPillModeOption(
+              title: 'Grade / Mesa',
+              icon: 'grid',
+              isSelected: currentMode == PdfDisplayMode.grid,
+              themeAccent: themeAccent,
+              onTap: () => _selectDisplayMode(PdfDisplayMode.grid),
+            ),
+            const SizedBox(width: 4.0),
+            _buildDivider(MoscaroTokens.borderSubtle),
+            _PillActionButton(
+              iconName: 'close',
+              tooltip: 'Fechar modos (Esc)',
+              size: 22.0,
+              iconSize: 11.0,
+              onPressed: () => setState(() => _activeSubPill = _SubPillType.none),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -842,47 +826,62 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     required Color themeAccent,
     required VoidCallback onTap,
   }) {
+    final isLight = MoscaroTokens.isLight;
+    final Color activeColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
+    final bool useLiquid = isSelected && MoscaroGlassQuality.current != GlassQuality.minimal;
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgIcon(
+            name: icon,
+            size: 12.0,
+            color: isSelected ? activeColor : MoscaroTokens.textSecondary,
+          ),
+          const SizedBox(width: 5.0),
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 11.0,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              color: isSelected ? MoscaroTokens.textPrimary : MoscaroTokens.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.0),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? themeAccent.withValues(alpha: 0.22)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(12.0),
-            border: Border.all(
-              color: isSelected
-                  ? themeAccent.withValues(alpha: 0.55)
-                  : Colors.transparent,
-              width: 0.8,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SvgIcon(
-                name: icon,
-                size: 12.0,
-                color: isSelected ? themeAccent : MoscaroTokens.textSecondary,
+        child: useLiquid
+            ? AdaptiveGlass(
+                shape: const LiquidRoundedSuperellipse(borderRadius: 12.0),
+                quality: MoscaroGlassQuality.current,
+                useOwnLayer: true,
+                allowElevation: false,
+                settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                child: content,
+              )
+            : Container(
+                decoration: isSelected
+                    ? BoxDecoration(
+                        color: themeAccent.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(12.0),
+                        border: Border.all(
+                          color: themeAccent.withValues(alpha: 0.55),
+                          width: 0.8,
+                        ),
+                      )
+                    : null,
+                child: content,
               ),
-              const SizedBox(width: 5.0),
-              Text(
-                title,
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 11.0,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected ? themeAccent : MoscaroTokens.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -897,111 +896,90 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
   }) {
     final settings = SettingsService.instance.currentSettings;
 
-    final inner = Container(
-      height: 34.0,
-      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
-      decoration: BoxDecoration(
-        color: glassTint,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(
-          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-          width: 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isLight
-                ? const Color(0x180F172A)
-                : Colors.black.withValues(alpha: 0.35),
-            blurRadius: 14.0,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 2.0, right: 6.0),
-            child: SvgIcon(name: 'sparkle', size: 13.0, color: MoscaroTokens.textSecondary),
-          ),
-          if (settings.enablePdfAiSummarize) ...[
-            _buildSubPillAiAction(
-              title: 'Resumir Pág. $_currentPage',
-              icon: 'file',
-              themeAccent: themeAccent,
-              onTap: () {
-                setState(() => _activeSubPill = _SubPillType.none);
-                if (widget.onAiAction != null) {
-                  widget.onAiAction!(PdfAiAction.summarizePage);
-                } else {
-                  widget.onSolveWithAi?.call();
-                }
-              },
-            ),
-            const SizedBox(width: 5.0),
-          ],
-          if (settings.enablePdfAiExtractLatex) ...[
-            _buildSubPillAiAction(
-              title: 'Extrair LaTeX',
-              icon: 'math',
-              themeAccent: themeAccent,
-              onTap: () {
-                setState(() => _activeSubPill = _SubPillType.none);
-                if (widget.onAiAction != null) {
-                  widget.onAiAction!(PdfAiAction.extractLatex);
-                } else {
-                  widget.onExtractLatex?.call();
-                }
-              },
-            ),
-            const SizedBox(width: 5.0),
-          ],
-          if (settings.enablePdfAiExplainDiagram) ...[
-            _buildSubPillAiAction(
-              title: 'Explicar Diagrama',
-              icon: 'ai',
-              themeAccent: themeAccent,
-              onTap: () {
-                setState(() => _activeSubPill = _SubPillType.none);
-                if (widget.onAiAction != null) {
-                  widget.onAiAction!(PdfAiAction.explainDiagram);
-                } else {
-                  widget.onExplainDiagram?.call();
-                }
-              },
-            ),
-            const SizedBox(width: 5.0),
-          ],
-          if (settings.enablePdfAiFlashcards) ...[
-            _buildSubPillAiAction(
-              title: 'Flashcards',
-              icon: 'sparkle',
-              themeAccent: themeAccent,
-              onTap: () {
-                setState(() => _activeSubPill = _SubPillType.none);
-                widget.onAiAction?.call(PdfAiAction.generateFlashcards);
-              },
-            ),
-            const SizedBox(width: 5.0),
-          ],
-          _buildDivider(MoscaroTokens.borderSubtle),
-          _PillActionButton(
-            iconName: 'close',
-            tooltip: 'Fechar ações de IA (Esc)',
-            size: 22.0,
-            iconSize: 11.0,
-            onPressed: () => setState(() => _activeSubPill = _SubPillType.none),
-          ),
-        ],
-      ),
-    );
-
-    return inner.moscaroV2(
-      borderRadius: 20.0,
+    return SubBarGlassShell(
+      isHorizontal: true,
       enableBlur: blur > 0,
-      padding: EdgeInsets.zero,
-      useOwnLayer: false,
+      child: ToolbarRecessedGroup(
+        isHorizontal: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(left: 2.0, right: 6.0),
+              child: SvgIcon(name: 'sparkle', size: 13.0, color: MoscaroTokens.textSecondary),
+            ),
+            if (settings.enablePdfAiSummarize) ...[
+              _buildSubPillAiAction(
+                title: 'Resumir Pág. $_currentPage',
+                icon: 'file',
+                themeAccent: themeAccent,
+                onTap: () {
+                  setState(() => _activeSubPill = _SubPillType.none);
+                  if (widget.onAiAction != null) {
+                    widget.onAiAction!(PdfAiAction.summarizePage);
+                  } else {
+                    widget.onSolveWithAi?.call();
+                  }
+                },
+              ),
+              const SizedBox(width: 4.0),
+            ],
+            if (settings.enablePdfAiExtractLatex) ...[
+              _buildSubPillAiAction(
+                title: 'Extrair LaTeX',
+                icon: 'math',
+                themeAccent: themeAccent,
+                onTap: () {
+                  setState(() => _activeSubPill = _SubPillType.none);
+                  if (widget.onAiAction != null) {
+                    widget.onAiAction!(PdfAiAction.extractLatex);
+                  } else {
+                    widget.onExtractLatex?.call();
+                  }
+                },
+              ),
+              const SizedBox(width: 4.0),
+            ],
+            if (settings.enablePdfAiExplainDiagram) ...[
+              _buildSubPillAiAction(
+                title: 'Explicar Diagrama',
+                icon: 'ai',
+                themeAccent: themeAccent,
+                onTap: () {
+                  setState(() => _activeSubPill = _SubPillType.none);
+                  if (widget.onAiAction != null) {
+                    widget.onAiAction!(PdfAiAction.explainDiagram);
+                  } else {
+                    widget.onExplainDiagram?.call();
+                  }
+                },
+              ),
+              const SizedBox(width: 4.0),
+            ],
+            if (settings.enablePdfAiFlashcards) ...[
+              _buildSubPillAiAction(
+                title: 'Flashcards',
+                icon: 'sparkle',
+                themeAccent: themeAccent,
+                onTap: () {
+                  setState(() => _activeSubPill = _SubPillType.none);
+                  widget.onAiAction?.call(PdfAiAction.generateFlashcards);
+                },
+              ),
+              const SizedBox(width: 4.0),
+            ],
+            _buildDivider(MoscaroTokens.borderSubtle),
+            _PillActionButton(
+              iconName: 'close',
+              tooltip: 'Fechar ações de IA (Esc)',
+              size: 22.0,
+              iconSize: 11.0,
+              onPressed: () => setState(() => _activeSubPill = _SubPillType.none),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1013,43 +991,22 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     required Color textPrimary,
     required double blur,
   }) {
-    final inner = Container(
-      height: 34.0,
-      padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.0),
-      decoration: BoxDecoration(
-        color: glassTint,
-        borderRadius: BorderRadius.circular(20.0),
-        border: Border.all(
-          color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-          width: 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: isLight
-                ? const Color(0x180F172A)
-                : Colors.black.withValues(alpha: 0.35),
-            blurRadius: 14.0,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: PdfSearchPillInput(
-        key: _verticalSearchKey,
-        searchEngine: widget.searchEngine!,
-        pdfPath: widget.card.pdfPath ?? '',
-        excludedPageIndices: widget.card.excludedPageIndices,
-        isCardSelected: widget.isCardSelected,
-        forceExpanded: true,
-        transparentBackground: true,
-        onClose: () => setState(() => _activeSubPill = _SubPillType.none),
-      ),
-    );
-
-    return inner.moscaroV2(
-      borderRadius: 20.0,
+    return SubBarGlassShell(
+      isHorizontal: true,
       enableBlur: blur > 0,
-      padding: EdgeInsets.zero,
-      useOwnLayer: false,
+      child: ToolbarRecessedGroup(
+        isHorizontal: true,
+        child: PdfSearchPillInput(
+          key: _verticalSearchKey,
+          searchEngine: widget.searchEngine!,
+          pdfPath: widget.card.pdfPath ?? '',
+          excludedPageIndices: widget.card.excludedPageIndices,
+          isCardSelected: widget.isCardSelected,
+          forceExpanded: true,
+          transparentBackground: true,
+          onClose: () => setState(() => _activeSubPill = _SubPillType.none),
+        ),
+      ),
     );
   }
 
@@ -1076,27 +1033,16 @@ class _PdfCardFloatingPillState extends State<PdfCardFloatingPill> {
     required bool isAiAvailable,
   }) {
     final isHorizontal = widget.direction == Axis.horizontal;
-    return Container(
+    final metrics = ToolbarResponsiveMetrics.of(context);
+    return ConstrainedBox(
       constraints: isHorizontal
-          ? const BoxConstraints(minHeight: PdfCardFloatingPill.pillHeight, maxHeight: PdfCardFloatingPill.pillHeight)
-          : const BoxConstraints(minWidth: PdfCardFloatingPill.pillHeight, maxWidth: PdfCardFloatingPill.pillHeight),
-      padding: EdgeInsets.symmetric(
-        horizontal: isHorizontal ? 6.0 : 2.0,
-        vertical: isHorizontal ? 2.0 : 6.0,
+          ? BoxConstraints(minHeight: metrics.subBarInnerExtent + 4.0, maxHeight: metrics.subBarInnerExtent + 6.0)
+          : BoxConstraints(minWidth: metrics.subBarInnerExtent + 4.0, maxWidth: metrics.subBarInnerExtent + 6.0),
+      child: ToolbarRecessedGroup(
+        isHorizontal: isHorizontal,
+        activeGlowColor: _activeSubPill != _SubPillType.none ? themeAccent : null,
+        child: _buildPillContent(isLight, themeAccent, textPrimary, isAiAvailable),
       ),
-      decoration: BoxDecoration(
-        color: isLight
-            ? Colors.black.withValues(alpha: 0.035)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(22.0),
-        border: Border.all(
-          color: isLight
-              ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-              : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-          width: 0.8,
-        ),
-      ),
-      child: _buildPillContent(isLight, themeAccent, textPrimary, isAiAvailable),
     );
   }
 
@@ -1723,14 +1669,17 @@ class _PillActionButtonState extends State<_PillActionButton> {
     final theme = MoscaroThemeController.instance.currentTheme;
     final themeAccent = theme.accentPrimary;
     final isLight = MoscaroTokens.isLight;
+    final Color activeIconColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
     final defaultColor = isLight
         ? (widget.isEnabled ? MoscaroTokens.textSecondary : Colors.black26)
         : (widget.isEnabled ? Colors.white70 : Colors.white24);
 
     final effectiveColor = widget.iconColor ??
         (widget.isActive
-            ? themeAccent
-            : (_isHovered && widget.isEnabled ? themeAccent : defaultColor));
+            ? activeIconColor
+            : (_isHovered && widget.isEnabled ? activeIconColor : defaultColor));
 
     final double scale = _isPressed && widget.isEnabled
         ? 0.90
@@ -1762,41 +1711,55 @@ class _PillActionButtonState extends State<_PillActionButton> {
             scale: scale,
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOutCubic,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutCubic,
-              width: widget.size,
-              height: widget.size,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.isActive
-                    ? themeAccent.withValues(alpha: 0.25)
-                    : (_isHovered && widget.isEnabled
-                        ? themeAccent.withValues(alpha: isLight ? 0.12 : 0.16)
-                        : Colors.transparent),
-                border: widget.isActive
-                    ? Border.all(
-                        color: themeAccent.withValues(alpha: 0.45),
-                        width: 1.0,
-                      )
-                    : null,
-                boxShadow: widget.isActive
-                    ? [
-                        BoxShadow(
-                          color: themeAccent.withValues(alpha: 0.35),
-                          blurRadius: 6.0,
-                          spreadRadius: 0.5,
+            child: (widget.isActive && MoscaroGlassQuality.current != GlassQuality.minimal)
+                ? SizedBox(
+                    width: widget.size,
+                    height: widget.size,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AdaptiveGlass(
+                          shape: const LiquidOval(),
+                          quality: MoscaroGlassQuality.current,
+                          useOwnLayer: true,
+                          allowElevation: false,
+                          settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                          child: const SizedBox.expand(),
                         ),
-                      ]
-                    : null,
-              ),
-              child: SvgIcon(
-                name: widget.iconName,
-                size: widget.iconSize,
-                color: effectiveColor,
-              ),
-            ),
+                        SvgIcon(
+                          name: widget.iconName,
+                          size: widget.iconSize,
+                          color: effectiveColor,
+                        ),
+                      ],
+                    ),
+                  )
+                : AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOutCubic,
+                    width: widget.size,
+                    height: widget.size,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: widget.isActive
+                          ? themeAccent.withValues(alpha: 0.25)
+                          : (_isHovered && widget.isEnabled
+                              ? themeAccent.withValues(alpha: isLight ? 0.12 : 0.16)
+                              : Colors.transparent),
+                      border: widget.isActive
+                          ? Border.all(
+                              color: themeAccent.withValues(alpha: 0.45),
+                              width: 1.0,
+                            )
+                          : null,
+                    ),
+                    child: SvgIcon(
+                      name: widget.iconName,
+                      size: widget.iconSize,
+                      color: effectiveColor,
+                    ),
+                  ),
           ),
         ),
       ),

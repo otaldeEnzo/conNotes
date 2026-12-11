@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../theme/moscaro_glass_preset.dart';
+import '../theme/moscaro_v2_extension.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import '../theme/toolbar_responsive_metrics.dart';
 import '../models/canvas_card_model.dart';
 import 'svg_icon.dart';
 import 'stem_insert_hub_popover.dart';
@@ -13,6 +17,7 @@ import 'canvas_contextual_bar_shell.dart';
 import 'card_contextual_stem_cluster.dart';
 import 'card_contextual_media_cluster.dart';
 import 'scrubbable_action_wrapper.dart';
+import 'toolbar_recessed_group.dart';
 
 bool globalIsHoveringFloatingPill = false;
 
@@ -358,31 +363,17 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
   ) {
     final isHorizontal = widget.direction == Axis.horizontal;
     Widget buildGap(double size) => isHorizontal ? SizedBox(width: size) : SizedBox(height: size);
+    final metrics = ToolbarResponsiveMetrics.of(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final maxHorizontalWidth = math.min(screenWidth - 24.0, 520.0);
+    final maxHorizontalWidth = math.min(screenWidth - 24.0, 560.0);
 
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: isHorizontal ? maxHorizontalWidth : double.infinity,
       ),
-      child: Container(
-        height: isHorizontal ? 38 : null,
-        width: isHorizontal ? null : 44,
-        padding: isHorizontal
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
-            : const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
-        decoration: BoxDecoration(
-          color: isLight
-              ? Colors.black.withValues(alpha: 0.035)
-              : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(MoscaroTokens.radiusPill),
-          border: Border.all(
-            color: isLight
-                ? MoscaroTokens.borderSubtle.withValues(alpha: 0.5)
-                : MoscaroTokens.borderGlow.withValues(alpha: 0.35),
-            width: 0.8,
-          ),
-        ),
+      child: SizedBox(
+        height: isHorizontal ? (metrics.subBarInnerExtent + 4.0) : null,
+        width: isHorizontal ? null : (metrics.buttonExtent + 4.0),
         child: SingleChildScrollView(
           scrollDirection: widget.direction,
           physics: const BouncingScrollPhysics(),
@@ -391,8 +382,11 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-                // 1. Tipografia (Fonte + Tamanho com Scroll Scrubbing isolado)
-                Listener(
+              // Grupo 1: Tipografia
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                activeGlowColor: _activePopover == ActivePillPopover.typography ? themeAccent : null,
+                child: Listener(
                   behavior: HitTestBehavior.opaque,
                   onPointerSignal: (event) {
                     if (event is PointerScrollEvent) {
@@ -417,151 +411,171 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
                     child: _buildTypographyButton(effectiveFont, effectiveSize, themeAccent, textPrimary),
                   ),
                 ),
+              ),
 
-                _buildDivider(isLight),
+              buildGap(4),
 
-                // Cluster contextual de Mídia (Expansão dinâmica quando bloco de imagem/SVG está ativo)
-                CardContextualMediaCluster(
-                  isMediaActive: widget.activeStyles.isMediaActive,
+              // Cluster contextual de Mídia (Expansão dinâmica quando bloco de imagem/SVG está ativo)
+              CardContextualMediaCluster(
+                isMediaActive: widget.activeStyles.isMediaActive,
+                direction: widget.direction,
+                onChangeMedia: widget.onChangeMedia,
+                onOpenLightbox: widget.onOpenLightbox,
+                onPopOutToMediaCard: widget.onPopOutToMediaCard,
+                onCopyMedia: widget.onCopyMedia,
+                onDeleteMedia: widget.onDeleteMedia,
+              ),
+
+              // Cluster contextual STEM (LaTeX e Cores Rápidas)
+              CardContextualStemCluster(
+                isLatex: widget.activeStyles.isLatex,
+                hasSelection: widget.activeStyles.selectedText != null && widget.activeStyles.selectedText!.isNotEmpty,
+                direction: widget.direction,
+                onInsertSnippet: widget.onInsertSnippet,
+                onApplyHighlightColor: widget.onApplyHighlightColor,
+              ),
+
+              // Grupo 2: Formatação Básica (B, I, U, S, Code, Math $)
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                child: Flex(
                   direction: widget.direction,
-                  onChangeMedia: widget.onChangeMedia,
-                  onOpenLightbox: widget.onOpenLightbox,
-                  onPopOutToMediaCard: widget.onPopOutToMediaCard,
-                  onCopyMedia: widget.onCopyMedia,
-                  onDeleteMedia: widget.onDeleteMedia,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _buildFormatButton(
+                      label: 'B',
+                      tooltip: 'Negrito (Ctrl+B)',
+                      isActive: widget.activeStyles.isBold,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => widget.onWrapSelection('**', '**'),
+                      isBoldText: true,
+                    ),
+                    buildGap(2),
+                    _buildFormatButton(
+                      label: 'I',
+                      tooltip: 'Itálico (Ctrl+I)',
+                      isActive: widget.activeStyles.isItalic,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => widget.onWrapSelection('*', '*'),
+                      isItalicText: true,
+                    ),
+                    buildGap(2),
+                    _buildFormatButton(
+                      label: 'U',
+                      tooltip: 'Sublinhado (Ctrl+U)',
+                      isActive: widget.activeStyles.isUnderline,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => widget.onWrapSelection('<u>', '</u>'),
+                      isUnderlineText: true,
+                    ),
+                    buildGap(2),
+                    _buildFormatButton(
+                      label: 'S',
+                      tooltip: 'Tachado',
+                      isActive: widget.activeStyles.isStrikethrough,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => widget.onWrapSelection('~~', '~~'),
+                      isStrikeText: true,
+                    ),
+                    buildGap(2),
+                    _buildIconButton(
+                      iconName: 'code',
+                      tooltip: 'Código Monospace (`code`)',
+                      isActive: widget.activeStyles.isCode,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => widget.onWrapSelection('`', '`'),
+                    ),
+                    buildGap(2),
+                    _buildFormatButton(
+                      label: r'$',
+                      tooltip: 'LaTeX Inline (\$f(x)\$)',
+                      isActive: widget.activeStyles.isLatex || _activePopover == ActivePillPopover.latexEditor,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => _togglePopover(ActivePillPopover.latexEditor),
+                    ),
+                  ],
                 ),
+              ),
 
-                // Cluster contextual STEM (LaTeX e Cores Rápidas)
-                CardContextualStemCluster(
-                  isLatex: widget.activeStyles.isLatex,
-                  hasSelection: widget.activeStyles.selectedText != null && widget.activeStyles.selectedText!.isNotEmpty,
+              buildGap(4),
+
+              // Grupo 3: Cores e STEM Hub
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                activeGlowColor: (_activePopover == ActivePillPopover.textColor ||
+                        _activePopover == ActivePillPopover.highlightColor ||
+                        _activePopover == ActivePillPopover.stemHub)
+                    ? themeAccent
+                    : null,
+                child: Flex(
                   direction: widget.direction,
-                  onInsertSnippet: widget.onInsertSnippet,
-                  onApplyHighlightColor: widget.onApplyHighlightColor,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _buildColorButton(
+                      iconName: 'palette',
+                      tooltip: 'Cor do Texto',
+                      dotColor: widget.activeStyles.textColor ?? widget.card.textColor,
+                      isActive: _activePopover == ActivePillPopover.textColor,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => _togglePopover(ActivePillPopover.textColor),
+                    ),
+                    buildGap(2),
+                    _buildColorButton(
+                      iconName: 'brush',
+                      tooltip: 'Marca-texto (Realce)',
+                      dotColor: widget.activeStyles.highlightColor,
+                      isActive: _activePopover == ActivePillPopover.highlightColor,
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: () => _togglePopover(ActivePillPopover.highlightColor),
+                    ),
+                    buildGap(2),
+                    _buildStemHubButton(themeAccent, textPrimary),
+                  ],
                 ),
+              ),
 
-            // 2. Formatação Básica (B, I, U, S, Code, Math $)
-            _buildFormatButton(
-              label: 'B',
-              tooltip: 'Negrito (Ctrl+B)',
-              isActive: widget.activeStyles.isBold,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => widget.onWrapSelection('**', '**'),
-              isBoldText: true,
-            ),
-            buildGap(2),
-            _buildFormatButton(
-              label: 'I',
-              tooltip: 'Itálico (Ctrl+I)',
-              isActive: widget.activeStyles.isItalic,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => widget.onWrapSelection('*', '*'),
-              isItalicText: true,
-            ),
-            buildGap(2),
-            _buildFormatButton(
-              label: 'U',
-              tooltip: 'Sublinhado (Ctrl+U)',
-              isActive: widget.activeStyles.isUnderline,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => widget.onWrapSelection('<u>', '</u>'),
-              isUnderlineText: true,
-            ),
-            buildGap(2),
-            _buildFormatButton(
-              label: 'S',
-              tooltip: 'Tachado',
-              isActive: widget.activeStyles.isStrikethrough,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => widget.onWrapSelection('~~', '~~'),
-              isStrikeText: true,
-            ),
-            buildGap(2),
-            _buildIconButton(
-              iconName: 'code',
-              tooltip: 'Código Monospace (`code`)',
-              isActive: widget.activeStyles.isCode,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => widget.onWrapSelection('`', '`'),
-            ),
-            buildGap(2),
-            _buildFormatButton(
-              label: r'$',
-              tooltip: 'LaTeX Inline (\$f(x)\$)',
-              isActive: widget.activeStyles.isLatex || _activePopover == ActivePillPopover.latexEditor,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => _togglePopover(ActivePillPopover.latexEditor),
-            ),
+              buildGap(4),
 
-            _buildDivider(isLight),
-
-            // 3. Cores (Texto e Marca-texto)
-            _buildColorButton(
-              iconName: 'palette',
-              tooltip: 'Cor do Texto',
-              dotColor: widget.activeStyles.textColor ?? widget.card.textColor,
-              isActive: _activePopover == ActivePillPopover.textColor,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => _togglePopover(ActivePillPopover.textColor),
-            ),
-            buildGap(2),
-            _buildColorButton(
-              iconName: 'brush',
-              tooltip: 'Marca-texto (Realce)',
-              dotColor: widget.activeStyles.highlightColor,
-              isActive: _activePopover == ActivePillPopover.highlightColor,
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: () => _togglePopover(ActivePillPopover.highlightColor),
-            ),
-
-            _buildDivider(isLight),
-
-            // 4. STEM Hub Unificado (+)
-            _buildStemHubButton(themeAccent, textPrimary),
-
-            _buildDivider(isLight),
-
-            // 5. Ações do Card (Duplicar, Excluir)
-            _buildIconButton(
-              iconName: 'copy',
-              tooltip: 'Duplicar Card',
-              themeAccent: themeAccent,
-              textPrimary: textPrimary,
-              onTap: widget.onDuplicateCard,
-            ),
-            buildGap(2),
-            _buildIconButton(
-              iconName: 'trash',
-              tooltip: 'Excluir Card',
-              themeAccent: Colors.redAccent,
-              textPrimary: textPrimary,
-              onTap: widget.onDeleteCard,
-            ),
-          ],
+              // Grupo 4: Ações do Card (Duplicar, Excluir)
+              ToolbarRecessedGroup(
+                isHorizontal: isHorizontal,
+                child: Flex(
+                  direction: widget.direction,
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _buildIconButton(
+                      iconName: 'copy',
+                      tooltip: 'Duplicar Card',
+                      themeAccent: themeAccent,
+                      textPrimary: textPrimary,
+                      onTap: widget.onDuplicateCard,
+                    ),
+                    buildGap(2),
+                    _buildIconButton(
+                      iconName: 'trash',
+                      tooltip: 'Excluir Card',
+                      themeAccent: Colors.redAccent,
+                      textPrimary: textPrimary,
+                      onTap: widget.onDeleteCard,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-  }
-
-  Widget _buildDivider(bool isLight) {
-    final isHorizontal = widget.direction == Axis.horizontal;
-    return Container(
-      width: isHorizontal ? 1 : 18,
-      height: isHorizontal ? 18 : 1,
-      margin: EdgeInsets.symmetric(
-        horizontal: isHorizontal ? 5 : 0,
-        vertical: isHorizontal ? 0 : 5,
-      ),
-      color: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
     );
   }
 
@@ -644,36 +658,61 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
     bool isUnderlineText = false,
     bool isStrikeText = false,
   }) {
+    final isLight = MoscaroTokens.isLight;
+    final Color activeTextColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
+    final bool useLiquid = isActive && MoscaroGlassQuality.current != GlassQuality.minimal;
+    final labelWidget = Text(
+      label,
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: isBoldText ? FontWeight.bold : FontWeight.w600,
+        fontStyle: isItalicText ? FontStyle.italic : FontStyle.normal,
+        decoration: isUnderlineText
+            ? TextDecoration.underline
+            : (isStrikeText ? TextDecoration.lineThrough : null),
+        color: isActive ? activeTextColor : textPrimary.withValues(alpha: 0.85),
+      ),
+    );
+
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
           width: 26,
           height: 26,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isActive ? themeAccent.withValues(alpha: 0.22) : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: isActive ? themeAccent.withValues(alpha: 0.6) : Colors.transparent,
-              width: 0.8,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isBoldText ? FontWeight.bold : FontWeight.w600,
-              fontStyle: isItalicText ? FontStyle.italic : FontStyle.normal,
-              decoration: isUnderlineText
-                  ? TextDecoration.underline
-                  : (isStrikeText ? TextDecoration.lineThrough : null),
-              color: isActive ? themeAccent : textPrimary.withValues(alpha: 0.85),
-            ),
-          ),
+          child: useLiquid
+              ? Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AdaptiveGlass(
+                      shape: const LiquidOval(),
+                      quality: MoscaroGlassQuality.current,
+                      useOwnLayer: true,
+                      allowElevation: false,
+                      settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                      child: const SizedBox.expand(),
+                    ),
+                    labelWidget,
+                  ],
+                )
+              : Container(
+                  alignment: Alignment.center,
+                  decoration: isActive
+                      ? BoxDecoration(
+                          color: themeAccent.withValues(alpha: 0.22),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: themeAccent.withValues(alpha: 0.6),
+                            width: 0.8,
+                          ),
+                        )
+                      : null,
+                  child: labelWidget,
+                ),
         ),
       ),
     );
@@ -687,29 +726,54 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
     required Color textPrimary,
     required VoidCallback onTap,
   }) {
+    final isLight = MoscaroTokens.isLight;
+    final Color activeIconColor = (!isLight && themeAccent.computeLuminance() < 0.25)
+        ? Color.lerp(themeAccent, Colors.white, 0.38)!
+        : themeAccent;
+    final bool useLiquid = isActive && MoscaroGlassQuality.current != GlassQuality.minimal;
+    final iconWidget = SvgIcon(
+      name: iconName,
+      size: 13.5,
+      color: isActive ? activeIconColor : textPrimary.withValues(alpha: 0.85),
+    );
+
     return Tooltip(
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
           width: 26,
           height: 26,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isActive ? themeAccent.withValues(alpha: 0.22) : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: isActive ? themeAccent.withValues(alpha: 0.6) : Colors.transparent,
-              width: 0.8,
-            ),
-          ),
-          child: SvgIcon(
-            name: iconName,
-            size: 13,
-            color: isActive ? themeAccent : textPrimary.withValues(alpha: 0.85),
-          ),
+          child: useLiquid
+              ? Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AdaptiveGlass(
+                      shape: const LiquidOval(),
+                      quality: MoscaroGlassQuality.current,
+                      useOwnLayer: true,
+                      allowElevation: false,
+                      settings: MoscaroGlassPreset.activeLens(tintColor: themeAccent),
+                      child: const SizedBox.expand(),
+                    ),
+                    iconWidget,
+                  ],
+                )
+              : Container(
+                  alignment: Alignment.center,
+                  decoration: isActive
+                      ? BoxDecoration(
+                          color: themeAccent.withValues(alpha: 0.22),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: themeAccent.withValues(alpha: 0.6),
+                            width: 0.8,
+                          ),
+                        )
+                      : null,
+                  child: iconWidget,
+                ),
         ),
       ),
     );

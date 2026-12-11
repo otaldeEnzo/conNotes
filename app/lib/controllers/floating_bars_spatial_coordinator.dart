@@ -17,11 +17,30 @@ class ContextualSnapPreviewInfo {
   final ContextualDockZone zone;
   final Rect previewRect;
   final Axis axis;
+  final double proximity;
 
   const ContextualSnapPreviewInfo({
     required this.zone,
     required this.previewRect,
     required this.axis,
+    this.proximity = 1.0,
+  });
+}
+
+/// Aura luminosa progressiva no trilho magnético durante o arraste de uma barra contextual.
+class ContextualMagneticGlowInfo {
+  final ContextualDockZone zone;
+  final double proximity;
+  final Offset barCenter;
+  final Size barSize;
+  final Rect visibleCanvasRect;
+
+  const ContextualMagneticGlowInfo({
+    required this.zone,
+    required this.proximity,
+    required this.barCenter,
+    required this.barSize,
+    required this.visibleCanvasRect,
   });
 }
 
@@ -70,8 +89,11 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   final Map<String, Rect> _activeDragTargetAABB = {};
   final Map<String, Map<Axis, Size>> _measuredBarSizes = {};
   final Map<String, Offset> _categoryGrabOffsets = {};
+  final ValueNotifier<int> dragTransformVersion = ValueNotifier<int>(0);
+  VoidCallback? onPersistentStateChanged;
   String? _activeDraggingCategory;
   ContextualSnapPreviewInfo? _activeSnapPreviewInfo;
+  ContextualMagneticGlowInfo? _activeMagneticGlowInfo;
   String? _dragLockedBarCategory;
   Offset? _dragLockedBarRelativeOffset;
 
@@ -132,6 +154,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       ((finalBarY - visibleCanvasRect.top) / usableH).clamp(0.0, 1.0),
     );
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   Rect get primaryToolbarClusterRect => _primaryToolbarClusterRect;
@@ -163,6 +186,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
   ContextualDockZone? getCategorySnapPreview(String categoryKey) => _categorySnapPreviews[categoryKey];
 
   ContextualSnapPreviewInfo? get activeSnapPreviewInfo => _activeSnapPreviewInfo;
+  ContextualMagneticGlowInfo? get activeMagneticGlowInfo => _activeMagneticGlowInfo;
 
   final Map<String, Alignment> _activeHostEdgeAlignments = {};
 
@@ -236,8 +260,9 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     _activeDragTargetAABB.remove(categoryKey);
     if (_activeDraggingCategory == categoryKey) {
       _activeDraggingCategory = null;
-      if (_activeSnapPreviewInfo != null) {
+      if (_activeSnapPreviewInfo != null || _activeMagneticGlowInfo != null) {
         _activeSnapPreviewInfo = null;
+        _activeMagneticGlowInfo = null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (hasListeners) notifyListeners();
         });
@@ -249,6 +274,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     _detachedNormalizedPositions[categoryKey] = normalizedPos;
     _categoryDockZones[categoryKey] = ContextualDockZone.floating;
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   /// Inicializa o início de arrasto da barra contextual travando sua posição de tela original e o grabOffset 1:1
@@ -288,7 +314,9 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     _categoryDockZones[categoryKey] = ContextualDockZone.floating;
     _categorySnapPreviews[categoryKey] = null;
     _activeSnapPreviewInfo = null;
+    _activeMagneticGlowInfo = null;
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   /// Atualiza o arrasto livre da barra com detecção magnética contínua dos trilhos (Esquerda, Direita, Base).
@@ -328,7 +356,9 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     // eliminando snaps acidentais enquanto o usuário arrasta sobre o card.
     ContextualDockZone? snapZone;
     ContextualSnapPreviewInfo? previewInfo;
+    ContextualMagneticGlowInfo? glowInfo;
     const snapDistance = 90.0;
+    const glowRadius = 150.0;
 
     // Distâncias efetivas da intenção do usuário (cursor e bordas da barra)
     final cursorX = cursorGlobalPosition.dx;
@@ -355,6 +385,40 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     final distCursorBottom = visibleCanvasRect.bottom - cursorY;
     final effectiveDistBottom = distCursorBottom < 0 ? 0.0 : distCursorBottom;
 
+    final barCenter = Offset(
+      clampedScreenX + effectiveBarSize.width / 2.0,
+      clampedScreenY + effectiveBarSize.height / 2.0,
+    );
+
+    ContextualDockZone? closestGlowZone;
+    double closestDist = double.infinity;
+    if (effectiveDistLeft <= glowRadius && effectiveDistLeft < closestDist) {
+      closestDist = effectiveDistLeft;
+      closestGlowZone = ContextualDockZone.leftRail;
+    }
+    if (effectiveDistRight <= glowRadius && effectiveDistRight < closestDist) {
+      closestDist = effectiveDistRight;
+      closestGlowZone = ContextualDockZone.rightRail;
+    }
+    if (effectiveDistBottom <= glowRadius && effectiveDistBottom < closestDist) {
+      closestDist = effectiveDistBottom;
+      closestGlowZone = ContextualDockZone.bottomRail;
+    }
+
+    final double proximity = closestGlowZone != null
+        ? (1.0 - (closestDist / glowRadius)).clamp(0.0, 1.0)
+        : 0.0;
+
+    if (closestGlowZone != null && proximity > 0.02) {
+      glowInfo = ContextualMagneticGlowInfo(
+        zone: closestGlowZone,
+        proximity: proximity,
+        barCenter: barCenter,
+        barSize: effectiveBarSize,
+        visibleCanvasRect: visibleCanvasRect,
+      );
+    }
+
     if (effectiveDistLeft <= snapDistance &&
         effectiveDistLeft <= effectiveDistRight &&
         (effectiveDistLeft <= effectiveDistBottom || distCursorBottom > snapDistance)) {
@@ -374,6 +438,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         zone: snapZone,
         axis: Axis.vertical,
         previewRect: adjustedRect,
+        proximity: proximity,
       );
     } else if (effectiveDistRight <= snapDistance &&
         effectiveDistRight <= effectiveDistLeft &&
@@ -399,6 +464,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         zone: snapZone,
         axis: Axis.vertical,
         previewRect: adjustedRect,
+        proximity: proximity,
       );
     } else if (effectiveDistBottom <= snapDistance &&
         effectiveDistBottom <= effectiveDistLeft &&
@@ -424,12 +490,14 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
         zone: snapZone,
         axis: Axis.horizontal,
         previewRect: adjustedRect,
+        proximity: proximity,
       );
     }
 
     _categorySnapPreviews[categoryKey] = snapZone;
     _activeSnapPreviewInfo = previewInfo;
-    notifyListeners();
+    _activeMagneticGlowInfo = glowInfo;
+    dragTransformVersion.value++;
   }
 
   /// Finaliza o arraste da barra contextual, ancorando no trilho magnético detectado ou mantendo livre.
@@ -466,7 +534,9 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     }
     _categorySnapPreviews[categoryKey] = null;
     _activeSnapPreviewInfo = null;
+    _activeMagneticGlowInfo = null;
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   /// Alterna destaque/reancoragem da barra via duplo clique.
@@ -488,6 +558,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
       _detachedNormalizedPositions[categoryKey] = Offset(normX, normY);
       _categoryDockZones[categoryKey] = ContextualDockZone.floating;
       notifyListeners();
+      onPersistentStateChanged?.call();
     } else {
       reattachCategory(categoryKey);
     }
@@ -684,6 +755,7 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     }
 
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   /// Sistema idêntico à Toolbar:
@@ -701,13 +773,95 @@ class FloatingBarsSpatialCoordinator extends ChangeNotifier {
     _preferredAxes[categoryKey] = Axis.horizontal;
     _categorySnapPreviews[categoryKey] = null;
     _activeSnapPreviewInfo = null;
+    _activeMagneticGlowInfo = null;
     _activeBarScreenRects.remove(categoryKey);
     notifyListeners();
+    onPersistentStateChanged?.call();
   }
 
   /// 3 Cliques: restaura a barra à sua posição e orientação padrão.
   void resetCategory(String categoryKey) {
     reattachCategory(categoryKey);
+  }
+
+  /// Exporta o estado persistente (posição normalizada, trilho e orientação) das barras contextuais da nota atual.
+  Map<String, dynamic> exportNoteBarStates() {
+    final keys = <String>{
+      ..._detachedNormalizedPositions.keys,
+      ..._categoryDockZones.keys,
+      ..._preferredOrientations.keys,
+    };
+    final result = <String, dynamic>{};
+    for (final key in keys) {
+      final zone = getCategoryDockZone(key);
+      final orientation = getCategoryOrientation(key);
+      final norm = _detachedNormalizedPositions[key];
+      if (zone == ContextualDockZone.pinned &&
+          orientation == BarOrientation.deg0 &&
+          norm == null) {
+        continue;
+      }
+      result[key] = <String, dynamic>{
+        'dockZone': zone.name,
+        'orientation': orientation.name,
+        if (norm != null) 'normX': norm.dx,
+        if (norm != null) 'normY': norm.dy,
+      };
+    }
+    return result;
+  }
+
+  /// Restaura o estado persistente das barras contextuais ao abrir ou trocar de nota.
+  void importNoteBarStates(Map<String, dynamic>? states, {bool notify = true}) {
+    _detachedNormalizedPositions.clear();
+    _preferredOrientations.clear();
+    _preferredAxes.clear();
+    _categoryDockZones.clear();
+    _categorySnapPreviews.clear();
+    _activeSnapPreviewInfo = null;
+    _activeBarScreenRects.clear();
+
+    if (states != null && states.isNotEmpty) {
+      for (final entry in states.entries) {
+        final raw = entry.value;
+        if (raw is! Map) continue;
+        final key = entry.key;
+
+        final zoneName = raw['dockZone'] as String?;
+        if (zoneName != null) {
+          for (final z in ContextualDockZone.values) {
+            if (z.name == zoneName) {
+              _categoryDockZones[key] = z;
+              break;
+            }
+          }
+        }
+
+        final orientName = raw['orientation'] as String?;
+        if (orientName != null) {
+          for (final o in BarOrientation.values) {
+            if (o.name == orientName) {
+              _preferredOrientations[key] = o;
+              _preferredAxes[key] = o.axis;
+              break;
+            }
+          }
+        }
+
+        final normX = (raw['normX'] as num?)?.toDouble();
+        final normY = (raw['normY'] as num?)?.toDouble();
+        if (normX != null && normY != null) {
+          _detachedNormalizedPositions[key] = Offset(
+            normX.clamp(0.0, 1.0),
+            normY.clamp(0.0, 1.0),
+          );
+        }
+      }
+    }
+
+    if (notify) {
+      notifyListeners();
+    }
   }
 
   void updateViewportAndPrimaryRect({

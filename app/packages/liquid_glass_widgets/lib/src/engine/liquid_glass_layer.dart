@@ -77,6 +77,15 @@ class _ScaleSafeRepaintBoundary extends SingleChildRenderObjectWidget {
 }
 
 class _RenderScaleSafeRepaintBoundary extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (hitTestChildren(result, position: position)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return super.hitTest(result, position: position);
+  }
+
   _RenderScaleSafeRepaintBoundary({required EdgeInsets expansion})
       : _expansion = expansion;
 
@@ -472,6 +481,15 @@ class _RawShapes extends SingleChildRenderObjectWidget {
 
 class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     with TransformTrackingRenderObjectMixin {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (hitTestChildren(result, position: position)) {
+      result.add(BoxHitTestEntry(this, position));
+      return true;
+    }
+    return super.hitTest(result, position: position);
+  }
+
   RenderLiquidGlassLayer({
     required super.renderShader,
     required super.devicePixelRatio,
