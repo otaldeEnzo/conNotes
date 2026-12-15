@@ -697,6 +697,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
   @override
   void initState() {
     super.initState();
+    _noteSwitchController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+    )..value = 1.0;
+    _noteSwitchController!.addStatusListener((status) {
+      if (status == AnimationStatus.completed && _outgoingNoteSnapshot != null) {
+        _outgoingNoteSnapshot?.dispose();
+        _outgoingNoteSnapshot = null;
+      }
+    });
     FloatingBarsSpatialCoordinator.instance.onPersistentStateChanged =
         _handleContextualBarPersistentStateChanged;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -914,10 +924,37 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     });
   }
 
+  final GlobalKey _canvasSnapshotKey = GlobalKey();
+  AnimationController? _noteSwitchController;
+  ui.Image? _outgoingNoteSnapshot;
+  Offset _noteSwitchEnterOffset = Offset.zero;
+
   void _switchToNote(NoteDocument targetNote) {
     if (_selectedNoteId == targetNote.id && targetNote.isContentLoaded) {
       return;
     }
+    final int oldTabIndex =
+        _selectedNoteId != null ? _activeNoteIds.indexOf(_selectedNoteId!) : -1;
+    final int newTabIndex = _activeNoteIds.indexOf(targetNote.id);
+    if (oldTabIndex != -1 && newTabIndex != -1) {
+      _noteSwitchEnterOffset =
+          newTabIndex > oldTabIndex ? const Offset(48.0, 0.0) : const Offset(-48.0, 0.0);
+    } else {
+      final int oldNoteIndex =
+          _selectedNoteId != null ? _notes.indexWhere((n) => n.id == _selectedNoteId) : -1;
+      final int newNoteIndex = _notes.indexWhere((n) => n.id == targetNote.id);
+      if (oldNoteIndex != -1 && newNoteIndex != -1) {
+        _noteSwitchEnterOffset =
+            newNoteIndex > oldNoteIndex ? const Offset(0.0, 32.0) : const Offset(0.0, -32.0);
+      } else {
+        _noteSwitchEnterOffset = const Offset(0.0, 32.0);
+      }
+    }
+    _noteSwitchController ??= AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 340),
+    );
+    _noteSwitchController!.forward(from: 0.0);
     _aiStreamSubscription?.cancel();
     _aiStreamSubscription = null;
     _isAiStreaming = false;
@@ -1189,6 +1226,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       WorkspaceStorageService.instance.queueAutosave(_currentNote!);
     }
     WorkspaceStorageService.instance.flushPendingSaves();
+    _noteSwitchController?.dispose();
+    _outgoingNoteSnapshot?.dispose();
+    _outgoingNoteSnapshot = null;
     WidgetsBinding.instance.removeObserver(this);
     _aiStreamSubscription?.cancel();
     DevHubServer.instance.onInjectStrokes = null;
@@ -2625,24 +2665,27 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         WorkspaceStorageService.instance.scheduleAutoSave(n);
                       }
                     },
-                    builder: (context, getActiveStroke) => CanvasLayerStack(
-                      note: _currentNote,
-                      openNoteIds: _activeNoteIds.toSet(),
-                      backgroundType: _currentBackground,
-                      isSettingsOpen: _isSettingsOpen,
-                      settings: _settings,
-                      panNotifier: _panNotifier,
-                      zoomNotifier: _zoomNotifier,
-                      mousePosNotifier: _mousePosNotifier,
-                      isInteractingNotifier: _isInteractingNotifier,
-                      committedStrokesNotifier: _committedStrokesNotifier,
-                      activeStrokeUpdateNotifier: _activeStrokeUpdateNotifier,
-                      selectionUpdateNotifier: _selectionUpdateNotifier,
-                      transientUpdateNotifier: _transientUpdateNotifier,
-                      rulerUpdateNotifier: _rulerUpdateNotifier,
-                      getActiveStroke: getActiveStroke,
-                      selectionState: _selectionState,
-                      getSelectionState: () => _selectionState,
+                    builder: (context, getActiveStroke) {
+                      final canvasLayer = RepaintBoundary(
+                        key: _canvasSnapshotKey,
+                        child: CanvasLayerStack(
+                          note: _currentNote,
+                          openNoteIds: _activeNoteIds.toSet(),
+                          backgroundType: _currentBackground,
+                          isSettingsOpen: _isSettingsOpen,
+                          settings: _settings,
+                          panNotifier: _panNotifier,
+                          zoomNotifier: _zoomNotifier,
+                          mousePosNotifier: _mousePosNotifier,
+                          isInteractingNotifier: _isInteractingNotifier,
+                          committedStrokesNotifier: _committedStrokesNotifier,
+                          activeStrokeUpdateNotifier: _activeStrokeUpdateNotifier,
+                          selectionUpdateNotifier: _selectionUpdateNotifier,
+                          transientUpdateNotifier: _transientUpdateNotifier,
+                          rulerUpdateNotifier: _rulerUpdateNotifier,
+                          getActiveStroke: getActiveStroke,
+                          selectionState: _selectionState,
+                          getSelectionState: () => _selectionState,
                       strokesVersion: _strokesVersion,
                       transientPictureCache: _transientPictureCache,
                       dragPictureCache: _dragPictureCache,
@@ -3078,10 +3121,31 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                         }
                       },
                     ),
-                  ),
-                ),
+                  );
+                  final controller = _noteSwitchController;
+                  if (controller == null) return canvasLayer;
+                  return AnimatedBuilder(
+                    animation: controller,
+                    child: canvasLayer,
+                    builder: (context, child) {
+                      if (!controller.isAnimating || child == null) {
+                        return child ?? const SizedBox.shrink();
+                      }
+                      final t = Curves.easeOutQuart.transform(controller.value);
+                      return Opacity(
+                        opacity: (0.78 + 0.22 * t).clamp(0.0, 1.0),
+                        child: Transform.translate(
+                          offset: _noteSwitchEnterOffset * (1.0 - t),
+                          child: child,
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
             ),
+          ),
+        ),
 
               // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a Coordinator, Selection e Pan/Zoom)
               ListenableBuilder(
@@ -3965,13 +4029,14 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   ? CanvasBackgroundSubBar(
                                       key: const ValueKey('grid_menu_open'),
                                       currentBackground: _currentBackground,
-                                      gridSpacing: _settings.gridSpacing,
+                                      gridSpacing: _currentNote?.gridSpacing ?? _settings.gridSpacing,
                                       onSelectGridSpacing: (spacing) {
-                                        final updated = _settings.copyWith(gridSpacing: spacing);
                                         setState(() {
-                                          _settings = updated;
+                                          _currentNote?.gridSpacing = spacing;
                                         });
-                                        SettingsService.instance.updateSettings(updated);
+                                        if (_currentNote != null) {
+                                          WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                        }
                                       },
                                       direction: axis ?? FloatingToolbarDockController.instance.value.axis,
                                       onClose: () => setState(() => _isGridMenuOpen = false),

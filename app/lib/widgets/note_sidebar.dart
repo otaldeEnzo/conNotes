@@ -70,6 +70,8 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
   final Set<String> _selectedNoteIds = {};
   bool _isTrashExpanded = false;
   String _searchQuery = '';
+  DateTime? _lastNoteTapAt;
+  String? _lastNoteTapId;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   final ScrollController _treeScrollController = ScrollController();
@@ -1780,9 +1782,20 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
             });
             return;
           }
+          final now = DateTime.now();
+          final isDoubleTap = _lastNoteTapId == note.id &&
+              _lastNoteTapAt != null &&
+              now.difference(_lastNoteTapAt!).inMilliseconds < 320;
+          if (isDoubleTap) {
+            _lastNoteTapId = null;
+            _lastNoteTapAt = null;
+            _startInlineRename(note);
+            return;
+          }
+          _lastNoteTapId = note.id;
+          _lastNoteTapAt = now;
           widget.onSelectNote(note);
         },
-        onDoubleTap: () => _startInlineRename(note),
         borderRadius: BorderRadius.circular(14),
         hoverColor: isSelected
             ? Colors.transparent

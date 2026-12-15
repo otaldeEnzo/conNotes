@@ -21,6 +21,7 @@ class _ParsedNotePayload {
   final List<String> tags;
   final String? themeId;
   final CanvasBackgroundType backgroundType;
+  final double? gridSpacing;
   final double panX;
   final double panY;
   final double zoomScale;
@@ -44,6 +45,7 @@ class _ParsedNotePayload {
     required this.tags,
     required this.themeId,
     required this.backgroundType,
+    this.gridSpacing,
     required this.panX,
     required this.panY,
     required this.zoomScale,
@@ -143,6 +145,7 @@ class _ParsedNotePayload {
       tags: tags,
       themeId: themeId,
       backgroundType: parsedBg,
+      gridSpacing: (canvasData['gridSpacing'] as num?)?.toDouble(),
       panX: panX,
       panY: panY,
       zoomScale: zoomScale,
@@ -174,6 +177,7 @@ class _ParsedNotePayload {
       tags: tags,
       themeId: themeId,
       backgroundType: backgroundType,
+      gridSpacing: gridSpacing,
       panX: panX,
       panY: panY,
       zoomScale: zoomScale,

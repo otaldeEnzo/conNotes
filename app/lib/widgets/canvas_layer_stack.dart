@@ -206,7 +206,7 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> with TickerProvider
   @override
   void initState() {
     super.initState();
-    final initialSpacing = widget.settings?.gridSpacing ?? 28.0;
+    final initialSpacing = widget.note?.gridSpacing ?? widget.settings?.gridSpacing ?? 28.0;
     _spacingAnimStart = initialSpacing;
     _spacingAnimEnd = initialSpacing;
     _animatedGridSpacing = ValueNotifier<double>(initialSpacing);
@@ -310,7 +310,7 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> with TickerProvider
       _bgTransitionProgress.value = 0.0;
       _bgTransitionController.forward(from: 0.0);
     }
-    final newSpacing = widget.settings?.gridSpacing ?? 28.0;
+    final newSpacing = widget.note?.gridSpacing ?? widget.settings?.gridSpacing ?? 28.0;
     if ((newSpacing - _spacingAnimEnd).abs() > 0.01) {
       _spacingAnimStart = _animatedGridSpacing.value;
       _spacingAnimEnd = newSpacing;
@@ -382,7 +382,7 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> with TickerProvider
               previousBackgroundType: _prevBackgroundType,
               transitionNotifier: _bgTransitionProgress,
               spacingNotifier: _animatedGridSpacing,
-              gridSpacing: widget.settings?.gridSpacing ?? 28.0,
+              gridSpacing: widget.note?.gridSpacing ?? widget.settings?.gridSpacing ?? 28.0,
               enableMouseGlow: false,
               mouseGlowRadius: widget.settings?.mouseGlowRadius ?? 120.0,
               theme: MoscaroThemeController.instance.currentTheme,
@@ -406,7 +406,7 @@ class _CanvasLayerStackState extends State<CanvasLayerStack> with TickerProvider
                     mousePosNotifier: widget.mousePosNotifier,
                     panNotifier: widget.panNotifier,
                     zoomNotifier: widget.zoomNotifier,
-                    gridSpacing: widget.settings?.gridSpacing ?? 28.0,
+                    gridSpacing: widget.note?.gridSpacing ?? widget.settings?.gridSpacing ?? 28.0,
                     glowRadius: widget.settings?.mouseGlowRadius ?? 140.0,
                     glowColor: MoscaroThemeController.instance.currentTheme.mouseGlowColor,
                     backgroundType: widget.backgroundType,

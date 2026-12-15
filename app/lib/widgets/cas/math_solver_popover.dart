@@ -18,6 +18,7 @@ import '../latex_stem_symbols_palette.dart';
 import '../moscaro_sleek_scrollbar.dart';
 import '../moscaro_liquid_button.dart';
 import '../moscaro_liquid_pill_selector.dart';
+import '../toolbar_recessed_group.dart';
 import '../svg_icon.dart';
 import 'cas_card_formatter.dart';
 import 'cas_hwr_alternatives_bar.dart';
@@ -479,90 +480,100 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                           },
                         ),
                         const SizedBox(width: 6),
-                        MoscaroLiquidButton(
-                          onPressed: () => setState(() => _showLatexPalette = !_showLatexPalette),
-                          isSelected: _showLatexPalette,
-                          accentColor: accent,
-                          iconName: 'plus',
-                          iconSize: 13.5,
-                          tooltip: 'Simbolos e atalhos LaTeX',
-                          borderRadius: 9,
-                          padding: const EdgeInsets.all(5),
-                        ),
-                        const SizedBox(width: 6),
-                        if (widget.onCropCanvasRegion != null) ...[
-                          MoscaroLiquidButton(
-                            onPressed: widget.onCropCanvasRegion,
-                            accentColor: accent,
-                            iconName: 'select',
-                            iconSize: 13.5,
-                            tooltip: 'Recortar regiao do canvas',
-                            borderRadius: 9,
-                            padding: const EdgeInsets.all(5),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        if (_history.isNotEmpty) ...[
-                          MoscaroLiquidButton(
-                            onPressed: () => setState(() => _showHistory = !_showHistory),
-                            isSelected: _showHistory,
-                            accentColor: accent,
-                            iconName: 'clock',
-                            iconSize: 13.5,
-                            tooltip: 'Historico recente',
-                            borderRadius: 9,
-                            padding: const EdgeInsets.all(5),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        if (widget.onRefineWithAi != null &&
-                            MathVisionAiService.instance.isVisionAiAvailable &&
-                            (widget.recognition.source == MathRecognitionSource.handwriting ||
-                                widget.recognition.source == MathRecognitionSource.image)) ...[
-                          const SizedBox(width: 6),
-                          MoscaroLiquidButton(
-                            onPressed: widget.onRefineWithAi,
-                            accentColor: accent,
-                            iconName: 'sparkles',
-                            iconSize: 13.5,
-                            tooltip: 'Refinar reconhecimento com IA Visual',
-                            borderRadius: 9,
-                            padding: const EdgeInsets.all(5),
-                          ),
-                        ],
-                        if (widget.onRescan != null) ...[
-                          const SizedBox(width: 6),
-                          GestureDetector(
-                            onTap: widget.onRescan,
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.click,
-                              child: Tooltip(
-                                message: 'Re-escanear regiao',
-                                child: Padding(
-                                  padding: const EdgeInsets.all(4),
-                                  child: SvgIcon(
-                                    name: 'refresh',
-                                    size: 14,
-                                    color: MoscaroTokens.iconInactive,
-                                  ),
+                        ToolbarRecessedGroup(
+                          isHorizontal: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              MoscaroLiquidButton(
+                                onPressed: () =>
+                                    setState(() => _showLatexPalette = !_showLatexPalette),
+                                isSelected: _showLatexPalette,
+                                accentColor: accent,
+                                iconName: 'plus',
+                                iconSize: 13.5,
+                                tooltip: 'Simbolos e atalhos LaTeX',
+                                width: 26,
+                                height: 26,
+                                isCircle: true,
+                                padding: EdgeInsets.zero,
+                              ),
+                              if (widget.onCropCanvasRegion != null) ...[
+                                const SizedBox(width: 2),
+                                MoscaroLiquidButton(
+                                  onPressed: widget.onCropCanvasRegion,
+                                  accentColor: accent,
+                                  iconName: 'select',
+                                  iconSize: 13.5,
+                                  tooltip: 'Recortar regiao do canvas',
+                                  width: 26,
+                                  height: 26,
+                                  isCircle: true,
+                                  padding: EdgeInsets.zero,
                                 ),
+                              ],
+                              if (_history.isNotEmpty) ...[
+                                const SizedBox(width: 2),
+                                MoscaroLiquidButton(
+                                  onPressed: () =>
+                                      setState(() => _showHistory = !_showHistory),
+                                  isSelected: _showHistory,
+                                  accentColor: accent,
+                                  iconName: 'clock',
+                                  iconSize: 13.5,
+                                  tooltip: 'Historico recente',
+                                  width: 26,
+                                  height: 26,
+                                  isCircle: true,
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ],
+                              if (widget.onRefineWithAi != null &&
+                                  MathVisionAiService.instance.isVisionAiAvailable &&
+                                  (widget.recognition.source ==
+                                          MathRecognitionSource.handwriting ||
+                                      widget.recognition.source ==
+                                          MathRecognitionSource.image)) ...[
+                                const SizedBox(width: 2),
+                                MoscaroLiquidButton(
+                                  onPressed: widget.onRefineWithAi,
+                                  accentColor: accent,
+                                  iconName: 'sparkles',
+                                  iconSize: 13.5,
+                                  tooltip: 'Refinar reconhecimento com IA Visual',
+                                  width: 26,
+                                  height: 26,
+                                  isCircle: true,
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ],
+                              if (widget.onRescan != null) ...[
+                                const SizedBox(width: 2),
+                                MoscaroLiquidButton(
+                                  onPressed: widget.onRescan,
+                                  accentColor: accent,
+                                  iconName: 'refresh',
+                                  iconSize: 13,
+                                  tooltip: 'Re-escanear regiao',
+                                  width: 26,
+                                  height: 26,
+                                  isCircle: true,
+                                  padding: EdgeInsets.zero,
+                                ),
+                              ],
+                              const SizedBox(width: 2),
+                              MoscaroLiquidButton(
+                                onPressed: widget.onClose,
+                                accentColor: accent,
+                                iconName: 'close',
+                                iconSize: 13,
+                                tooltip: 'Fechar',
+                                width: 26,
+                                height: 26,
+                                isCircle: true,
+                                padding: EdgeInsets.zero,
                               ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(width: 6),
-                        GestureDetector(
-                          onTap: widget.onClose,
-                          child: MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: Padding(
-                              padding: const EdgeInsets.all(4),
-                              child: SvgIcon(
-                                name: 'close',
-                                size: 15,
-                                color: MoscaroTokens.iconInactive,
-                              ),
-                            ),
+                            ],
                           ),
                         ),
                       ],
@@ -689,20 +700,32 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _startEditingExpr,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                     decoration: BoxDecoration(
                       color: isLight
-                          ? Colors.black.withValues(alpha: 0.04)
-                          : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(12),
+                          ? Colors.black.withValues(alpha: 0.045)
+                          : Colors.black.withValues(alpha: 0.24),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
                         color: _exprFocusNode.hasFocus
-                            ? accent.withValues(alpha: 0.7)
+                            ? accent.withValues(alpha: 0.75)
                             : (isLight
-                                ? MoscaroTokens.borderSubtle
-                                : MoscaroTokens.borderGlow),
+                                ? Colors.black.withValues(alpha: 0.08)
+                                : Colors.white.withValues(alpha: 0.075)),
+                        width: _exprFocusNode.hasFocus ? 1.2 : 0.7,
                       ),
+                      boxShadow: _exprFocusNode.hasFocus
+                          ? [
+                              BoxShadow(
+                                color: accent.withValues(alpha: 0.16),
+                                blurRadius: 10,
+                                spreadRadius: -2,
+                              ),
+                            ]
+                          : null,
                     ),
                     child: _isEditingExpr || _exprFocusNode.hasFocus || _exprController.text.trim().isEmpty
                         ? TextField(
@@ -1190,18 +1213,23 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                 ],
                 const SizedBox(height: 10),
 
-                // Painel de Resultado
-                Container(
+                // Painel de Resultado (recessed glass well)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: isLight
-                        ? Colors.black.withValues(alpha: 0.035)
-                        : Colors.white.withValues(alpha: 0.045),
+                        ? Colors.black.withValues(alpha: 0.045)
+                        : Colors.black.withValues(alpha: 0.22),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: (res != null && res.success)
-                          ? accent.withValues(alpha: 0.35)
-                          : MoscaroTokens.borderSubtle,
+                          ? accent.withValues(alpha: 0.45)
+                          : (isLight
+                              ? Colors.black.withValues(alpha: 0.07)
+                              : Colors.white.withValues(alpha: 0.065)),
+                      width: (res != null && res.success) ? 1.0 : 0.7,
                     ),
                   ),
                   child: _buildResultBody(res, accent),
@@ -1314,36 +1342,70 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                 ],
 
                 const SizedBox(height: 10),
-                // Rodape de acoes
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.end,
+                // Rodape de acoes compacto em grade
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (widget.onCropCanvasRegion != null)
-                      _ActionChipButton(
-                        iconName: 'select',
-                        label: 'Recortar regiao',
-                        accent: accent,
-                        primary: _exprController.text.trim().isEmpty,
-                        onTap: widget.onCropCanvasRegion!,
+                    if (widget.onCropCanvasRegion != null ||
+                        widget.onPlotExpression != null) ...[
+                      Row(
+                        children: [
+                          if (widget.onCropCanvasRegion != null)
+                            Expanded(
+                              child: _ActionChipButton(
+                                iconName: 'select',
+                                label: 'Recortar regiao',
+                                accent: accent,
+                                primary: _exprController.text.trim().isEmpty,
+                                onTap: widget.onCropCanvasRegion!,
+                              ),
+                            ),
+                          if (widget.onCropCanvasRegion != null &&
+                              widget.onPlotExpression != null)
+                            const SizedBox(width: 6),
+                          if (widget.onPlotExpression != null)
+                            Expanded(
+                              child: _ActionChipButton(
+                                iconName: 'activity',
+                                label: 'Plotar',
+                                accent: accent,
+                                primary: false,
+                                onTap: () {
+                                  final expr = _exprController.text.trim();
+                                  widget.onPlotExpression?.call(expr);
+                                },
+                              ),
+                            ),
+                        ],
                       ),
-                    _ActionChipButton(
-                      iconName: 'copy_code',
-                      label: _copied ? 'Copiado' : 'Copiar LaTeX',
-                      accent: accent,
-                      primary: false,
-                      onTap: _copyLatex,
-                    ),
-                    _ActionChipButton(
-                      iconName: 'copy',
-                      label: _copiedText ? 'Copiado' : 'Copiar Texto',
-                      accent: accent,
-                      primary: false,
-                      onTap: _copyPlainText,
+                      const SizedBox(height: 6),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _ActionChipButton(
+                            iconName: 'copy_code',
+                            label: _copied ? 'Copiado' : 'Copiar LaTeX',
+                            accent: accent,
+                            primary: false,
+                            onTap: _copyLatex,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _ActionChipButton(
+                            iconName: 'copy',
+                            label: _copiedText ? 'Copiado' : 'Copiar Texto',
+                            accent: accent,
+                            primary: false,
+                            onTap: _copyPlainText,
+                          ),
+                        ),
+                      ],
                     ),
                     if (widget.onAskAi != null &&
-                        _exprController.text.trim().isNotEmpty)
+                        _exprController.text.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
                       _ActionChipButton(
                         iconName: 'sparkles',
                         label: 'Perguntar a IA',
@@ -1362,44 +1424,44 @@ class _MathSolverPopoverState extends State<MathSolverPopover> {
                           widget.onAskAi?.call(prompt);
                         },
                       ),
-                    if (widget.onPlotExpression != null)
-                      _ActionChipButton(
-                        iconName: 'activity',
-                        label: 'Plotar',
-                        accent: accent,
-                        primary: false,
-                        onTap: () {
-                          final expr = _exprController.text.trim();
-                          widget.onPlotExpression?.call(expr);
-                        },
-                      ),
+                    ],
                     if (res != null && res.success) ...[
-                      _ActionChipButton(
-                        iconName: 'insert_card',
-                        label: 'Inserir Resultado',
-                        accent: accent,
-                        primary: false,
-                        onTap: () {
-                          widget.onInsertCard(
-                            title: 'Resultado CAS',
-                            content: CasCardFormatter.formatResultContent(res),
-                            isFullResolution: false,
-                          );
-                        },
-                      ),
-                      _ActionChipButton(
-                        iconName: 'insert_card',
-                        label: 'Inserir Resolucao',
-                        accent: accent,
-                        primary: true,
-                        onTap: () {
-                          widget.onInsertCard(
-                            title: 'Resolucao CAS',
-                            content:
-                                CasCardFormatter.formatResolutionContent(res),
-                            isFullResolution: true,
-                          );
-                        },
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _ActionChipButton(
+                              iconName: 'insert_card',
+                              label: 'Inserir Resultado',
+                              accent: accent,
+                              primary: false,
+                              onTap: () {
+                                widget.onInsertCard(
+                                  title: 'Resultado CAS',
+                                  content: CasCardFormatter.formatResultContent(res),
+                                  isFullResolution: false,
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _ActionChipButton(
+                              iconName: 'insert_card',
+                              label: 'Inserir Resolucao',
+                              accent: accent,
+                              primary: true,
+                              onTap: () {
+                                widget.onInsertCard(
+                                  title: 'Resolucao CAS',
+                                  content:
+                                      CasCardFormatter.formatResolutionContent(res),
+                                  isFullResolution: true,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],

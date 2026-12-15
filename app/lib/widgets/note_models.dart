@@ -69,6 +69,7 @@ class NoteDocument {
   List<String> tags;
   String? themeId;
   CanvasBackgroundType backgroundType;
+  double? gridSpacing;
   DateTime createdAt;
   DateTime updatedAt;
 
@@ -172,6 +173,7 @@ class NoteDocument {
     panY = fullDoc.panY;
     zoomScale = fullDoc.zoomScale;
     backgroundType = fullDoc.backgroundType;
+    gridSpacing = fullDoc.gridSpacing;
     themeId = fullDoc.themeId;
     if (fullDoc.aiSummary != null && fullDoc.aiSummary!.isNotEmpty) {
       aiSummary = fullDoc.aiSummary;
@@ -195,6 +197,7 @@ class NoteDocument {
     List<String>? tags,
     this.themeId,
     this.backgroundType = CanvasBackgroundType.dotGrid,
+    this.gridSpacing,
     List<NoteDocument>? children,
     List<InkStroke>? strokes,
     List<CanvasCardModel>? cards,
@@ -445,6 +448,7 @@ class NoteDocument {
         'panY': panY,
         'zoomScale': zoomScale,
         'backgroundType': backgroundType.name,
+        if (gridSpacing != null) 'gridSpacing': gridSpacing,
         'strokes': _strokesList.map((s) => s.toJson()).toList(),
         'cards': cards.map((c) => c.toMap()).toList(),
         if (contextualBarStates.isNotEmpty) 'contextualBarStates': contextualBarStates,
@@ -531,6 +535,8 @@ class NoteDocument {
       return DateTime.now();
     }
 
+    final double? parsedGridSpacing =
+        (canvasData['gridSpacing'] as num?)?.toDouble();
     return NoteDocument(
       id: id,
       title: title,
@@ -540,6 +546,7 @@ class NoteDocument {
       tags: tags,
       themeId: themeId,
       backgroundType: parsedBg,
+      gridSpacing: parsedGridSpacing,
       panX: panX,
       panY: panY,
       zoomScale: zoomScale,
