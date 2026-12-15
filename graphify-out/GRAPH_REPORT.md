@@ -1,4 +1,4 @@
-# Graph Report - conNotes  (2026-12-14)
+# Graph Report - conNotes  (2026-12-15)
 
 ## Corpus Check
 - 1487 files · ~2,875,375 words
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8c8b5c17`
+- Built from commit: `82fa884c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -4097,24 +4097,24 @@ Cohesion: 0.50
 Nodes (4): MarkdownLatexBlockView, MarkdownLatexBlockViewState, _parseContentIntoBlocks, ParsedContentBlock
 
 ## Knowledge Gaps
-- **12232 isolated node(s):** `initialNote`, `initialOpenNoteIds`, `_notes`, `_activeNoteIds`, `_selectedNoteId` (+12227 more)
+- **12232 isolated node(s):** `ActivePillPopover`, `globalIsHoveringFloatingPill`, `isBold`, `isItalic`, `isUnderline` (+12227 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 19983 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **315 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `dart:math`, `glass_morph_controller.dart`, `Widget`, `tab_bar_searchable_internal.dart`?**
-  _High betweenness centrality (0.022) - this node is a cross-community bridge._
-- **What connects `initialNote`, `initialOpenNoteIds`, `_notes` to the rest of the system?**
+- **Why does `_` connect `_` to `tab_bar_searchable_internal.dart`, `dart:math`, `package:flutter/material.dart`, `@immutable`, `liquid_glass_widgets.dart`, `ai_sidebar.dart`, `Widget`, `scrollable_segment_content.dart`, `lens_content_warp.dart`, `tab_bar_searchable_layout.dart`, `glass_app_bar.dart`, `StatelessWidget`, `ChangeNotifier`, `tab_bar_vertical_layout.dart`, `glass_text_field.dart`, `glass_search_bar.dart`, `List`, `glass_bar_item.dart`, `tab_bar_minimize_controller.dart`, `Color`, `package:flutter/foundation.dart`, `glass_vertical_bar.dart`, `double?`, `glass_slider.dart`, `glass_segmented_control.dart`, `nostr_relay_transport_service.dart`, `bool get`, `ValueChanged`, `glass_reorderable_list.dart`?**
+  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **What connects `ActivePillPopover`, `globalIsHoveringFloatingPill`, `isBold` to the rest of the system?**
   _12232 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.007751937984496124 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `_` to `tab_bar_searchable_internal.dart`, `dart:math`, `package:flutter/material.dart`, `@immutable`, `liquid_glass_widgets.dart`, `ai_sidebar.dart`, `Widget`, `scrollable_segment_content.dart`, `lens_content_warp.dart`, `tab_bar_searchable_layout.dart`, `glass_app_bar.dart`, `StatelessWidget`, `ChangeNotifier`, `tab_bar_vertical_layout.dart`, `glass_text_field.dart`, `glass_search_bar.dart`, `List`, `glass_bar_item.dart`, `tab_bar_minimize_controller.dart`, `Color`, `package:flutter/foundation.dart`, `glass_vertical_bar.dart`, `double?`, `glass_slider.dart`, `glass_segmented_control.dart`, `nostr_relay_transport_service.dart`, `bool get`, `ValueChanged`, `glass_reorderable_list.dart`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `_` connect `_` to `dart:math`, `glass_morph_controller.dart`, `Widget`, `tab_bar_searchable_internal.dart`?**
+  _High betweenness centrality (0.009) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.016935374610486383 - nodes in this community are weakly interconnected._
-- **Why does `XS()` connect `XS` to `swig_module_info`, `perl/zinnia_wrap.cxx`, `SWIGRUNTIME`, `SWIGINTERN`, `PyObject`?**
+- **Why does `dependencies` connect `dependencies` to `lib.rs`?**
   _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.021739130434782608 - nodes in this community are weakly interconnected._

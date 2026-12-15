@@ -365,7 +365,7 @@ class _CardFormatFloatingPillState extends State<CardFormatFloatingPill> {
     Widget buildGap(double size) => isHorizontal ? SizedBox(width: size) : SizedBox(height: size);
     final metrics = ToolbarResponsiveMetrics.of(context);
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final maxHorizontalWidth = math.min(screenWidth - 24.0, 560.0);
+    final maxHorizontalWidth = math.min(screenWidth - 32.0, 780.0);
 
     return ConstrainedBox(
       constraints: BoxConstraints(

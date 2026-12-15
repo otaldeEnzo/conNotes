@@ -720,9 +720,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/card_format_floating_pill.dart": {
-    "mtime": 1796931641.5320795,
-    "seen": 1796931704.4805872,
-    "ast_hash": "51a007fcb10fe55cea20e2857d46bf01",
+    "mtime": 1797321349.355873,
+    "seen": 1797321389.236113,
+    "ast_hash": "76091a663964799604da17c54f735044",
     "semantic_hash": ""
   },
   "app/lib/widgets/card_magnetic_snapper.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1797320703.5276759,
-    "seen": 1797320768.552079,
-    "ast_hash": "bc2bdcadb813ef482dd409787a862061",
+    "mtime": 1797321239.2752707,
+    "seen": 1797321389.235835,
+    "ast_hash": "7eff3d95979450028295d8b4f58b68cb",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
