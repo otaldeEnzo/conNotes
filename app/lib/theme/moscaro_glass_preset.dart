@@ -31,7 +31,7 @@ class MoscaroGlassPreset {
     final Color effectiveGlassColor = glassColor ??
         MoscaroTokens.glassTint.withValues(
           alpha: (MoscaroTokens.glassTint.a * (activeTheme.liquidGlassOpacity / 0.24))
-              .clamp(0.02, 0.85),
+              .clamp(0.02, 0.28),
         );
 
     return LiquidGlassSettings(
@@ -39,7 +39,7 @@ class MoscaroGlassPreset {
       blur: hasShaderBackdrop
           ? (lgBlur * 0.36).clamp(2.8, 7.0)
           : (lgBlur * 0.65).clamp(5.0, 14.0),
-      thickness: isEconomy ? 12.0 : lgLens.clamp(26.0, 32.0),
+      thickness: isEconomy ? 10.0 : lgLens.clamp(14.0, 18.0),
       glassColor: effectiveGlassColor,
       lightIntensity: lgLight.clamp(0.55, 0.85),
       ambientStrength: isLight ? 0.12 : 0.16,

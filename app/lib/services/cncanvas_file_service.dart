@@ -9,6 +9,7 @@ import '../widgets/canvas_dot_grid_painter.dart';
 import '../widgets/undo_commands.dart';
 import '../models/canvas_card_model.dart';
 import '../models/ai_message_model.dart';
+import '../models/split_media_canvas_binding_model.dart';
 
 /// Estrutura pura Dart (100% sendable entre Isolates, sem handles nativos de dart:ui)
 /// contendo o documento já parseado fora da UI thread.
@@ -35,6 +36,7 @@ class _ParsedNotePayload {
   final DateTime updatedAt;
   final Map<String, dynamic>? historyData;
   final Map<String, dynamic>? contextualBarStates;
+  final Map<String, dynamic>? splitMediaData;
 
   const _ParsedNotePayload({
     required this.id,
@@ -59,6 +61,7 @@ class _ParsedNotePayload {
     required this.updatedAt,
     required this.historyData,
     this.contextualBarStates,
+    this.splitMediaData,
   });
 
   static _ParsedNotePayload fromMap(Map<String, dynamic> map, {String? filePath}) {
@@ -161,6 +164,9 @@ class _ParsedNotePayload {
       updatedAt: parseDate(header['updatedAt'] ?? map['updatedAt']),
       historyData: historyData,
       contextualBarStates: contextualBarStates,
+      splitMediaData: map['splitMediaData'] is Map
+          ? Map<String, dynamic>.from(map['splitMediaData'] as Map)
+          : null,
     );
   }
 
@@ -185,6 +191,9 @@ class _ParsedNotePayload {
       cards: cards,
       aiChatHistory: aiChatHistory,
       contextualBarStates: contextualBarStates,
+      splitMediaState: splitMediaData != null
+          ? SplitMediaNoteState.fromJson(splitMediaData!)
+          : (noteType == NoteType.splitMedia ? SplitMediaNoteState() : null),
       children: children.map((c) => c.toNoteDocument()).toList(),
       aiSummary: aiSummary,
       summaryUpdatedAt: summaryUpdatedAt,

@@ -18,6 +18,7 @@ import '../../services/sync/family_sync_controller.dart';
 class HomeDashboardView extends StatefulWidget {
   final ValueChanged<NoteDocument> onOpenNote;
   final VoidCallback onCreateNote;
+  final VoidCallback? onCreateSplitMediaNote;
   final VoidCallback onOptimizeCache;
   final String searchQuery;
 
@@ -25,6 +26,7 @@ class HomeDashboardView extends StatefulWidget {
     super.key,
     required this.onOpenNote,
     required this.onCreateNote,
+    this.onCreateSplitMediaNote,
     required this.onOptimizeCache,
     this.searchQuery = '',
   });
@@ -75,6 +77,7 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
               sliver: HomeNotesGrid(
                 onNoteSelected: widget.onOpenNote,
                 onCreateNotePressed: widget.onCreateNote,
+                onCreateSplitMediaNotePressed: widget.onCreateSplitMediaNote,
                 searchQuery: widget.searchQuery,
               ),
             ),

@@ -140,7 +140,7 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                 : const EdgeInsets.symmetric(horizontal: 10, vertical: 6));
 
         Widget surface;
-        if (useLiquid) {
+        if (useLiquid && (active || widget.isPrimary)) {
           final LiquidGlassSettings glassSettings = active
               ? MoscaroGlassPreset.activeLens(
                   tintColor: effectiveAccent,

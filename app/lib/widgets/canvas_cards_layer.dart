@@ -414,6 +414,12 @@ class _CanvasCardsLayerState extends State<CanvasCardsLayer> {
           isPrimarySelected: isPrimarySelected,
           zoomNotifier: widget.zoomNotifier,
           panNotifier: widget.panNotifier,
+          getCanvasOrigin: () {
+            final box = context.findRenderObject() as RenderBox?;
+            return (box != null && box.hasSize)
+                ? box.localToGlobal(Offset.zero)
+                : Offset.zero;
+          },
           onUpdateCard: widget.onUpdateCard,
           onSelectCard: widget.onSelectCard,
           onDeleteCard: widget.onDeleteCard,

@@ -12,6 +12,7 @@ import 'sidebar_animated_collection.dart';
 import 'toolbar_recessed_group.dart';
 import 'moscaro_window_title_bar.dart';
 import 'note_models.dart';
+import 'note_type_picker_dialog.dart';
 import 'notebook_customization_dialog.dart';
 import 'svg_icon.dart';
 import '../services/workspace_storage_service.dart';
@@ -26,6 +27,7 @@ class NoteSidebar extends StatefulWidget {
   final ValueChanged<NoteDocument> onSelectNote;
   final VoidCallback? onAddNote;
   final VoidCallback? onClose;
+  final ValueChanged<List<String>>? onNotesDeleted;
 
   const NoteSidebar({
     super.key,
@@ -34,6 +36,7 @@ class NoteSidebar extends StatefulWidget {
     required this.onSelectNote,
     this.onAddNote,
     this.onClose,
+    this.onNotesDeleted,
   });
 
   /// Calcula a largura responsiva da sidebar conforme dimensões e orientação da tela.
@@ -369,17 +372,26 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                                     onPressed: _showCreateNotebookDialog,
                                   ),
                                   const SizedBox(width: 2),
-                                  _buildHeaderIconButton(
-                                    icon: 'plus',
-                                    color: textPrimary,
-                                    tooltip: 'Nova Nota .cncanvas',
-                                    onPressed: () async {
-                                      _closeActiveMenu();
-                                      final note = await storage.createNote(
-                                        title: 'Nota ${storage.rootNotes.length + 1}',
-                                      );
-                                      widget.onSelectNote(note);
-                                    },
+                                  Builder(
+                                    builder: (btnCtx) => _buildHeaderIconButton(
+                                      icon: 'plus',
+                                      color: textPrimary,
+                                      tooltip: 'Nova Nota',
+                                      onPressed: () async {
+                                        _closeActiveMenu();
+                                        final noteType =
+                                            await showNoteTypePickerDialog(
+                                                btnCtx);
+                                        if (noteType == null || !mounted) return;
+                                        final note = await storage.createNote(
+                                          title: noteType == NoteType.splitMedia
+                                              ? 'Tela Dividida ${storage.rootNotes.length + 1}'
+                                              : 'Nota ${storage.rootNotes.length + 1}',
+                                          noteType: noteType,
+                                        );
+                                        widget.onSelectNote(note);
+                                      },
+                                    ),
                                   ),
                                 ],
                               ),
@@ -925,26 +937,33 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                   const SizedBox(width: 4),
                 ],
                 // Botão + (Adicionar Nota ao Caderno)
-                MoscaroLiquidButton(
-                  width: 22,
-                  height: 22,
-                  padding: EdgeInsets.zero,
-                  isCircle: true,
-                  iconName: 'plus',
-                  iconSize: 11.5,
-                  foregroundColor: MoscaroTokens.textSecondary,
-                  tooltip: 'Nova Nota neste Caderno',
-                  onPressed: () async {
-                    _closeActiveMenu();
-                    final note = await storage.createNote(
-                      title: 'Nota ${notebook.notes.length + 1}',
-                      targetFolderName: notebook.name,
-                    );
-                    setState(() {
-                      _expandedFolderIds.add(notebook.id);
-                    });
-                    widget.onSelectNote(note);
-                  },
+                Builder(
+                  builder: (btnCtx) => MoscaroLiquidButton(
+                    width: 22,
+                    height: 22,
+                    padding: EdgeInsets.zero,
+                    isCircle: true,
+                    iconName: 'plus',
+                    iconSize: 11.5,
+                    foregroundColor: MoscaroTokens.textSecondary,
+                    tooltip: 'Nova Nota neste Caderno',
+                    onPressed: () async {
+                      _closeActiveMenu();
+                      final noteType = await showNoteTypePickerDialog(btnCtx);
+                      if (noteType == null || !mounted) return;
+                      final note = await storage.createNote(
+                        title: noteType == NoteType.splitMedia
+                            ? 'Tela Dividida ${notebook.notes.length + 1}'
+                            : 'Nota ${notebook.notes.length + 1}',
+                        targetFolderName: notebook.name,
+                        noteType: noteType,
+                      );
+                      setState(() {
+                        _expandedFolderIds.add(notebook.id);
+                      });
+                      widget.onSelectNote(note);
+                    },
+                  ),
                 ),
                 const SizedBox(width: 4),
                 Builder(
@@ -2072,7 +2091,27 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                 labelColor: const Color(0xFFFF007A),
                 onTap: () {
                   _closeActiveMenu();
-                  storage.moveToTrash(note);
+                  if (_selectedNoteIds.isNotEmpty) {
+                    final idsToDelete = {..._selectedNoteIds, note.id};
+                    final docsToDelete = storage.allNotes
+                        .where((n) => idsToDelete.contains(n.id))
+                        .toList();
+                    setState(() {
+                      _selectedNoteIds.clear();
+                    });
+                    if (docsToDelete.isNotEmpty) {
+                      widget.onNotesDeleted?.call(
+                        docsToDelete.map((d) => d.id).toList(),
+                      );
+                      storage.moveMultipleToTrash(docsToDelete);
+                    } else {
+                      widget.onNotesDeleted?.call([note.id]);
+                      storage.moveToTrash(note);
+                    }
+                  } else {
+                    widget.onNotesDeleted?.call([note.id]);
+                    storage.moveToTrash(note);
+                  }
                 },
               ),
             ],
@@ -2239,7 +2278,7 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                             )
                           : SidebarAnimatedCollection<NoteDocument>(
                               items: storage.trashNotes,
-                              keyExtractor: (n) => n.id,
+                              keyExtractor: (n) => n.filePath ?? n.id,
                               itemBuilder: (context, trashNote) => Container(
                                 margin: const EdgeInsets.only(bottom: 4),
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),

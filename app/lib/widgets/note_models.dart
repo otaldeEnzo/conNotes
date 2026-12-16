@@ -6,6 +6,7 @@ import 'selection_models.dart';
 import 'canvas_layers.dart';
 import '../models/canvas_card_model.dart';
 import '../models/ai_message_model.dart';
+import '../models/split_media_canvas_binding_model.dart';
 import 'undo_commands.dart';
 import 'canvas_dot_grid_painter.dart';
 
@@ -15,7 +16,8 @@ enum NoteType {
   text,
   pdf,
   code,
-  simulation;
+  simulation,
+  splitMedia;
 
   String get extension => switch (this) {
     NoteType.canvas => '.cncanvas',
@@ -23,6 +25,7 @@ enum NoteType {
     NoteType.pdf => '.cnpdf',
     NoteType.code => '.cncode',
     NoteType.simulation => '.cnsim',
+    NoteType.splitMedia => '.cnsplit',
   };
 
   static NoteType fromExtensionOrName(String val) {
@@ -31,6 +34,7 @@ enum NoteType {
     if (val.endsWith('.cnpdf') || val == 'pdf') return NoteType.pdf;
     if (val.endsWith('.cncode') || val == 'code') return NoteType.code;
     if (val.endsWith('.cnsim') || val == 'simulation') return NoteType.simulation;
+    if (val.endsWith('.cnsplit') || val == 'splitMedia') return NoteType.splitMedia;
     return NoteType.canvas;
   }
 }
@@ -132,6 +136,7 @@ class NoteDocument {
   final List<CanvasCardModel> cards;
   final List<AiMessage> aiChatHistory;
   final Map<String, dynamic> contextualBarStates;
+  SplitMediaNoteState? splitMediaState;
   String? aiSummary;
   DateTime? summaryUpdatedAt;
 
@@ -179,6 +184,7 @@ class NoteDocument {
       aiSummary = fullDoc.aiSummary;
     }
     summaryUpdatedAt = fullDoc.summaryUpdatedAt ?? summaryUpdatedAt;
+    splitMediaState = fullDoc.splitMediaState ?? splitMediaState;
     _canvasIndicesInitialized = false;
     _pictureCache.clear();
     _spatialIndex.clear();
@@ -203,6 +209,7 @@ class NoteDocument {
     List<CanvasCardModel>? cards,
     List<AiMessage>? aiChatHistory,
     Map<String, dynamic>? contextualBarStates,
+    this.splitMediaState,
     this.panX = 0.0,
     this.panY = 0.0,
     this.zoomScale = 1.0,
@@ -456,6 +463,7 @@ class NoteDocument {
       },
       'aiChatHistory': aiChatHistory.map((m) => m.toJson()).toList(),
       'childrenSubnotes': children.map((c) => c.toCnCanvasMap()).toList(),
+      if (splitMediaState != null) 'splitMediaData': splitMediaState!.toJson(),
     };
   }
 
@@ -537,6 +545,10 @@ class NoteDocument {
 
     final double? parsedGridSpacing =
         (canvasData['gridSpacing'] as num?)?.toDouble();
+    final rawSplitMedia = map['splitMediaData'];
+    final SplitMediaNoteState? parsedSplitMedia = rawSplitMedia is Map
+        ? SplitMediaNoteState.fromJson(Map<String, dynamic>.from(rawSplitMedia))
+        : (noteType == NoteType.splitMedia ? SplitMediaNoteState() : null);
     return NoteDocument(
       id: id,
       title: title,
@@ -554,6 +566,7 @@ class NoteDocument {
       cards: parsedCards,
       aiChatHistory: parsedAiChatHistory,
       contextualBarStates: contextualBarStates,
+      splitMediaState: parsedSplitMedia,
       children: children,
       aiSummary: metadata['aiSummary'] as String?,
       summaryUpdatedAt: metadata['summaryUpdatedAt'] != null ? parseDate(metadata['summaryUpdatedAt']) : null,

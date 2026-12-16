@@ -4,6 +4,7 @@ import '../../theme/moscaro_theme_controller.dart';
 import '../../services/workspace_storage_service.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../note_models.dart';
+import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
 import 'home_empty_state.dart';
 import 'home_note_card.dart';
@@ -16,12 +17,14 @@ class HomeNotesGrid extends StatefulWidget {
   final String searchQuery;
   final ValueChanged<NoteDocument> onNoteSelected;
   final VoidCallback onCreateNotePressed;
+  final VoidCallback? onCreateSplitMediaNotePressed;
 
   const HomeNotesGrid({
     super.key,
     this.searchQuery = '',
     required this.onNoteSelected,
     required this.onCreateNotePressed,
+    this.onCreateSplitMediaNotePressed,
   });
 
   @override
@@ -277,6 +280,17 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                       ),
                     ),
                     const SizedBox(width: 12),
+                    if (widget.onCreateSplitMediaNotePressed != null) ...[
+                      MoscaroLiquidButton(
+                        onPressed: widget.onCreateSplitMediaNotePressed,
+                        iconName: 'axis_rotate',
+                        label: 'Tela Dividida',
+                        height: 36,
+                        borderRadius: 10,
+                        tooltip: 'Criar nota com Tela Dividida (Canvas + Mídia)',
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                     // Hero CTA Primário: + Nova Nota (Sólido Neon Ciano com Alto Contraste)
                     InkWell(
                       onTap: widget.onCreateNotePressed,

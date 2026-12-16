@@ -60,7 +60,9 @@ class MoscaroTokens {
   static bool enableCardsBlur = true;
 
   // Raios dos Cantos
-  static const double radiusPanel = 24.0;
+  static const double screenMargin = 12.0;
+  static const double pillHeight = 40.0;
+  static const double radiusPanel = 18.0;
   static const double radiusPill = 30.0;
   static const double radiusButton = 16.0;
   static const double radiusInput = 20.0;

@@ -14,6 +14,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'moscaro_window_title_bar.dart';
+import 'note_type_picker_dialog.dart';
 import '../controllers/canvas_input_context.dart';
 import '../controllers/canvas_selection_controller.dart';
 import '../controllers/pdf_provenance_highlight_controller.dart';
@@ -29,6 +30,7 @@ import 'note_tab_bar.dart';
 import 'canvas/canvas_minimap_widget.dart';
 import 'note_sidebar.dart';
 import 'note_models.dart';
+import 'split_media/split_media_note_view.dart';
 import 'ink_models.dart';
 import 'canvas_layers.dart';
 import '../models/bar_orientation.dart';
@@ -1470,8 +1472,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     return _penSlots.firstWhere((s) => s.id == _activeSlotId, orElse: () => _penSlots.first);
   }
 
-  Future<void> _addNewNote(String title) async {
-    final doc = await WorkspaceStorageService.instance.createNote(title: title);
+  Future<void> _addNewNote(
+    String title, {
+    NoteType noteType = NoteType.canvas,
+  }) async {
+    final doc = await WorkspaceStorageService.instance.createNote(
+      title: title,
+      noteType: noteType,
+    );
+    if (!mounted) return;
     setState(() {
       _switchToNote(doc);
     });
@@ -2568,8 +2577,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               return Stack(
                 children: [
               // 1. Fundo do Canvas Infinito & Traços (Isolado com RepaintBoundary)
-              RepaintBoundary(
-                key: _canvasRepaintBoundaryKey,
+              Builder(
+                builder: (context) {
+                  final canvasBody = RepaintBoundary(
+                    key: _canvasRepaintBoundaryKey,
                 child: MouseRegion(
                 cursor: _activeTool == 'laser' ? SystemMouseCursors.none : MouseCursor.defer,
                 onHover: (event) {
@@ -3145,7 +3156,41 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
               ),
             ),
           ),
-        ),
+        );
+                  if (_currentNote?.noteType == NoteType.splitMedia) {
+                    return SplitMediaNoteView(
+                        note: _currentNote!,
+                        canvasChild: canvasBody,
+                        isEraserActive: _activeTool == 'eraser',
+                        activePenColor: _activePenPreset.color,
+                        activePenWidth: _activePenPreset.strokeWidth,
+                        onCanvasContentReplaced: () {
+                          final n = _currentNote;
+                          if (n == null) return;
+                          _panNotifier.value = Offset(n.panX, n.panY);
+                          _zoomNotifier.value = n.zoomScale;
+                          _selectionState = const SelectionState();
+                          _selectedCardId = null;
+                          _strokesVersion++;
+                          _committedStrokesNotifier.value++;
+                          setState(() {});
+                        },
+                        onScheduleSave: () {
+                          final n = _currentNote;
+                          if (n != null) {
+                            WorkspaceStorageService.instance.scheduleAutoSave(n);
+                          }
+                        },
+                        onInsertSnapshotImage: (snapPath) {
+                          final pt =
+                              (-_panOffset + const Offset(180, 180)) / _zoomScale;
+                          _insertMediaCardFromPath(snapPath, pt);
+                        },
+                      );
+                  }
+                  return canvasBody;
+                },
+              ),
 
               // 2. Barra de Ações Rápidas da Seleção (Flutuante sobre a Bounding Box - Reativa a Coordinator, Selection e Pan/Zoom)
               ListenableBuilder(
@@ -3166,11 +3211,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
                   final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
                   final initPan = _panNotifier.value;
+                  final canvasBox = _currentNote?.noteType == NoteType.splitMedia
+                      ? (_canvasRepaintBoundaryKey.currentContext?.findRenderObject() as RenderBox?)
+                      : null;
+                  final canvasOrigin = (canvasBox != null && canvasBox.hasSize)
+                      ? canvasBox.localToGlobal(Offset.zero)
+                      : Offset.zero;
                   final targetScreenRect = Rect.fromLTRB(
-                    effectiveBounds.left * initZoom + initPan.dx,
-                    effectiveBounds.top * initZoom + initPan.dy,
-                    effectiveBounds.right * initZoom + initPan.dx,
-                    effectiveBounds.bottom * initZoom + initPan.dy,
+                    effectiveBounds.left * initZoom + initPan.dx + canvasOrigin.dx,
+                    effectiveBounds.top * initZoom + initPan.dy + canvasOrigin.dy,
+                    effectiveBounds.right * initZoom + initPan.dx + canvasOrigin.dx,
+                    effectiveBounds.bottom * initZoom + initPan.dy + canvasOrigin.dy,
                   );
 
                   final coordinator = FloatingBarsSpatialCoordinator.instance;
@@ -3321,10 +3372,10 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       _lastSelectionBarZoom = liveZoom;
 
                       final liveRect = Rect.fromLTRB(
-                        effectiveBounds.left * liveZoom + livePan.dx,
-                        effectiveBounds.top * liveZoom + livePan.dy,
-                        effectiveBounds.right * liveZoom + livePan.dx,
-                        effectiveBounds.bottom * liveZoom + livePan.dy,
+                        effectiveBounds.left * liveZoom + livePan.dx + canvasOrigin.dx,
+                        effectiveBounds.top * liveZoom + livePan.dy + canvasOrigin.dy,
+                        effectiveBounds.right * liveZoom + livePan.dx + canvasOrigin.dx,
+                        effectiveBounds.bottom * liveZoom + livePan.dy + canvasOrigin.dy,
                       );
                       final livePlacement = coordinator.resolveContextualBar(
                         categoryKey: 'stroke_selection',
@@ -3399,9 +3450,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   final tableData = card.tableData ?? TableCardData.initial();
                   final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
                   final initPan = _panNotifier.value;
+                  final canvasBox = _currentNote?.noteType == NoteType.splitMedia
+                      ? (_canvasRepaintBoundaryKey.currentContext?.findRenderObject() as RenderBox?)
+                      : null;
+                  final canvasOrigin = (canvasBox != null && canvasBox.hasSize)
+                      ? canvasBox.localToGlobal(Offset.zero)
+                      : Offset.zero;
                   final cardScreenAABB = Rect.fromLTWH(
-                    card.x * initZoom + initPan.dx,
-                    card.y * initZoom + initPan.dy,
+                    card.x * initZoom + initPan.dx + canvasOrigin.dx,
+                    card.y * initZoom + initPan.dy + canvasOrigin.dy,
                     card.width * initZoom,
                     card.height * initZoom,
                   );
@@ -3493,8 +3550,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       final liveZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
                       final livePan = _panNotifier.value;
                       final liveAABB = Rect.fromLTWH(
-                        card.x * liveZoom + livePan.dx,
-                        card.y * liveZoom + livePan.dy,
+                        card.x * liveZoom + livePan.dx + canvasOrigin.dx,
+                        card.y * liveZoom + livePan.dy + canvasOrigin.dy,
                         card.width * liveZoom,
                         card.height * liveZoom,
                       );
@@ -3552,9 +3609,15 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
 
                   final initZoom = _zoomNotifier.value <= 0 ? 1.0 : _zoomNotifier.value;
                   final initPan = _panNotifier.value;
+                  final canvasBox = _currentNote?.noteType == NoteType.splitMedia
+                      ? (_canvasRepaintBoundaryKey.currentContext?.findRenderObject() as RenderBox?)
+                      : null;
+                  final canvasOrigin = (canvasBox != null && canvasBox.hasSize)
+                      ? canvasBox.localToGlobal(Offset.zero)
+                      : Offset.zero;
                   final cardScreenAABB = Rect.fromLTWH(
-                    card.x * initZoom + initPan.dx,
-                    card.y * initZoom + initPan.dy,
+                    card.x * initZoom + initPan.dx + canvasOrigin.dx,
+                    card.y * initZoom + initPan.dy + canvasOrigin.dy,
                     card.width * initZoom,
                     card.height * initZoom,
                   );
@@ -3659,8 +3722,8 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                       _lastGraphBarZoom = liveZoom;
 
                       final liveAABB = Rect.fromLTWH(
-                        card.x * liveZoom + livePan.dx,
-                        card.y * liveZoom + livePan.dy,
+                        card.x * liveZoom + livePan.dx + canvasOrigin.dx,
+                        card.y * liveZoom + livePan.dy + canvasOrigin.dy,
                         card.width * liveZoom,
                         card.height * liveZoom,
                       );
@@ -3826,8 +3889,16 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 widget.onBackToHome?.call(_activeNoteIds);
                               }
                             },
-                            onAddNote: () {
-                              _addNewNote("Nova Nota ${_notes.length + 1}");
+                            onAddNote: () async {
+                              final noteType =
+                                  await showNoteTypePickerDialog(context);
+                              if (noteType == null || !mounted) return;
+                              await _addNewNote(
+                                noteType == NoteType.splitMedia
+                                    ? "Tela Dividida ${_notes.length + 1}"
+                                    : "Nova Nota ${_notes.length + 1}",
+                                noteType: noteType,
+                              );
                             },
                             onToggleSidebar: () {
                               setState(() {
@@ -4372,11 +4443,38 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                   });
                 },
                 onAddNote: () async {
-                  final note = await WorkspaceStorageService.instance.createNote(
-                    title: "Nova Nota ${_notes.length + 1}",
+                  final noteType = await showNoteTypePickerDialog(context);
+                  if (noteType == null || !mounted) return;
+                  await _addNewNote(
+                    noteType == NoteType.splitMedia
+                        ? "Tela Dividida ${_notes.length + 1}"
+                        : "Nova Nota ${_notes.length + 1}",
+                    noteType: noteType,
                   );
+                },
+                onNotesDeleted: (deletedIds) {
                   setState(() {
-                    _switchToNote(note);
+                    _activeNoteIds.removeWhere((id) => deletedIds.contains(id));
+                    if (_selectedNoteId != null &&
+                        deletedIds.contains(_selectedNoteId)) {
+                      final newSelectedId =
+                          _activeNoteIds.isNotEmpty ? _activeNoteIds.last : null;
+                      if (newSelectedId != null) {
+                        final nextNote = _findNoteById(_notes, newSelectedId) ??
+                            _findNoteById(
+                              WorkspaceStorageService.instance.allNotes,
+                              newSelectedId,
+                            );
+                        if (nextNote != null) {
+                          _switchToNote(nextNote);
+                        } else {
+                          _selectedNoteId = null;
+                        }
+                      } else {
+                        _selectedNoteId = null;
+                      }
+                    }
+                    _selectionState = SelectionState.empty();
                   });
                 },
               ),

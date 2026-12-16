@@ -160,6 +160,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     return NoteDocument(
       id: (meta['id'] as String?) ?? 'note_${filePath.hashCode}',
       title: (meta['title'] as String?) ?? 'Sem título',
+      noteType: NoteType.fromExtensionOrName((meta['noteType'] as String?) ?? filePath),
       filePath: filePath,
       isFavorite: meta['isFavorite'] as bool? ?? false,
       tags: (meta['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? <String>[],
@@ -340,8 +341,8 @@ class WorkspaceStorageService extends ChangeNotifier {
           if (p.contains(r'\.') || p.contains('/.')) {
             return;
           }
-          // Apenas reagir se for arquivo .cncanvas ou alteração de pasta
-          if (!p.endsWith('.cncanvas') && !FileSystemEntity.isDirectorySync(p)) {
+          // Apenas reagir se for arquivo de nota (.cncanvas/.cnsplit) ou alteração de pasta
+          if (!_isSupportedNoteFile(p) && !FileSystemEntity.isDirectorySync(p)) {
             return;
           }
 
@@ -381,7 +382,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       }
       final trashPaths = <String>[];
       for (final entity in trashDir.listSync()) {
-        if (entity is File && entity.path.endsWith('.cncanvas')) {
+        if (entity is File && _isSupportedNoteFile(entity.path)) {
           trashPaths.add(entity.path);
         }
       }
@@ -400,7 +401,12 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
   }
 
-  /// Fast-Path de abertura: carrega diretamente apenas 1 nota pelo caminho `.cncanvas`
+  static bool _isSupportedNoteFile(String path) {
+    final lower = path.toLowerCase();
+    return lower.endsWith('.cncanvas') || lower.endsWith('.cnsplit');
+  }
+
+  /// Fast-Path de abertura: carrega diretamente apenas 1 nota pelo caminho `.cncanvas` / `.cnsplit`
   /// fora da main thread (Isolate.run) e popula `_mtimeCache` para o scan em background reutilizá-la.
   Future<NoteDocument?> loadSingleNoteFastPath(String filePath) async {
     if (filePath.isEmpty) return null;
@@ -474,7 +480,7 @@ class WorkspaceStorageService extends ChangeNotifier {
         if (entity is Directory) {
           final folderName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
           folderSpecs.add((dir: entity, name: folderName));
-        } else if (entity is File && entity.path.endsWith('.cncanvas')) {
+        } else if (entity is File && _isSupportedNoteFile(entity.path)) {
           rootNotePaths.add(entity.path);
         }
       }
@@ -518,7 +524,7 @@ class WorkspaceStorageService extends ChangeNotifier {
           if (entity is Directory) {
             final subName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
             subFolders.add(collectFolderTree(entity, subName));
-          } else if (entity is File && entity.path.endsWith('.cncanvas')) {
+          } else if (entity is File && _isSupportedNoteFile(entity.path)) {
             localPaths.add(entity.path);
             allNotePaths.add(entity.path);
           }
@@ -1039,7 +1045,11 @@ class WorkspaceStorageService extends ChangeNotifier {
   }
 
   /// Cria uma nova nota .cncanvas em um caderno específico ou na raiz (resolvendo título único como 'a (2)' se já existir)
-  Future<NoteDocument> createNote({required String title, String? targetFolderName}) async {
+  Future<NoteDocument> createNote({
+    required String title,
+    String? targetFolderName,
+    NoteType noteType = NoteType.canvas,
+  }) async {
     final safeFolder = targetFolderName != null && targetFolderName.isNotEmpty
         ? sanitizeFileSystemName(targetFolderName)
         : null;
@@ -1052,9 +1062,13 @@ class WorkspaceStorageService extends ChangeNotifier {
       await dir.create(recursive: true);
     }
 
-    final filePath = _resolveUniqueFilePath(folderPath, title);
+    final filePath = _resolveUniqueFilePath(
+      folderPath,
+      title,
+      extension: noteType.extension,
+    );
     // Extrai o título resolvido (ex: se 'a' já existia, o título vira 'a (2)')
-    final resolvedTitle = File(filePath).uri.pathSegments.last.replaceAll('.cncanvas', '');
+    final resolvedTitle = File(filePath).uri.pathSegments.last.replaceAll(noteType.extension, '');
 
     final defaultBgName = SettingsService.instance.currentSettings.defaultBackgroundType;
     final defaultBg = CanvasBackgroundType.values.firstWhere(
@@ -1065,6 +1079,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     final doc = NoteDocument(
       id: 'note_${DateTime.now().microsecondsSinceEpoch}',
       title: resolvedTitle,
+      noteType: noteType,
       filePath: filePath,
       backgroundType: defaultBg,
     );
@@ -1439,6 +1454,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     _pendingSaveDocIds.remove(doc.id);
     await _moveSingleToTrashFile(doc);
     await scanWorkspace();
+    await _loadTrashNotes();
     notesListNotifier.notifyListeners();
   }
 
@@ -1450,6 +1466,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       await _moveSingleToTrashFile(doc);
     }
     await scanWorkspace();
+    await _loadTrashNotes();
     notesListNotifier.notifyListeners();
   }
 
@@ -1463,6 +1480,7 @@ class WorkspaceStorageService extends ChangeNotifier {
         trashDir.path,
         doc.title,
         ignoreCurrentPath: doc.filePath,
+        extension: doc.noteType.extension,
       );
       final file = File(doc.filePath!);
       try {
@@ -1506,6 +1524,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       }
     }
     await scanWorkspace();
+    await _loadTrashNotes();
     notesListNotifier.notifyListeners();
   }
 
@@ -1527,6 +1546,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       }
     }
     await scanWorkspace();
+    await _loadTrashNotes();
     notesListNotifier.notifyListeners();
   }
 

@@ -363,9 +363,11 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
     _transitionController.forward();
   }
 
-  void _createAndOpenNewNote() async {
+  void _createAndOpenNewNote({NoteType noteType = NoteType.canvas}) async {
+    final prefix = noteType == NoteType.splitMedia ? 'Tela Dividida' : 'Nota';
     final newNote = await WorkspaceStorageService.instance.createNote(
-      title: 'Nota ${WorkspaceStorageService.instance.allNotes.length + 1}',
+      title: '$prefix ${WorkspaceStorageService.instance.allNotes.length + 1}',
+      noteType: noteType,
     );
     setState(() {
       _currentCanvasNote = newNote;
@@ -547,7 +549,9 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
                 : HomeScaffold(
                     key: const ValueKey('home_scaffold'),
                     onOpenNote: _openNoteInCanvas,
-                    onCreateNote: _createAndOpenNewNote,
+                    onCreateNote: () => _createAndOpenNewNote(),
+                    onCreateSplitMediaNote: () =>
+                        _createAndOpenNewNote(noteType: NoteType.splitMedia),
                   ),
             ),
             ),

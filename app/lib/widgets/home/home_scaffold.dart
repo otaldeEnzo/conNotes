@@ -20,11 +20,13 @@ import '../../main.dart' show rootKeyNotifier, performanceOverlayNotifier;
 class HomeScaffold extends StatefulWidget {
   final ValueChanged<NoteDocument> onOpenNote;
   final VoidCallback onCreateNote;
+  final VoidCallback? onCreateSplitMediaNote;
 
   const HomeScaffold({
     super.key,
     required this.onOpenNote,
     required this.onCreateNote,
+    this.onCreateSplitMediaNote,
   });
 
   @override
@@ -209,6 +211,7 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                                 child: HomeDashboardView(
                                   onOpenNote: widget.onOpenNote,
                                   onCreateNote: widget.onCreateNote,
+                                  onCreateSplitMediaNote: widget.onCreateSplitMediaNote,
                                   onOptimizeCache: _handleOptimizeCache,
                                   searchQuery: _searchQuery,
                                 ),

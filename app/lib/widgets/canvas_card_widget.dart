@@ -66,6 +66,7 @@ class CanvasCardWidget extends StatefulWidget {
   final ValueChanged<bool>? onHoverGraphPlotAreaChanged;
   final void Function(CanvasCardModel card, double? rawX, double? rawY)?
       onDragPositionPreview;
+  final Offset Function()? getCanvasOrigin;
 
   const CanvasCardWidget({
     super.key,
@@ -92,6 +93,7 @@ class CanvasCardWidget extends StatefulWidget {
     this.onJumpToPdfSource,
     this.onHoverGraphPlotAreaChanged,
     this.onDragPositionPreview,
+    this.getCanvasOrigin,
   });
 
   @override
@@ -441,6 +443,11 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
       _titleController.text = widget.card.title;
     }
     final shouldShow = _shouldShowFloatingPill;
+    if (shouldShow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _shouldShowFloatingPill) setState(() {});
+      });
+    }
     if (_showFloatingPillNotifier.value != shouldShow) {
       _showFloatingPillNotifier.value = shouldShow;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1126,9 +1133,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                   final pan = widget.panNotifier?.value ?? Offset.zero;
                                   final dragOffset = _dragOffsetNotifier.value;
 
+                                  final canvasOrigin = widget.getCanvasOrigin?.call() ?? Offset.zero;
                                   final cardScreenAABB = Rect.fromLTWH(
-                                    (widget.card.x + dragOffset.dx) * zoom + pan.dx,
-                                    (widget.card.y + dragOffset.dy) * zoom + pan.dy,
+                                    (widget.card.x + dragOffset.dx) * zoom + pan.dx + canvasOrigin.dx,
+                                    (widget.card.y + dragOffset.dy) * zoom + pan.dy + canvasOrigin.dy,
                                     currentSize.width * zoom,
                                     cardBodyHeight * zoom,
                                   );
@@ -1370,9 +1378,10 @@ class _CanvasCardWidgetState extends State<CanvasCardWidget> {
                                       final bool isInstantMove =
                                           _dragStartPos != null || isTransformTick;
 
+                                      final liveCanvasOrigin = widget.getCanvasOrigin?.call() ?? Offset.zero;
                                       final liveCardScreenAABB = Rect.fromLTWH(
-                                        (widget.card.x + liveDragOffset.dx) * liveZoom + livePan.dx,
-                                        (widget.card.y + liveDragOffset.dy) * liveZoom + livePan.dy,
+                                        (widget.card.x + liveDragOffset.dx) * liveZoom + livePan.dx + liveCanvasOrigin.dx,
+                                        (widget.card.y + liveDragOffset.dy) * liveZoom + livePan.dy + liveCanvasOrigin.dy,
                                         currentSize.width * liveZoom,
                                         cardBodyHeight * liveZoom,
                                       );
