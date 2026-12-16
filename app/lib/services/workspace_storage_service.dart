@@ -479,6 +479,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       for (final entity in entities) {
         if (entity is Directory) {
           final folderName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+          if (folderName.startsWith('.')) continue;
           folderSpecs.add((dir: entity, name: folderName));
         } else if (entity is File && _isSupportedNoteFile(entity.path)) {
           rootNotePaths.add(entity.path);
@@ -523,6 +524,7 @@ class WorkspaceStorageService extends ChangeNotifier {
         for (final entity in dir.listSync()) {
           if (entity is Directory) {
             final subName = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
+            if (subName.startsWith('.')) continue;
             subFolders.add(collectFolderTree(entity, subName));
           } else if (entity is File && _isSupportedNoteFile(entity.path)) {
             localPaths.add(entity.path);

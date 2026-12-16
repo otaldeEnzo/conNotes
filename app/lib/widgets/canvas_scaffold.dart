@@ -3900,6 +3900,17 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                 noteType: noteType,
                               );
                             },
+                            onAddNoteWithContext: (btnCtx) async {
+                              final noteType =
+                                  await showNoteTypePickerDialog(btnCtx);
+                              if (noteType == null || !mounted) return;
+                              await _addNewNote(
+                                noteType == NoteType.splitMedia
+                                    ? "Tela Dividida ${_notes.length + 1}"
+                                    : "Nova Nota ${_notes.length + 1}",
+                                noteType: noteType,
+                              );
+                            },
                             onToggleSidebar: () {
                               setState(() {
                                 _isSidebarOpen = !_isSidebarOpen;
@@ -4476,6 +4487,13 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                     }
                     _selectionState = SelectionState.empty();
                   });
+                  AppSessionService.instance.saveSession(
+                    activeScreen: 'canvas',
+                    lastActiveNoteId: _selectedNoteId,
+                    lastActiveNotePath: _currentNote?.filePath,
+                    selectedTabNoteId: _selectedNoteId,
+                    openTabNoteIds: List<String>.from(_activeNoteIds),
+                  );
                 },
               ),
 

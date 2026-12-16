@@ -49,7 +49,7 @@ class _AnchoredNoteTypeMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.sizeOf(context);
-    const menuWidth = 228.0;
+    const menuWidth = 184.0;
     const margin = 12.0;
 
     final left = (anchorPos.dx).clamp(
@@ -103,7 +103,6 @@ class _AnchoredNoteTypeMenu extends StatelessWidget {
                         _NoteTypeMenuItem(
                           iconName: 'pen_tool',
                           title: 'Canvas Infinito',
-                          subtitle: '.cncanvas',
                           accent: accent,
                           onTap: () =>
                               Navigator.of(context).pop(NoteType.canvas),
@@ -112,7 +111,6 @@ class _AnchoredNoteTypeMenu extends StatelessWidget {
                         _NoteTypeMenuItem(
                           iconName: 'sidebar',
                           title: 'Tela Dividida',
-                          subtitle: '.cnsplit',
                           accent: accent,
                           onTap: () =>
                               Navigator.of(context).pop(NoteType.splitMedia),
@@ -133,14 +131,12 @@ class _AnchoredNoteTypeMenu extends StatelessWidget {
 class _NoteTypeMenuItem extends StatelessWidget {
   final String iconName;
   final String title;
-  final String subtitle;
   final Color accent;
   final VoidCallback onTap;
 
   const _NoteTypeMenuItem({
     required this.iconName,
     required this.title,
-    required this.subtitle,
     required this.accent,
     required this.onTap,
   });
@@ -172,13 +168,6 @@ class _NoteTypeMenuItem extends StatelessWidget {
                     fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
-                ),
-              ),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: MoscaroTokens.textSecondary,
-                  fontSize: 11,
                 ),
               ),
             ],

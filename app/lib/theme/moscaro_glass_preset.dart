@@ -124,17 +124,17 @@ class MoscaroGlassPreset {
     final bool hasShaderBackdrop = ui.ImageFilter.isShaderFilterSupported;
 
     return GlassThemeData.simple(
-      style: GlassStyle.ios26,
+      style: GlassStyle.ios27,
       quality: MoscaroGlassQuality.current,
       brightness: isLight ? Brightness.light : Brightness.dark,
       blur: hasShaderBackdrop
           ? (lgBlur * 0.3).clamp(2.0, 5.5)
           : (lgBlur * 0.6).clamp(4.0, 12.0),
-      thickness: isEconomy ? 12.0 : lgLens.clamp(18.0, 30.0),
-      chromaticAberration: isEconomy ? 0.0 : 0.012,
+      thickness: isEconomy ? 8.0 : lgLens.clamp(8.0, 14.0),
+      chromaticAberration: isEconomy ? 0.0 : 0.008,
       lightIntensity: lgLight.clamp(0.45, 0.72),
       ambientStrength: isLight ? 0.10 : 0.14,
-      refractiveIndex: isEconomy ? 1.14 : 1.18,
+      refractiveIndex: isEconomy ? 1.10 : 1.14,
       saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
     );
   }

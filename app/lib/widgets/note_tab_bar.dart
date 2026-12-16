@@ -23,6 +23,7 @@ class NoteTabBar extends StatefulWidget {
   final ValueChanged<String> onCloseNote;
   final void Function(int oldIndex, int newIndex)? onReorderTabs;
   final VoidCallback onAddNote;
+  final ValueChanged<BuildContext>? onAddNoteWithContext;
   final VoidCallback onToggleSidebar;
   final VoidCallback onOpenSettings;
   final VoidCallback? onToggleMinimap;
@@ -42,6 +43,7 @@ class NoteTabBar extends StatefulWidget {
     required this.onCloseNote,
     this.onReorderTabs,
     required this.onAddNote,
+    this.onAddNoteWithContext,
     required this.onToggleSidebar,
     required this.onOpenSettings,
     this.onToggleMinimap,
@@ -406,17 +408,25 @@ class _NoteTabBarState extends State<NoteTabBar> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    _TabBarActionButton(
-                                      extent: btnExtent,
-                                      iconSize: iconSz,
-                                      iconName: 'plus',
-                                      tooltip: 'Nova Nota',
-                                      isActive: false,
-                                      accent: accent,
-                                      activeIconColor: activeIconColor,
-                                      inactiveIconColor: iconColor,
-                                      isLight: isLight,
-                                      onTap: widget.onAddNote,
+                                    Builder(
+                                      builder: (btnCtx) => _TabBarActionButton(
+                                        extent: btnExtent,
+                                        iconSize: iconSz,
+                                        iconName: 'plus',
+                                        tooltip: 'Nova Nota',
+                                        isActive: false,
+                                        accent: accent,
+                                        activeIconColor: activeIconColor,
+                                        inactiveIconColor: iconColor,
+                                        isLight: isLight,
+                                        onTap: () {
+                                          if (widget.onAddNoteWithContext != null) {
+                                            widget.onAddNoteWithContext!(btnCtx);
+                                          } else {
+                                            widget.onAddNote();
+                                          }
+                                        },
+                                      ),
                                     ),
                                     if (widget.onToggleMinimap != null) ...[
                                       const SizedBox(width: 2),

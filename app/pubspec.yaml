@@ -29,8 +29,7 @@ dependencies:
   pdf: ^3.13.1
   archive: ^4.0.9
   crypto: ^3.0.3
-  liquid_glass_widgets:
-    path: packages/liquid_glass_widgets
+  liquid_glass_widgets: ^1.30.0
 
 dev_dependencies:
   flutter_test:

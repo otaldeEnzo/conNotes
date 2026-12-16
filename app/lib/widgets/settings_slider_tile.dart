@@ -131,7 +131,7 @@ class _SettingsSliderTileState extends State<SettingsSliderTile> {
               onChanged: widget.onChanged,
               activeColor: accent,
               quality: MoscaroGlassQuality.current,
-              useOwnLayer: false,
+              useOwnLayer: true,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
