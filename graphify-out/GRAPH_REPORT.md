@@ -1,7 +1,7 @@
 # Graph Report - conNotes  (2026-12-22)
 
 ## Corpus Check
-- 1504 files · ~2,886,721 words
+- 1504 files · ~2,886,717 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 309 file(s) not represented in the graph (top: .csv 90, .css 88, (none) 37)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `31f3c6b9`
+- Built from commit: `dce941aa`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -4082,24 +4082,24 @@ Cohesion: 0.14
 Nodes (13): ring(), Diagrams, Icons: one resolver, run it last, Labels plain, Motion: one cycle of 2.5 to 4 s, Pick a layout and a preset, The builder page (the tool for building one fast), When a diagram, when a UI fragment (+5 more)
 
 ## Knowledge Gaps
-- **12527 isolated node(s):** `MoscaroGlassQuality`, `MoscaroBlurShaderManager`, `instance`, `_program`, `_blurFilterCache` (+12522 more)
+- **12527 isolated node(s):** `MoscaroGlassPreset`, `surface`, `activeLens`, `buttonSurface`, `globalGlassTheme` (+12522 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 20295 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **318 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `List`, `glass_menu_item.dart`, `liquid_glass_widgets.dart`, `ai_sidebar.dart`, `scrollable_segment_content.dart`, `ValueChanged`, `tab_bar_drag_gesture_mixin.dart`, `double?`, `VoidCallback`, `glass_scaffold.dart`, `glass_badge.dart`, `tab_bar_searchable_layout.dart`, `segmented_control_internal.dart`, `StatelessWidget`, `glass_toast.dart`, `glass_page_control.dart`, `lens_content_warp.dart`, `tab_bar_vertical_layout.dart`, `glass_text_field.dart`, `sync_operation_model.dart`, `ChangeNotifier`, `InheritedWidget`, `glass_bar_item.dart`, `tab_bar_minimize_controller.dart`, `animated_glass_indicator.dart`, `glass_app_bar.dart`, `package:flutter/foundation.dart`, `glass_vertical_bar.dart`, `Widget`, `glass_segmented_control.dart`, `@immutable`, `glass_chip.dart`, `Color`, `diagnostics_override_controller.dart`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
-- **What connects `MoscaroGlassQuality`, `MoscaroBlurShaderManager`, `instance` to the rest of the system?**
+- **Why does `Ok_opt()` connect `Parser` to `glass_full_screen_cover.dart`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+- **What connects `MoscaroGlassPreset`, `surface`, `activeLens` to the rest of the system?**
   _12527 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `canvas_scaffold.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.007722007722007722 - nodes in this community are weakly interconnected._
-- **Why does `_` connect `_` to `glass_morph_controller.dart`, `glass_page_control.dart`, `tab_bar_drag_gesture_mixin.dart`, `package:flutter/material.dart`?**
-  _High betweenness centrality (0.009) - this node is a cross-community bridge._
+- **Why does `LiquidGlassSettings` connect `Widget` to `glass_slider.dart`, `glass_date_picker.dart`, `tab_bar_searchable_internal.dart`, `lightweight_liquid_glass.dart`, `tab_bar_bottom_layout.dart`, `glass_navigation_shell.dart`, `liquid_glass_settings.dart`, `glass_pinned_bar_chrome.dart`, `liquid_glass_blend_group.dart`, `liquid_glass_layer.dart`, `double?`, `glass_switch.dart`, `tab_bar_bottom_internal.dart`, `liquid_glass_widgets.dart`, `liquid_glass.dart`, `Color`, `scrollable_segment_content.dart`, `glass_menu.dart`, `glass_dialog.dart`, `StatelessWidget`, `glass_popover.dart`, `double?`, `render_liquid_glass_geometry.dart`, `glass_modal_sheet.dart`, `glass_progress_indicator.dart`, `package:flutter/widgets.dart`, `glass_badge.dart`, `glass_scaffold.dart`, `tab_bar_searchable_layout.dart`, `segmented_control_internal.dart`, `glass_context_menu.dart`, `StatelessWidget`, `glass_full_screen_cover.dart`, `glass_toast.dart`, `glass_page_control.dart`, `liquid_glass_render_object.dart`, `glass_effect.dart`, `tab_bar_vertical_layout.dart`, `glass_text_field.dart`, `glass_search_bar.dart`, `glass_bar_item.dart`, `animated_glass_indicator.dart`, `glass_list_tile.dart`, `glass_app_bar.dart`, `glass_page.dart`, `glass_alert_platter.dart`, `glass_confirmation_dialog.dart`, `glass_segmented_control.dart`, `_`, `glass_stepper.dart`, `glass_chip.dart`?**
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Should `canvas_input_router.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.018867924528301886 - nodes in this community are weakly interconnected._
-- **Why does `XS()` connect `XS` to `swig_module_info`, `perl/zinnia_wrap.cxx`, `SWIGRUNTIME`, `SWIGINTERN`, `PyObject`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `Character` connect `Character` to `zinnia.h`?**
+  _High betweenness centrality (0.007) - this node is a cross-community bridge._
 - **Should `canvas_layers.dart` be split into smaller, more focused modules?**
   _Cohesion score 0.02197802197802198 - nodes in this community are weakly interconnected._

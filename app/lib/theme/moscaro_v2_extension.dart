@@ -135,12 +135,8 @@ extension MoscaroV2Extension on Widget {
 
     if (computedBlur > 0) {
       if (useLiquidGlass) {
-        final bool hasShadow = customShadows != null || isLight;
-        final Color fgBorderColor = borderColor ??
-            (isLight
-                ? Colors.black.withValues(alpha: 0.09)
-                : Colors.white.withValues(alpha: 0.14));
-        final double fgBorderWidth = borderColor != null ? borderWidth : 1.0;
+        final bool hasShadow = customShadows != null || useOwnLayer;
+        final double fgBorderWidth = borderWidth;
 
         final surfaceQuality = activeTheme.liquidGlassEconomy
             ? GlassQuality.standard
@@ -166,17 +162,16 @@ extension MoscaroV2Extension on Widget {
           ),
         );
 
-        // Borda vetorial anti-aliased sobreposta com a mesma geometria superellipse
-        // para superfícies independentes (ou quando borderColor explícita é passada),
-        // preservando a fusão líquida contínua em grupos LiquidGlassBlendGroup (useOwnLayer: false).
-        if (useOwnLayer || borderColor != null) {
+        // Só desenha borda vetorial foreground quando borderColor é passada explicitamente
+        // (ex.: foco/seleção/erro), evitando a borda dupla sobre o rim light do AdaptiveGlass.
+        if (borderColor != null) {
           glass = DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: ShapeDecoration(
               shape: RoundedSuperellipseBorder(
                 borderRadius: BorderRadius.circular(borderRadius),
                 side: BorderSide(
-                  color: fgBorderColor,
+                  color: borderColor,
                   width: fgBorderWidth,
                 ),
               ),

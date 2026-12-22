@@ -600,15 +600,15 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_extension.dart": {
-    "mtime": 1797912075.87466,
-    "seen": 1797912118.0807302,
-    "ast_hash": "78b3ef871e129853b4ce95739c28a1f8",
+    "mtime": 1797912561.8431432,
+    "seen": 1797912622.51216,
+    "ast_hash": "4e12349188744869f77d8eba26549a6c",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_tokens.dart": {
-    "mtime": 1797377146.3307962,
-    "seen": 1797377282.007046,
-    "ast_hash": "b119ad7884cbec63916482e96730ff2d",
+    "mtime": 1797912561.8918233,
+    "seen": 1797912622.5121617,
+    "ast_hash": "a12647a841c7ae83edd04606c1ba1d2a",
     "semantic_hash": ""
   },
   "app/lib/theme/stem_ink_theme_adapter.dart": {
@@ -960,9 +960,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/note_tab_bar.dart": {
-    "mtime": 1797401469.6941664,
-    "seen": 1797401519.4594443,
-    "ast_hash": "49aac0ee1723271616ccbc940ab75aaa",
+    "mtime": 1797912795.9509053,
+    "seen": 1797912855.7261457,
+    "ast_hash": "7c568285ea5eaed40ff65f6b44a2bd6e",
     "semantic_hash": ""
   },
   "app/lib/widgets/pen_slots_sub_bar.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1797911999.359371,
-    "seen": 1797912118.0804968,
-    "ast_hash": "06cdb34a807796e570ff0e9d03fb5b92",
+    "mtime": 1797913318.7016194,
+    "seen": 1797913597.5380309,
+    "ast_hash": "6eda1d44913232de804975a3d9f72d74",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -16008,9 +16008,9 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_glass_preset.dart": {
-    "mtime": 1797911834.7260582,
-    "seen": 1797912118.0807238,
-    "ast_hash": "0edc9e8596fde82284f7917712ba2325",
+    "mtime": 1797913594.3010828,
+    "seen": 1797913597.5382807,
+    "ast_hash": "975045c4fccd461bdb486e4827410fbe",
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_liquid_button.dart": {

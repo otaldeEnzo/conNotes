@@ -39,18 +39,22 @@ class MoscaroGlassPreset {
       blur: hasShaderBackdrop
           ? (lgBlur * 0.36).clamp(2.8, 7.0)
           : (lgBlur * 0.65).clamp(5.0, 14.0),
-      thickness: isEconomy ? 10.0 : lgLens.clamp(14.0, 18.0),
+      thickness: isEconomy ? 10.0 : lgLens.clamp(10.0, 14.0),
       glassColor: effectiveGlassColor,
-      lightIntensity: lgLight.clamp(0.55, 0.85),
-      ambientStrength: isLight ? 0.12 : 0.16,
-      ambientRim: isLight ? 0.08 : 0.10,
-      rimShade: isEconomy ? 0.0 : (isLight ? 0.16 : 0.24),
-      rimLight: isLight ? 0.36 : 0.46,
-      chromaticAberration: isEconomy ? 0.0 : 0.028,
-      refractiveIndex: isEconomy ? 1.14 : 1.26,
-      specularSharpness:
-          isEconomy ? GlassSpecularSharpness.soft : GlassSpecularSharpness.medium,
-      saturation: activeTheme.liquidGlassVibrancy ? 1.30 : 1.0,
+      // No Impeller (iOS 27), lightIntensity/ambientStrength > 0 ativam o bloco
+      // legado de specular duro (multiplicado por 3x * thicknessScale), criando o
+      // contorno branco grosseiro e serrilhado em 1x DPR. Zerá-los deixa o rimLight
+      // nativo do iOS 27 + fresnel suave cuidarem da borda com suavidade.
+      lightIntensity: 0.0,
+      ambientStrength: 0.0,
+      ambientRim: 0.0,
+      fresnelStrength: isLight ? 0.14 : 0.18,
+      rimShade: 0.0,
+      rimLight: (lgLight * (isLight ? 0.24 : 0.28)).clamp(0.12, 0.28),
+      chromaticAberration: isEconomy ? 0.0 : 0.012,
+      refractiveIndex: isEconomy ? 1.08 : 1.14,
+      specularSharpness: GlassSpecularSharpness.soft,
+      saturation: activeTheme.liquidGlassVibrancy ? 1.26 : 1.0,
       bodyMode: GlassBodyMode.clear,
     );
   }
@@ -70,14 +74,15 @@ class MoscaroGlassPreset {
 
     return LiquidGlassSettings.ios26Indicator.copyWith(
       glassColor: tintColor.withValues(alpha: alpha),
-      refractiveIndex: isEconomy ? 1.16 : 1.22,
-      chromaticAberration: isEconomy ? 0.0 : 0.04,
-      thickness: 28,
-      fresnelStrength: 0.75,
+      refractiveIndex: isEconomy ? 1.10 : 1.15,
+      chromaticAberration: isEconomy ? 0.0 : 0.015,
+      thickness: 14,
+      fresnelStrength: 0.28,
+      ambientStrength: 0.0,
       ambientRim: 0.0,
       rimShade: 0.0,
-      rimLight: 0.65,
-      lightIntensity: 0.85,
+      rimLight: 0.34,
+      lightIntensity: 0.0,
       specularSharpness: GlassSpecularSharpness.soft,
     );
   }
@@ -97,15 +102,16 @@ class MoscaroGlassPreset {
 
     return LiquidGlassSettings(
       blur: isEconomy ? 2.0 : 3.5,
-      thickness: isEconomy ? 10.0 : 14.0,
+      thickness: isEconomy ? 10.0 : 12.0,
       glassColor: baseTint.withValues(alpha: alpha),
-      lightIntensity: isHovered ? 0.65 : 0.50,
-      ambientStrength: isLight ? 0.08 : 0.10,
+      lightIntensity: 0.0,
+      ambientStrength: 0.0,
       ambientRim: 0.0,
+      fresnelStrength: isHovered ? 0.30 : 0.16,
       rimShade: 0.0,
-      rimLight: isHovered ? 0.28 : 0.18,
-      chromaticAberration: isEconomy ? 0.0 : 0.01,
-      refractiveIndex: isEconomy ? 1.12 : 1.16,
+      rimLight: isHovered ? 0.30 : 0.16,
+      chromaticAberration: isEconomy ? 0.0 : 0.008,
+      refractiveIndex: isEconomy ? 1.08 : 1.12,
       specularSharpness: GlassSpecularSharpness.soft,
       saturation: activeTheme.liquidGlassVibrancy ? 1.18 : 1.0,
       bodyMode: GlassBodyMode.clear,
@@ -120,7 +126,6 @@ class MoscaroGlassPreset {
     final bool isEconomy = activeTheme.liquidGlassEconomy;
     final double lgBlur = activeTheme.liquidGlassBlur.clamp(0.0, 25.0);
     final double lgLens = activeTheme.liquidGlassLens.clamp(0.0, 30.0);
-    final double lgLight = activeTheme.liquidGlassLightStrength.clamp(0.0, 1.0);
     final bool hasShaderBackdrop = ui.ImageFilter.isShaderFilterSupported;
 
     return GlassThemeData.simple(
@@ -130,11 +135,11 @@ class MoscaroGlassPreset {
       blur: hasShaderBackdrop
           ? (lgBlur * 0.3).clamp(2.0, 5.5)
           : (lgBlur * 0.6).clamp(4.0, 12.0),
-      thickness: isEconomy ? 8.0 : lgLens.clamp(8.0, 14.0),
+      thickness: isEconomy ? 10.0 : lgLens.clamp(10.0, 14.0),
       chromaticAberration: isEconomy ? 0.0 : 0.008,
-      lightIntensity: lgLight.clamp(0.45, 0.72),
-      ambientStrength: isLight ? 0.10 : 0.14,
-      refractiveIndex: isEconomy ? 1.10 : 1.14,
+      lightIntensity: 0.0,
+      ambientStrength: 0.0,
+      refractiveIndex: isEconomy ? 1.08 : 1.12,
       saturation: activeTheme.liquidGlassVibrancy ? 1.25 : 1.0,
     );
   }

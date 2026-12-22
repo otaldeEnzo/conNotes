@@ -508,8 +508,6 @@ class _NoteTabBarState extends State<NoteTabBar> {
               ).moscaroV2(
                 borderRadius: MoscaroTokens.radiusPill,
                 enableBlur: MoscaroTokens.enableToolbarBlur,
-                borderColor: isLight ? MoscaroTokens.borderSubtle : MoscaroTokens.borderGlow,
-                borderWidth: MoscaroTokens.borderWidthSubtle,
                 padding: EdgeInsets.zero,
               ),
             );

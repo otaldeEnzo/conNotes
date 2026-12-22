@@ -16,7 +16,7 @@ class MoscaroTokens {
   static Color glassTint = const Color(0x990A1424);
 
   // Bordas de Brilho & Acentos
-  static const Color borderGlow = Color(0x26FFFFFF);
+  static const Color borderGlow = Color(0x14FFFFFF);
   static Color borderGlowActive = const Color(0x6600E1FF);
 
   // Cores Aurora / STEM Oficiais (Atualizadas dinamicamente pelo tema ativo)
@@ -68,8 +68,8 @@ class MoscaroTokens {
   static const double radiusInput = 20.0;
 
   // Espessuras de Borda
-  static const double borderWidthSubtle = 1.2;
-  static const double borderWidthAurora = 1.8;
+  static const double borderWidthSubtle = 0.6;
+  static const double borderWidthAurora = 1.0;
 
   // 5. Cores Específicas de Cards STEM (Callouts & Progresso)
   static Color calloutTipColor = const Color(0xFF00E1FF);
