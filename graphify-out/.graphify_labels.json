@@ -14,7 +14,6 @@
   "20": "moscaro_rich_text_controller.dart",
   "21": "canvas_card_model.dart",
   "22": "selection_models.dart",
-  "26": "pdf_document_service.dart",
   "27": "workspace_storage_service.dart",
   "28": "moscaro_theme_controller.dart",
   "29": "cards_telemetry_controller.dart",

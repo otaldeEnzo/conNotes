@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_theme_controller.dart';
+import 'moscaro_smooth_scroll.dart';
 
 /// Moscaro Modern Standard Sleek Scrollbar.
 ///
-/// Encapsulates Flutter's [RawScrollbar] with a thin, non-intrusive track and
-/// a translucent active theme accent thumb that smoothly reacts to light and dark modes.
+/// Encapsulates Flutter's [RawScrollbar] with a thin, non-intrusive track,
+/// a translucent active theme accent thumb that smoothly reacts to light and dark modes,
+/// and fast, firm mouse-wheel smooth scrolling via [MoscaroSmoothScroll].
 class MoscaroSleekScrollbar extends StatelessWidget {
   /// The scrollable child widget (e.g. ListView, GridView, SingleChildScrollView).
   final Widget child;
@@ -31,6 +33,9 @@ class MoscaroSleekScrollbar extends StatelessWidget {
   /// The scroll direction of the scrollbar. Defaults to [Axis.vertical].
   final Axis scrollDirection;
 
+  /// Enables smooth mouse-wheel scrolling with firm clamping. Defaults to `true`.
+  final bool enableSmoothScroll;
+
   const MoscaroSleekScrollbar({
     super.key,
     required this.child,
@@ -41,6 +46,7 @@ class MoscaroSleekScrollbar extends StatelessWidget {
     this.padding,
     this.thumbColor,
     this.scrollDirection = Axis.vertical,
+    this.enableSmoothScroll = true,
   });
 
   @override
@@ -74,7 +80,12 @@ class MoscaroSleekScrollbar extends StatelessWidget {
           scrollbarOrientation: scrollDirection == Axis.horizontal
               ? ScrollbarOrientation.bottom
               : ScrollbarOrientation.right,
-          child: child,
+          child: MoscaroSmoothScroll(
+            controller: controller,
+            scrollDirection: scrollDirection,
+            enabled: enableSmoothScroll,
+            child: child,
+          ),
         );
       },
     );

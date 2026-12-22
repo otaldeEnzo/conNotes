@@ -1,5 +1,5 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../theme/moscaro_theme_controller.dart';
@@ -149,10 +149,12 @@ class _HomeScaffoldState extends State<HomeScaffold> {
               autofocus: true,
               child: Stack(
                 children: [
-                  // Fundo com Orbs de Brilho Ambiente Dinamicos (Tema Ativo)
+                  // Fundo com Orbs de Brilho Ambiente + Dot Grid Sutil (100% Tema Ativo, cacheado para 60-120 FPS)
                   Positioned.fill(
                     child: RepaintBoundary(
                       child: CustomPaint(
+                        isComplex: true,
+                        willChange: false,
                         painter: _HomeAmbientGlowPainter(
                           primaryColor: theme.accentPrimary,
                           secondaryColor: theme.accentSecondary,
@@ -325,52 +327,71 @@ class _HomeAmbientGlowPainter extends CustomPainter {
     // 1. Preenchimento de fundo em degradê sutil
     final bgPaint = Paint()
       ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
         colors: [backgroundSurface, backgroundDeep],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, bgPaint);
 
-    // 2. Orb Superior Esquerdo (Acento Primário - Ciano / Esmeralda / Neon)
-    final orb1Center = Offset(size.width * 0.15, size.height * 0.12);
-    final orb1Radius = size.width * 0.35;
+    // 2. Orb Superior Esquerdo (mais visível para realçar a refração do Liquid Glass)
+    final orb1Center = Offset(size.width * 0.16, size.height * 0.16);
+    final orb1Radius = size.width * 0.36;
     final orb1Paint = Paint()
       ..shader = RadialGradient(
         colors: [
-          primaryColor.withValues(alpha: 0.16),
-          primaryColor.withValues(alpha: 0.05),
+          primaryColor.withValues(alpha: 0.24),
+          primaryColor.withValues(alpha: 0.08),
           Colors.transparent,
         ],
         stops: const [0.0, 0.45, 1.0],
       ).createShader(Rect.fromCircle(center: orb1Center, radius: orb1Radius));
     canvas.drawCircle(orb1Center, orb1Radius, orb1Paint);
 
-    // 3. Orb Central Direito (Acento Secundário - Violeta / Rosa / Âmbar)
-    final orb2Center = Offset(size.width * 0.82, size.height * 0.28);
+    // 3. Orb Central Direito (Acento Secundário do tema ativo)
+    final orb2Center = Offset(size.width * 0.84, size.height * 0.30);
     final orb2Radius = size.width * 0.38;
     final orb2Paint = Paint()
       ..shader = RadialGradient(
         colors: [
-          secondaryColor.withValues(alpha: 0.14),
-          secondaryColor.withValues(alpha: 0.04),
+          secondaryColor.withValues(alpha: 0.20),
+          secondaryColor.withValues(alpha: 0.06),
           Colors.transparent,
         ],
         stops: const [0.0, 0.5, 1.0],
       ).createShader(Rect.fromCircle(center: orb2Center, radius: orb2Radius));
     canvas.drawCircle(orb2Center, orb2Radius, orb2Paint);
 
-    // 4. Orb Inferior Esquerdo (Luz de profundidade)
-    final orb3Center = Offset(size.width * 0.35, size.height * 0.85);
-    final orb3Radius = size.width * 0.4;
+    // 4. Orb Inferior Central (Luz de profundidade sob o vidro)
+    final orb3Center = Offset(size.width * 0.46, size.height * 0.88);
+    final orb3Radius = size.width * 0.42;
     final orb3Paint = Paint()
       ..shader = RadialGradient(
         colors: [
-          primaryColor.withValues(alpha: 0.08),
+          primaryColor.withValues(alpha: 0.12),
           Colors.transparent,
         ],
         stops: const [0.0, 1.0],
       ).createShader(Rect.fromCircle(center: orb3Center, radius: orb3Radius));
     canvas.drawCircle(orb3Center, orb3Radius, orb3Paint);
+
+    // 5. Dot grid bem sutil derivado do tema ativo (1 único drawRawPoints na GPU)
+    const spacing = 40.0;
+    final cols = (size.width / spacing).ceil().clamp(0, 140);
+    final rows = (size.height / spacing).ceil().clamp(0, 100);
+    final coords = Float32List(cols * rows * 2);
+    int idx = 0;
+    for (int r = 0; r < rows; r++) {
+      final y = spacing / 2 + r * spacing;
+      for (int c = 0; c < cols; c++) {
+        coords[idx++] = spacing / 2 + c * spacing;
+        coords[idx++] = y;
+      }
+    }
+    final dotPaint = Paint()
+      ..color = primaryColor.withValues(alpha: 0.055)
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawRawPoints(ui.PointMode.points, coords, dotPaint);
   }
 
   @override

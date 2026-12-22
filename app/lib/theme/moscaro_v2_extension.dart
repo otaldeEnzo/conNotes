@@ -231,5 +231,6 @@ extension MoscaroV2Extension on Widget {
       () => ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
     );
   }
+  
 }
 

@@ -474,9 +474,9 @@
     "semantic_hash": ""
   },
   "app/lib/main.dart": {
-    "mtime": 1797323695.4423492,
-    "seen": 1797323937.9484613,
-    "ast_hash": "128083d308c2f56b705b064b54b093de",
+    "mtime": 1797910867.5715308,
+    "seen": 1797910919.7591965,
+    "ast_hash": "57187e5c572786591f7f0c1f1e89f925",
     "semantic_hash": ""
   },
   "app/lib/models/ai_message_model.dart": {
@@ -600,9 +600,9 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_extension.dart": {
-    "mtime": 1796877387.5293193,
-    "seen": 1796877442.6579542,
-    "ast_hash": "599bbdf699c05233d01e232f149894c2",
+    "mtime": 1797912075.87466,
+    "seen": 1797912118.0807302,
+    "ast_hash": "78b3ef871e129853b4ce95739c28a1f8",
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_tokens.dart": {
@@ -804,9 +804,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_dashboard_view.dart": {
-    "mtime": 1797323724.0590205,
-    "seen": 1797323937.9487374,
-    "ast_hash": "acc1f7e8c00ec2e0855d00b53b0f3678",
+    "mtime": 1797910134.544761,
+    "seen": 1797910369.6637676,
+    "ast_hash": "dc797e1c7ab3361177ab75c553a5dc49",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_devices_card.dart": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_note_hover_preview.dart": {
-    "mtime": 1794957253.8582208,
-    "seen": 1794960974.2208004,
-    "ast_hash": "6aadc9b31f578fded34ca9775df81362",
+    "mtime": 1797911598.1790628,
+    "seen": 1797911673.252806,
+    "ast_hash": "68161d8de4e800af428f307038fce740",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notebooks_carousel.dart": {
@@ -846,15 +846,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notes_grid.dart": {
-    "mtime": 1797323724.334807,
-    "seen": 1797323937.9487484,
-    "ast_hash": "a74cf90053451c912b22a19c9fa2c813",
+    "mtime": 1797911224.799821,
+    "seen": 1797911287.4498754,
+    "ast_hash": "9bce7ce7571b0b864d8e12f1e3685148",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_scaffold.dart": {
-    "mtime": 1797323697.8914135,
-    "seen": 1797323937.9487493,
-    "ast_hash": "3d3fd97403888462e308e237fd9e42c4",
+    "mtime": 1797910253.9510038,
+    "seen": 1797910369.6637824,
+    "ast_hash": "6840edf88ea0c1903ac6bcc57602c45c",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_storage_card.dart": {
@@ -2238,9 +2238,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_sleek_scrollbar.dart": {
-    "mtime": 1794592894.8432717,
-    "seen": 1794716577.6130018,
-    "ast_hash": "1dc6080b1c36036f5215359b05afb1a3",
+    "mtime": 1797910867.5604818,
+    "seen": 1797910919.7594886,
+    "ast_hash": "b523483123ea3953230dc59b77aeb544",
     "semantic_hash": ""
   },
   "app/test/moscaro_sleek_scrollbar_test.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1797401772.152683,
-    "seen": 1797401850.8500385,
-    "ast_hash": "0f61604df0501c220151f84839df4d0c",
+    "mtime": 1797911999.359371,
+    "seen": 1797912118.0804968,
+    "ast_hash": "06cdb34a807796e570ff0e9d03fb5b92",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -16008,8 +16008,8 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_glass_preset.dart": {
-    "mtime": 1797401217.2968655,
-    "seen": 1797401270.246426,
+    "mtime": 1797911834.7260582,
+    "seen": 1797912118.0807238,
     "ast_hash": "0edc9e8596fde82284f7917712ba2325",
     "semantic_hash": ""
   },
@@ -16107,6 +16107,42 @@
     "mtime": 1797397668.543288,
     "seen": 1797397738.2733693,
     "ast_hash": "9227e16c50e9f4124e7843c65c613e44",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/home_glass_morph_layout.dart": {
+    "mtime": 1797911224.825371,
+    "seen": 1797911287.4498563,
+    "ast_hash": "a833e8d3b70c44b02d72def3df258d14",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/home_note_preview_pane.dart": {
+    "mtime": 1797911598.206625,
+    "seen": 1797911673.2528079,
+    "ast_hash": "8d615d1892d266978ec845d95a114c0a",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/home_stream_note_row.dart": {
+    "mtime": 1797911401.7292805,
+    "seen": 1797911456.5366683,
+    "ast_hash": "3c7f80d44ed810d7a324261f68fc4343",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/home_stream_pills_bar.dart": {
+    "mtime": 1797912057.4083252,
+    "seen": 1797912118.0809836,
+    "ast_hash": "0efca8350f274b9bca194db8996305c8",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/moscaro_scroll_behavior.dart": {
+    "mtime": 1797910867.5349255,
+    "seen": 1797910919.759487,
+    "ast_hash": "5347ca4a1a01266bd37ea1430f2aa987",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/moscaro_smooth_scroll.dart": {
+    "mtime": 1797912057.3867538,
+    "seen": 1797912118.0810502,
+    "ast_hash": "d4a17893179192b919d6586621ca2009",
     "semantic_hash": ""
   }
 }

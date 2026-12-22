@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../models/canvas_card_model.dart';
@@ -14,12 +15,14 @@ class HomeNoteHoverPreview extends StatelessWidget {
   final NoteDocument note;
   final double width;
   final double height;
+  final bool enableGlassWrapper;
 
   const HomeNoteHoverPreview({
     super.key,
     required this.note,
     this.width = 240,
     this.height = 140,
+    this.enableGlassWrapper = true,
   });
 
   @override
@@ -27,47 +30,52 @@ class HomeNoteHoverPreview extends StatelessWidget {
     final hasContent = note.strokes.isNotEmpty || note.cards.isNotEmpty;
     final isLight = MoscaroTokens.isLight;
 
-    return Container(
+    final content = Container(
       width: width,
       height: height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: isLight
-            ? const Color(0xE8F8FAFC)
-            : const Color(0xEB0F131C),
+            ? const Color(0x88F8FAFC)
+            : const Color(0x550F131C),
         borderRadius: BorderRadius.circular(MoscaroTokens.radiusButton),
         border: Border.all(
-          color: MoscaroTokens.auroraBlue.withValues(alpha: isLight ? 0.35 : 0.4),
+          color: MoscaroTokens.auroraBlue.withValues(alpha: isLight ? 0.25 : 0.28),
           width: 1.0,
         ),
       ),
-      child: Stack(
-        children: [
-          // Fundo com Dot Grid minimalista
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _PreviewGridPainter(
-                dotColor: isLight
-                    ? const Color(0x200F172A)
-                    : const Color(0x2500E1FF),
-              ),
-            ),
-          ),
-
-          if (hasContent)
+      child: RepaintBoundary(
+        child: Stack(
+          children: [
+            // Fundo com Dot Grid minimalista (1 único drawRawPoints na GPU)
             Positioned.fill(
               child: CustomPaint(
-                painter: _CanvasContentMiniPainter(
-                  noteId: note.id,
-                  strokesVersion: note.strokesVersion,
-                  updatedAtMs: note.updatedAt.millisecondsSinceEpoch,
-                  strokes: note.strokes,
-                  cards: note.cards,
-                  isLight: isLight,
+                isComplex: true,
+                willChange: false,
+                painter: _PreviewGridPainter(
+                  dotColor: isLight
+                      ? const Color(0x200F172A)
+                      : const Color(0x2500E1FF),
                 ),
               ),
-            )
-          else
+            ),
+
+            if (hasContent)
+              Positioned.fill(
+                child: CustomPaint(
+                  isComplex: true,
+                  willChange: false,
+                  painter: _CanvasContentMiniPainter(
+                    noteId: note.id,
+                    strokesVersion: note.strokesVersion,
+                    updatedAtMs: note.updatedAt.millisecondsSinceEpoch,
+                    strokes: note.strokes,
+                    cards: note.cards,
+                    isLight: isLight,
+                  ),
+                ),
+              )
+            else
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -119,9 +127,14 @@ class HomeNoteHoverPreview extends StatelessWidget {
               ),
             ),
           ),
-        ],
+          ],
+        ),
       ),
-    ).moscaroV2(
+    );
+
+    if (!enableGlassWrapper) return content;
+
+    return content.moscaroV2(
       borderRadius: MoscaroTokens.radiusButton,
       blurSigma: 16.0,
       enableBlur: true,
@@ -130,7 +143,7 @@ class HomeNoteHoverPreview extends StatelessWidget {
   }
 }
 
-/// Painter minimalista para a grade pontilhada no preview
+/// Painter minimalista para a grade pontilhada no preview (1 único drawRawPoints na GPU)
 class _PreviewGridPainter extends CustomPainter {
   final Color dotColor;
 
@@ -138,16 +151,26 @@ class _PreviewGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = dotColor
-      ..style = PaintingStyle.fill;
-
-    const spacing = 16.0;
-    for (double x = 8.0; x < size.width; x += spacing) {
-      for (double y = 8.0; y < size.height; y += spacing) {
-        canvas.drawCircle(Offset(x, y), 0.8, paint);
+    if (size.width <= 0 || size.height <= 0) return;
+    const spacing = 22.0;
+    final cols = ((size.width - 8.0) / spacing).ceil().clamp(0, 200);
+    final rows = ((size.height - 8.0) / spacing).ceil().clamp(0, 200);
+    final coords = Float32List(cols * rows * 2);
+    int idx = 0;
+    for (int c = 0; c < cols; c++) {
+      final x = 8.0 + c * spacing;
+      for (int r = 0; r < rows; r++) {
+        coords[idx++] = x;
+        coords[idx++] = 8.0 + r * spacing;
       }
     }
+
+    final paint = Paint()
+      ..color = dotColor
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawRawPoints(ui.PointMode.points, coords, paint);
   }
 
   @override
@@ -161,9 +184,7 @@ class _CachedMiniPicture {
   final int cardCount;
   final int updatedAtMs;
   final bool isLight;
-  final double width;
-  final double height;
-  final ui.Picture picture;
+  final ui.Image image;
 
   const _CachedMiniPicture({
     required this.strokesVersion,
@@ -171,9 +192,7 @@ class _CachedMiniPicture {
     required this.cardCount,
     required this.updatedAtMs,
     required this.isLight,
-    required this.width,
-    required this.height,
-    required this.picture,
+    required this.image,
   });
 
   bool matches({
@@ -182,16 +201,12 @@ class _CachedMiniPicture {
     required int cardCount,
     required int updatedAtMs,
     required bool isLight,
-    required double width,
-    required double height,
   }) {
     return this.strokesVersion == strokesVersion &&
         this.strokeCount == strokeCount &&
         this.cardCount == cardCount &&
         this.updatedAtMs == updatedAtMs &&
-        this.isLight == isLight &&
-        this.width == width &&
-        this.height == height;
+        this.isLight == isLight;
   }
 }
 
@@ -229,28 +244,60 @@ class _CanvasContentMiniPainter extends CustomPainter {
           cardCount: cards.length,
           updatedAtMs: updatedAtMs,
           isLight: isLight,
-          width: size.width,
-          height: size.height,
         )) {
-      // Atualiza ordem LRU
+      // Atualiza ordem LRU e desenha textura rasterizada (1 único quad na GPU)
+      // sem nunca regenerar o ui.Image durante o morph/redimensionamento.
       _pictureCache.remove(noteId);
       _pictureCache[noteId] = existing;
-      canvas.drawPicture(existing.picture);
+      _drawFittedImage(canvas, existing.image, size);
       return;
+    }
+
+    // Calcula bounding box do conteúdo ANTES de rasterizar para gerar uma
+    // textura na proporção exata da nota (zero letterbox duplo e nitidez máxima).
+    final bounds = _computeContentBounds();
+    if (bounds == null) return;
+
+    final contentWidth = math.max(bounds.width, 60.0);
+    final contentHeight = math.max(bounds.height, 60.0);
+    final padWorld = math.max(contentWidth, contentHeight) * 0.025;
+    final paddedBounds = Rect.fromLTRB(
+      bounds.left - padWorld,
+      bounds.top - padWorld,
+      bounds.right + padWorld,
+      bounds.bottom + padWorld,
+    );
+
+    const double maxSide = 1440.0;
+    final aspect = paddedBounds.width / paddedBounds.height;
+    final int imgW;
+    final int imgH;
+    if (aspect >= 1.0) {
+      imgW = maxSide.round();
+      imgH = (maxSide / aspect).round().clamp(32, maxSide.round());
+    } else {
+      imgH = maxSide.round();
+      imgW = (maxSide * aspect).round().clamp(32, maxSide.round());
     }
 
     final recorder = ui.PictureRecorder();
     final recordCanvas = Canvas(recorder);
-    _paintToCanvas(recordCanvas, size);
+    _paintToCanvas(
+      recordCanvas,
+      Size(imgW.toDouble(), imgH.toDouble()),
+      paddedBounds,
+    );
     final picture = recorder.endRecording();
+    final image = picture.toImageSync(imgW, imgH);
+    picture.dispose();
 
     if (existing != null) {
       _pictureCache.remove(noteId);
-      existing.picture.dispose();
+      existing.image.dispose();
     } else if (_pictureCache.length >= _maxCachedPictures) {
       final oldestKey = _pictureCache.keys.first;
       final evicted = _pictureCache.remove(oldestKey);
-      evicted?.picture.dispose();
+      evicted?.image.dispose();
     }
 
     _pictureCache[noteId] = _CachedMiniPicture(
@@ -259,16 +306,41 @@ class _CanvasContentMiniPainter extends CustomPainter {
       cardCount: cards.length,
       updatedAtMs: updatedAtMs,
       isLight: isLight,
-      width: size.width,
-      height: size.height,
-      picture: picture,
+      image: image,
     );
 
-    canvas.drawPicture(picture);
+    _drawFittedImage(canvas, image, size);
   }
 
-  void _paintToCanvas(Canvas canvas, Size size) {
-    // Calcula a bounding box de todo o conteúdo
+  void _drawFittedImage(Canvas canvas, ui.Image image, Size size) {
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    // Margem interna sutil (~2.5%) para evitar que traços encostem na borda.
+    const double outerPad = 14.0;
+    final innerSize = Size(
+      math.max(1.0, size.width - outerPad * 2),
+      math.max(1.0, size.height - outerPad * 2),
+    );
+    final fitted = applyBoxFit(BoxFit.contain, src.size, innerSize);
+    final dst = Alignment.center.inscribe(
+      fitted.destination,
+      Offset.zero & size,
+    );
+    canvas.drawImageRect(
+      image,
+      src,
+      dst,
+      Paint()
+        ..filterQuality = FilterQuality.high
+        ..isAntiAlias = true,
+    );
+  }
+
+  Rect? _computeContentBounds() {
     double minX = double.infinity;
     double minY = double.infinity;
     double maxX = -double.infinity;
@@ -276,37 +348,37 @@ class _CanvasContentMiniPainter extends CustomPainter {
 
     for (final stroke in strokes) {
       for (final p in stroke.points) {
-        minX = math.min(minX, p.point.dx);
-        minY = math.min(minY, p.point.dy);
-        maxX = math.max(maxX, p.point.dx);
-        maxY = math.max(maxY, p.point.dy);
+        final dx = p.point.dx;
+        final dy = p.point.dy;
+        if (dx < minX) minX = dx;
+        if (dy < minY) minY = dy;
+        if (dx > maxX) maxX = dx;
+        if (dy > maxY) maxY = dy;
       }
     }
 
     for (final card in cards) {
-      minX = math.min(minX, card.x);
-      minY = math.min(minY, card.y);
-      maxX = math.max(maxX, card.x + card.width);
-      maxY = math.max(maxY, card.y + card.height);
+      if (card.x < minX) minX = card.x;
+      if (card.y < minY) minY = card.y;
+      final right = card.x + card.width;
+      final bottom = card.y + card.height;
+      if (right > maxX) maxX = right;
+      if (bottom > maxY) maxY = bottom;
     }
 
-    if (minX == double.infinity || minY == double.infinity) return;
+    if (minX == double.infinity || minY == double.infinity) return null;
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
+  }
 
-    final contentWidth = math.max(maxX - minX, 100.0);
-    final contentHeight = math.max(maxY - minY, 100.0);
+  void _paintToCanvas(Canvas canvas, Size size, Rect paddedBounds) {
+    final scaleX = size.width / paddedBounds.width;
+    final scaleY = size.height / paddedBounds.height;
+    final scale = math.min(scaleX, scaleY);
 
-    const padding = 14.0;
-    final availableWidth = size.width - (padding * 2);
-    final availableHeight = size.height - (padding * 2);
-
-    final scaleX = availableWidth / contentWidth;
-    final scaleY = availableHeight / contentHeight;
-    final scale = math.min(scaleX, scaleY).clamp(0.01, 1.0);
-
-    final renderedWidth = contentWidth * scale;
-    final renderedHeight = contentHeight * scale;
-    final offsetX = padding + (availableWidth - renderedWidth) / 2 - (minX * scale);
-    final offsetY = padding + (availableHeight - renderedHeight) / 2 - (minY * scale);
+    final renderedWidth = paddedBounds.width * scale;
+    final renderedHeight = paddedBounds.height * scale;
+    final offsetX = (size.width - renderedWidth) / 2 - (paddedBounds.left * scale);
+    final offsetY = (size.height - renderedHeight) / 2 - (paddedBounds.top * scale);
 
     canvas.save();
     canvas.translate(offsetX, offsetY);
@@ -318,19 +390,19 @@ class _CanvasContentMiniPainter extends CustomPainter {
       final rrect = RRect.fromRectAndRadius(cardRect, const Radius.circular(8.0));
 
       final cardBgPaint = Paint()
-        ..color = (isLight ? const Color(0xDDFFFFFF) : const Color(0xDD1E293B))
+        ..color = (isLight ? const Color(0xEEFFFFFF) : const Color(0xE81E293B))
         ..style = PaintingStyle.fill;
       canvas.drawRRect(rrect, cardBgPaint);
 
       final cardBorderPaint = Paint()
-        ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.4)
+        ..color = MoscaroTokens.auroraBlue.withValues(alpha: 0.45)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0 / scale;
+        ..strokeWidth = 1.4 / scale;
       canvas.drawRRect(rrect, cardBorderPaint);
 
       // Linhas ilustrativas simulando texto dentro do card
       final textLinePaint = Paint()
-        ..color = (isLight ? const Color(0x600F172A) : const Color(0x6094A3B8))
+        ..color = (isLight ? const Color(0x660F172A) : const Color(0x6694A3B8))
         ..style = PaintingStyle.fill;
 
       final lineCount = math.min(3, (card.height / 18).floor());
@@ -349,13 +421,16 @@ class _CanvasContentMiniPainter extends CustomPainter {
       }
     }
 
+    // Garante espessura mínima legível mesmo quando o conteúdo é muito amplo
+    final minWorldStrokeWidth = 1.25 / math.max(scale, 0.001);
+
     // Desenhar strokes
     for (final stroke in strokes) {
       if (stroke.points.length < 2) continue;
 
       final paint = Paint()
         ..color = stroke.color
-        ..strokeWidth = math.max(stroke.strokeWidth, 1.5)
+        ..strokeWidth = math.max(stroke.strokeWidth, minWorldStrokeWidth)
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke

@@ -1,5 +1,6 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../../theme/moscaro_glass_preset.dart';
 import '../../widgets/note_models.dart';
 import '../svg_icon.dart';
 import '../../theme/moscaro_v2_tokens.dart';
@@ -47,57 +48,47 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 900;
-        final double horizontalPad = math.max(32.0, (constraints.maxWidth - 1360.0) / 2);
+        const double horizontalPad = 28.0;
 
-        return CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          cacheExtent: 500.0,
-          slivers: [
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             // 0. Banner de Continuidade Cross-Device ("Continuar de onde parei")
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 12),
-              sliver: SliverToBoxAdapter(
-                child: SessionHandoffBanner(
-                  onOpenNote: (noteId, panX, panY, zoom) {
-                    final note = WorkspaceStorageService.instance.allNotes.firstWhere(
-                      (n) => n.id == noteId,
-                      orElse: () => NoteDocument(id: '', title: ''),
-                    );
-                    if (note.id.isNotEmpty) {
-                      widget.onOpenNote(note);
-                    }
-                  },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 4),
+              child: SessionHandoffBanner(
+                onOpenNote: (noteId, panX, panY, zoom) {
+                  final note = WorkspaceStorageService.instance.allNotes.firstWhere(
+                    (n) => n.id == noteId,
+                    orElse: () => NoteDocument(id: '', title: ''),
+                  );
+                  if (note.id.isNotEmpty) {
+                    widget.onOpenNote(note);
+                  }
+                },
+              ),
+            ),
+
+            // 1. ÁREA NOBRE PRINCIPAL: Biblioteca de Notas (ocupa toda a altura útil sem scroll externo)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: horizontalPad),
+                child: HomeNotesGrid(
+                  onNoteSelected: widget.onOpenNote,
+                  onCreateNotePressed: widget.onCreateNote,
+                  onCreateSplitMediaNotePressed: widget.onCreateSplitMediaNote,
+                  searchQuery: widget.searchQuery,
                 ),
               ),
             ),
 
-            // 1. ÁREA NOBRE PRINCIPAL: Biblioteca de Notas e Cadernos (Virtualizada via Slivers)
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-              sliver: HomeNotesGrid(
-                onNoteSelected: widget.onOpenNote,
-                onCreateNotePressed: widget.onCreateNote,
-                onCreateSplitMediaNotePressed: widget.onCreateSplitMediaNote,
-                searchQuery: widget.searchQuery,
-              ),
-            ),
-
-            // 2. STATUS & TELEMETRIA RETRÁTIL (Rodapé Compacto de Sistema)
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalPad, 36, horizontalPad, 24),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                    decoration: BoxDecoration(
-                      color: theme.glassColor,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: _isTelemetryExpanded
-                            ? accent.withValues(alpha: 0.4)
-                            : (isLight ? Colors.black.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.08)),
-                        width: 1.0,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
+            // 2. STATUS & TELEMETRIA RETRÁTIL (Cápsula Liquid Glass)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(horizontalPad, 8, horizontalPad, 14),
+              child: GlassContainer(
+                    useOwnLayer: false,
+                    settings: MoscaroGlassPreset.surface(),
+                    shape: const LiquidRoundedSuperellipse(borderRadius: 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -298,7 +289,6 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                     ),
                   ),
                 ),
-              ),
           ],
         );
       },

@@ -28,6 +28,7 @@ import 'services/diagnostics_override_controller.dart';
 import 'services/performance_telemetry_controller.dart';
 import 'widgets/debug/performance_debug_hud.dart';
 import 'widgets/debug/performance_diagnostics_modal.dart';
+import 'widgets/moscaro_scroll_behavior.dart';
 
 final ValueNotifier<Key> rootKeyNotifier = ValueNotifier(UniqueKey());
 final ValueNotifier<bool> performanceOverlayNotifier = ValueNotifier(false);
@@ -426,6 +427,7 @@ class _ConNotesAppState extends State<ConNotesApp> with TickerProviderStateMixin
         return MaterialApp(
           title: 'conNotes STEM Canvas',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const MoscaroScrollBehavior(),
           showPerformanceOverlay: diag.showNativeOverlay || performanceOverlayNotifier.value,
           theme: (isLight ? ThemeData.light() : ThemeData.dark()).copyWith(
             scaffoldBackgroundColor: MoscaroTokens.backgroundDeep,
