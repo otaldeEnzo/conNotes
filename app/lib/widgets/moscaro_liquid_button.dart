@@ -108,28 +108,21 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                 if (widget.iconName != null && widget.label != null)
                   const SizedBox(width: 5),
                 if (widget.label != null)
-                  Text(
-                    widget.label!,
-                    style: TextStyle(
-                      color: enabled
-                          ? resolvedFg
-                          : resolvedFg.withValues(alpha: 0.4),
-                      fontSize: widget.fontSize,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                      letterSpacing: 0.1,
+                  Flexible(
+                    child: Text(
+                      widget.label!,
+                      style: TextStyle(
+                        color: enabled
+                            ? resolvedFg
+                            : resolvedFg.withValues(alpha: 0.4),
+                        fontSize: widget.fontSize,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        letterSpacing: 0.1,
+                        height: 1.1,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    strutStyle: StrutStyle(
-                      fontSize: widget.fontSize,
-                      height: 1.0,
-                      leading: 0,
-                      forceStrutHeight: true,
-                    ),
-                    textHeightBehavior: const TextHeightBehavior(
-                      applyHeightToFirstAscent: false,
-                      applyHeightToLastDescent: false,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
               ],
             );
@@ -140,7 +133,7 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                 : const EdgeInsets.symmetric(horizontal: 10, vertical: 6));
 
         Widget surface;
-        if (useLiquid && (active || widget.isPrimary)) {
+        if (useLiquid) {
           final LiquidGlassSettings glassSettings = active
               ? MoscaroGlassPreset.activeLens(
                   tintColor: effectiveAccent,
@@ -152,13 +145,18 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                   tintColor: _isHovered && enabled ? effectiveAccent : null,
                   isHovered: _isHovered && enabled,
                 );
-          final LiquidGlassSettings effectiveGlassSettings =
+          final LiquidGlassSettings baseGlassSettings =
               (!active && isMicroButton)
                   ? glassSettings.copyWith(
                       thickness: 8.0,
                       chromaticAberration: 0.0,
                     )
                   : glassSettings;
+          final LiquidGlassSettings effectiveGlassSettings = enabled
+              ? baseGlassSettings
+              : baseGlassSettings.copyWith(
+                  visibility: (baseGlassSettings.visibility * 0.55).clamp(0.25, 1.0),
+                );
           final resolved = MoscaroGlassQuality.resolveNestedLayer(
             context,
             effectiveGlassSettings,
@@ -169,6 +167,7 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
             useOwnLayer: resolved.useOwnLayer,
             quality: resolved.quality,
             allowElevation: resolved.allowElevation,
+            isInteractive: true,
             shape: widget.isCircle
                 ? const LiquidOval()
                 : LiquidRoundedSuperellipse(borderRadius: widget.borderRadius),
@@ -177,8 +176,14 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
               width: widget.width,
               height: widget.height,
               padding: resolvedPadding,
-              alignment: Alignment.center,
-              child: innerContent,
+              alignment: widget.width != null ? Alignment.center : null,
+              child: widget.width != null
+                  ? innerContent
+                  : Center(
+                      widthFactor: 1.0,
+                      heightFactor: 1.0,
+                      child: innerContent,
+                    ),
             ),
           );
         } else {
@@ -210,7 +215,7 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
             width: widget.width,
             height: widget.height,
             padding: resolvedPadding,
-            alignment: Alignment.center,
+            alignment: widget.width != null ? Alignment.center : null,
             decoration: ShapeDecoration(
               color: active
                   ? effectiveAccent.withValues(alpha: isLight ? 0.16 : 0.20)
@@ -223,7 +228,13 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
                           : Colors.white.withValues(alpha: 0.05))),
               shape: fallbackShape,
             ),
-            child: innerContent,
+            child: widget.width != null
+                ? innerContent
+                : Center(
+                    widthFactor: 1.0,
+                    heightFactor: 1.0,
+                    child: innerContent,
+                  ),
           );
         }
 
@@ -255,10 +266,12 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
               scale: targetScale,
               duration: const Duration(milliseconds: 90),
               curve: Curves.easeOutCubic,
-              child: Opacity(
-                opacity: enabled ? 1.0 : 0.45,
-                child: surface,
-              ),
+              child: useLiquid
+                  ? surface
+                  : Opacity(
+                      opacity: enabled ? 1.0 : 0.45,
+                      child: surface,
+                    ),
             ),
           ),
         );

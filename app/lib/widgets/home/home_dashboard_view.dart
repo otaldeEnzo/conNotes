@@ -5,6 +5,7 @@ import '../../widgets/note_models.dart';
 import '../svg_icon.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../theme/moscaro_theme_controller.dart';
+import '../moscaro_liquid_button.dart';
 import 'home_storage_card.dart';
 import 'home_devices_card.dart';
 import 'home_notes_grid.dart';
@@ -176,35 +177,25 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                                   ],
                                 );
 
-                                final detailsButton = Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: isLight ? 0.12 : 0.18),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.35),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        _isTelemetryExpanded ? 'Ocultar Detalhes' : 'Detalhes do Sistema',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: isLight ? const Color(0xFF0284C7) : accent,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      SvgIcon(
-                                        name: _isTelemetryExpanded ? 'chevron_up' : 'chevron_down',
-                                        size: 13,
-                                        color: isLight ? const Color(0xFF0284C7) : accent,
-                                      ),
-                                    ],
-                                  ),
+                                final detailsButton = MoscaroLiquidButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      _isTelemetryExpanded = !_isTelemetryExpanded;
+                                    });
+                                  },
+                                  label: _isTelemetryExpanded
+                                      ? 'Ocultar Detalhes'
+                                      : 'Detalhes do Sistema',
+                                  iconName: _isTelemetryExpanded
+                                      ? 'chevron_up'
+                                      : 'chevron_down',
+                                  iconSize: 13,
+                                  fontSize: 11.5,
+                                  height: 30,
+                                  isSelected: true,
+                                  accentColor: accent,
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  useOwnLayer: true,
                                 );
 
                                 if (barConstraints.maxWidth < 650) {
@@ -249,14 +240,14 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                           ),
                         ),
 
-                        // Painel Detalhado Expansível
-                        AnimatedCrossFade(
-                          duration: const Duration(milliseconds: 250),
-                          crossFadeState: _isTelemetryExpanded
-                              ? CrossFadeState.showSecond
-                              : CrossFadeState.showFirst,
-                          firstChild: const SizedBox(width: double.infinity, height: 0),
-                          secondChild: Padding(
+                        // Painel Detalhado Expansível (sem AnimatedCrossFade/OpacityLayer no Impeller)
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: !_isTelemetryExpanded
+                              ? const SizedBox(width: double.infinity, height: 0)
+                              : Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                             child: isWide
                                 ? Row(

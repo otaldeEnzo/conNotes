@@ -4,6 +4,7 @@ import '../../services/workspace_storage_service.dart';
 import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
+import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
 
 /// Card de Armazenamento e Telemetria de Cache do conNotes (Moscaro v2 Pro Max).
@@ -141,92 +142,77 @@ class _HomeStorageCardState extends State<HomeStorageCard> {
           children: [
             // 1. Cabecalho com Icone, Titulo, Subtitulo e Botao de Otimizacao
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: accent.withValues(alpha: 0.4),
-                          width: 1.0,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.2),
-                            blurRadius: 12,
-                            spreadRadius: -2,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.4),
+                            width: 1.0,
                           ),
-                        ],
+                          boxShadow: [
+                            BoxShadow(
+                              color: accent.withValues(alpha: 0.2),
+                              blurRadius: 12,
+                              spreadRadius: -2,
+                            ),
+                          ],
+                        ),
+                        child: SvgIcon(
+                          assetName: 'server',
+                          color: accent,
+                          size: 20,
+                        ),
                       ),
-                      child: SvgIcon(
-                        assetName: 'server',
-                        color: accent,
-                        size: 20,
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Armazenamento Local & Cache',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                                color: MoscaroTokens.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '$totalUsedStr / 10 GB consumidos',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: MoscaroTokens.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 14),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Armazenamento Local & Cache',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            color: isLight ? const Color(0xFF0F172A) : Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '$totalUsedStr / 10 GB consumidos',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: isLight ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                InkWell(
-                  onTap: widget.onOptimizeCache,
-                  borderRadius: BorderRadius.circular(10),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: isLight ? 0.12 : 0.18),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: accent.withValues(alpha: 0.5),
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SvgIcon(
-                          name: 'trash',
-                          size: 13,
-                          color: isLight ? const Color(0xFF0284C7) : accent,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Otimizar Cache',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isLight ? const Color(0xFF0284C7) : accent,
-                          ),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
+                ),
+                const SizedBox(width: 10),
+                MoscaroLiquidButton(
+                  onPressed: widget.onOptimizeCache,
+                  iconName: 'trash',
+                  label: 'Otimizar Cache',
+                  isSelected: true,
+                  accentColor: accent,
+                  height: 32,
+                  borderRadius: 16,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  useOwnLayer: true,
                 ),
               ],
             ),
@@ -329,9 +315,10 @@ class _HomeStorageCardState extends State<HomeStorageCard> {
 
             const SizedBox(height: 16),
 
-            // 3. Legenda Inferior com Badges e Porcentagens
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // 3. Legenda Inferior responsiva com Badges e Tamanhos
+            Wrap(
+              spacing: 14,
+              runSpacing: 8,
               children: [
                 _buildLegendItem(
                   color: accent,
@@ -342,7 +329,7 @@ class _HomeStorageCardState extends State<HomeStorageCard> {
                 ),
                 _buildLegendItem(
                   color: accentSecondary,
-                  label: 'Midia & Imagens',
+                  label: 'Mídia & Imagens',
                   sizeText: _formatBytes(_mediaSizeBytes),
                   isLight: isLight,
                   isHovered: _hoveredSegment == 1,
@@ -361,11 +348,8 @@ class _HomeStorageCardState extends State<HomeStorageCard> {
 
         return cardContent.moscaroV2(
           borderRadius: MoscaroTokens.radiusPanel,
-          blurSigma: 35.0,
-          enableBlur: true,
-          backgroundColor: isLight ? Colors.white.withValues(alpha: 0.8) : theme.glassColor,
-          borderColor: isLight ? const Color(0x1F0F172A) : const Color(0x2E3B5278),
-          borderWidth: 1.0,
+          blurSigma: theme.blurSigma,
+          enableBlur: theme.enableModalsBlur,
           padding: const EdgeInsets.all(22),
         );
       },

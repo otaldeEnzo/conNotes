@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../../theme/moscaro_glass_preset.dart';
 import '../../theme/moscaro_theme_controller.dart';
+import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
@@ -92,34 +95,15 @@ class _HomeNotesSearchBoxState extends State<HomeNotesSearchBox> {
         width: 32,
         padding: EdgeInsets.zero,
         isCircle: true,
-        useOwnLayer: false,
+        useOwnLayer: true,
         tooltip: 'Buscar notas (Ctrl+K)',
       );
     }
 
     final double width = widget.compact ? 172 : 230;
+    final bool useLiquid = MoscaroGlassQuality.current != GlassQuality.minimal;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      width: width,
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: isLight
-            ? Colors.black.withValues(alpha: _isFocused ? 0.06 : 0.04)
-            : Colors.white.withValues(alpha: _isFocused ? 0.08 : 0.045),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: _isFocused
-              ? accent.withValues(alpha: 0.55)
-              : (isLight
-                  ? Colors.black.withValues(alpha: 0.08)
-                  : Colors.white.withValues(alpha: 0.08)),
-          width: _isFocused ? 1.0 : 0.7,
-        ),
-      ),
-      child: Row(
+    final Widget searchRow = Row(
         children: [
           SvgIcon(
             name: 'search',
@@ -186,7 +170,52 @@ class _HomeNotesSearchBoxState extends State<HomeNotesSearchBox> {
               ),
             ),
         ],
+      );
+
+    if (useLiquid) {
+      return AdaptiveGlass(
+        useOwnLayer: true,
+        quality: MoscaroGlassQuality.current,
+        allowElevation: true,
+        isInteractive: true,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 16),
+        settings: MoscaroGlassPreset.buttonSurface(
+          tintColor: _isFocused ? accent : null,
+          isHovered: _isFocused,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          width: width,
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          child: searchRow,
+        ),
+      );
+    }
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      width: width,
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: isLight
+            ? Colors.black.withValues(alpha: _isFocused ? 0.06 : 0.04)
+            : Colors.white.withValues(alpha: _isFocused ? 0.08 : 0.045),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _isFocused
+              ? accent.withValues(alpha: 0.55)
+              : (isLight
+                  ? Colors.black.withValues(alpha: 0.08)
+                  : Colors.white.withValues(alpha: 0.08)),
+          width: _isFocused ? 1.0 : 0.7,
+        ),
       ),
+      child: searchRow,
     );
   }
 }

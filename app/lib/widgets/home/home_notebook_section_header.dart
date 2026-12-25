@@ -187,9 +187,10 @@ class _HomeNotebookSectionHeaderState extends State<HomeNotebookSectionHeader> {
                 height: 24,
                 child: widget.onAddNote == null
                     ? const SizedBox.shrink()
-                    : AnimatedOpacity(
-                        opacity: _isHovered && !widget.isDropTarget ? 1.0 : 0.0,
+                    : AnimatedScale(
+                        scale: _isHovered && !widget.isDropTarget ? 1.0 : 0.0,
                         duration: const Duration(milliseconds: 140),
+                        curve: Curves.easeOutCubic,
                         child: IgnorePointer(
                           ignoring: !_isHovered || widget.isDropTarget,
                           child: MoscaroLiquidButton(
@@ -199,7 +200,7 @@ class _HomeNotebookSectionHeaderState extends State<HomeNotebookSectionHeader> {
                             width: 24,
                             padding: EdgeInsets.zero,
                             isCircle: true,
-                            useOwnLayer: false,
+                            useOwnLayer: true,
                             tooltip: 'Nova nota em ${widget.title}',
                           ),
                         ),

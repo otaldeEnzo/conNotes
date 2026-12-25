@@ -109,22 +109,22 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Sincronizacao & Rede Mesh',
+                              'Sincronização & Rede Mesh',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.3,
-                                color: isLight ? const Color(0xFF0F172A) : Colors.white,
+                                color: MoscaroTokens.textPrimary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Local-First P2P com Autosave Continuo',
+                              'Local-First P2P com Autosave Contínuo',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
-                                color: isLight ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                                color: MoscaroTokens.textSecondary,
                               ),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -260,11 +260,8 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
 
         return cardContent.moscaroV2(
           borderRadius: MoscaroTokens.radiusPanel,
-          blurSigma: 35.0,
-          enableBlur: true,
-          backgroundColor: isLight ? Colors.white.withValues(alpha: 0.8) : theme.glassColor,
-          borderColor: isLight ? const Color(0x1F0F172A) : const Color(0x2E3B5278),
-          borderWidth: 1.0,
+          blurSigma: theme.blurSigma,
+          enableBlur: theme.enableModalsBlur,
           padding: const EdgeInsets.all(22),
         );
       },
@@ -309,12 +306,16 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
               children: [
                 Row(
                   children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: isLight ? const Color(0xFF0F172A) : Colors.white,
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: MoscaroTokens.textPrimary,
+                        ),
                       ),
                     ),
                     if (isLocal) ...[
@@ -344,14 +345,17 @@ class _HomeDevicesCardState extends State<HomeDevicesCard> with SingleTickerProv
                 const SizedBox(height: 2),
                 Text(
                   detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: isLight ? const Color(0xFF64748B) : const Color(0xFF94A3B8),
+                    color: MoscaroTokens.textSecondary,
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(

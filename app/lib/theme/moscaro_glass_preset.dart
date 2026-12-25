@@ -97,23 +97,23 @@ class MoscaroGlassPreset {
     final bool isEconomy = activeTheme.liquidGlassEconomy;
     final Color baseTint = tintColor ?? (isLight ? Colors.black : Colors.white);
     final double alpha = tintColor != null
-        ? (isHovered ? 0.22 : 0.14)
-        : (isLight ? (isHovered ? 0.09 : 0.05) : (isHovered ? 0.14 : 0.08));
+        ? (isHovered ? 0.20 : 0.13)
+        : (isLight ? (isHovered ? 0.07 : 0.03) : (isHovered ? 0.09 : 0.04));
 
-    return LiquidGlassSettings(
-      blur: isEconomy ? 2.0 : 3.5,
-      thickness: isEconomy ? 10.0 : 12.0,
+    return LiquidGlassSettings.ios26Indicator.copyWith(
+      blur: isEconomy ? 1.0 : 1.5,
+      thickness: isEconomy ? 14.0 : 22.0,
       glassColor: baseTint.withValues(alpha: alpha),
-      lightIntensity: 0.0,
-      ambientStrength: 0.0,
+      lightIntensity: isHovered ? 0.24 : 0.16,
+      ambientStrength: isHovered ? 0.10 : 0.06,
       ambientRim: 0.0,
-      fresnelStrength: isHovered ? 0.30 : 0.16,
+      fresnelStrength: isHovered ? 0.58 : 0.45,
       rimShade: 0.0,
-      rimLight: isHovered ? 0.30 : 0.16,
-      chromaticAberration: isEconomy ? 0.0 : 0.008,
-      refractiveIndex: isEconomy ? 1.08 : 1.12,
+      rimLight: isHovered ? 0.68 : 0.52,
+      chromaticAberration: isEconomy ? 0.0 : 0.015,
+      refractiveIndex: isEconomy ? 1.12 : 1.17,
       specularSharpness: GlassSpecularSharpness.soft,
-      saturation: activeTheme.liquidGlassVibrancy ? 1.18 : 1.0,
+      saturation: activeTheme.liquidGlassVibrancy ? 1.22 : 1.0,
       bodyMode: GlassBodyMode.clear,
     );
   }

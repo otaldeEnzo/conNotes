@@ -600,8 +600,8 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_v2_extension.dart": {
-    "mtime": 1797912561.8431432,
-    "seen": 1797912622.51216,
+    "mtime": 1798227560.7590652,
+    "seen": 1798227631.4516785,
     "ast_hash": "4e12349188744869f77d8eba26549a6c",
     "semantic_hash": ""
   },
@@ -798,21 +798,21 @@
     "semantic_hash": "23f7890d373279171d8219a9c22fbab0"
   },
   "app/lib/widgets/home/home_ai_chat_view.dart": {
-    "mtime": 1794957253.8557093,
-    "seen": 1794960974.2199938,
-    "ast_hash": "8fc7feccb523cb61dfa3df4d23741841",
+    "mtime": 1798225406.803003,
+    "seen": 1798225468.7509851,
+    "ast_hash": "38cce3d158680322556dd3d02e5620ce",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_dashboard_view.dart": {
-    "mtime": 1797965336.17713,
-    "seen": 1797965407.8788788,
-    "ast_hash": "82a99d0e42ef27b87222c7981f228852",
+    "mtime": 1798227560.7837095,
+    "seen": 1798227631.4518063,
+    "ast_hash": "90a9945904decf7f2a3d82aae973de88",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_devices_card.dart": {
-    "mtime": 1794430653.1692646,
-    "seen": 1794716577.612917,
-    "ast_hash": "11a65391924d03dfcc2d071340ceebb2",
+    "mtime": 1798227404.2485492,
+    "seen": 1798227472.2961261,
+    "ast_hash": "128f239a2258a423529d7856ac4117aa",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_empty_state.dart": {
@@ -846,9 +846,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notes_grid.dart": {
-    "mtime": 1798224686.4218874,
-    "seen": 1798224984.9595423,
-    "ast_hash": "4931d69f5c3fe9c045ae7f75fc207de9",
+    "mtime": 1798226846.181651,
+    "seen": 1798226939.2245414,
+    "ast_hash": "0d52b6b4cf9874ee00ccc9bda039208e",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_scaffold.dart": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_storage_card.dart": {
-    "mtime": 1788481432.120972,
-    "seen": 1794716577.6129432,
-    "ast_hash": "e118a167952d91c29747f9965a61caab",
+    "mtime": 1798227404.218029,
+    "seen": 1798227472.296151,
+    "ast_hash": "2e7c354c7c7e64a1d30a8afe72d2d06b",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_tags_bar.dart": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1798224939.3337524,
-    "seen": 1798224984.9592328,
-    "ast_hash": "5dd175be4749e0137a7ca833c22f9e05",
+    "mtime": 1798227629.1960852,
+    "seen": 1798227631.4514875,
+    "ast_hash": "c23ed96f4e6ab59c1c1442a55c1fa6b8",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -16008,15 +16008,15 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_glass_preset.dart": {
-    "mtime": 1797913616.692598,
-    "seen": 1797913814.7506678,
-    "ast_hash": "e3a96aefff6db08ef5d8efab38cc7b54",
+    "mtime": 1798226402.03014,
+    "seen": 1798226446.3357725,
+    "ast_hash": "a2320b5660de26578a6d91ac45c5ec9f",
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_liquid_button.dart": {
-    "mtime": 1797375933.6943336,
-    "seen": 1797376014.419248,
-    "ast_hash": "667bcf1e683a1f8c5d41f3b3582f4daa",
+    "mtime": 1798226402.0551953,
+    "seen": 1798226446.3359826,
+    "ast_hash": "2d3f40796f73783bc2034ddfe5495b71",
     "semantic_hash": ""
   },
   "app/lib/widgets/toolbar_recessed_group.dart": {
@@ -16116,9 +16116,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_note_preview_pane.dart": {
-    "mtime": 1798223840.3697042,
-    "seen": 1798223896.8313508,
-    "ast_hash": "609d8c5e1944c829127bdd7b06ca4b78",
+    "mtime": 1798227178.8951895,
+    "seen": 1798227239.1710296,
+    "ast_hash": "31e3ed3615ed08a2ed3d5e2d6d9da241",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_stream_note_row.dart": {
@@ -16128,9 +16128,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_stream_pills_bar.dart": {
-    "mtime": 1798221400.2434225,
-    "seen": 1798221456.155552,
-    "ast_hash": "a2b49b6517639168dfc96bc9ddf5f932",
+    "mtime": 1798226660.5633433,
+    "seen": 1798226727.5260024,
+    "ast_hash": "8be6aa92fdb582893193bbbae45bb145",
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_scroll_behavior.dart": {
@@ -16146,15 +16146,15 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notebook_section_header.dart": {
-    "mtime": 1797965786.4793973,
-    "seen": 1797965921.9075654,
-    "ast_hash": "49af94c3cbae17323531ed38d23d50ea",
+    "mtime": 1798226846.2087934,
+    "seen": 1798226939.2245376,
+    "ast_hash": "2e74cd7b70f0c25f699148c4e72c0da6",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_notes_search_box.dart": {
-    "mtime": 1797965336.0980108,
-    "seen": 1797965407.8789,
-    "ast_hash": "1cd6d184ae916378dc2c781d0f3aeafc",
+    "mtime": 1798226858.051175,
+    "seen": 1798226939.224543,
+    "ast_hash": "c9d07fbe7c6f3c4d280ac9ff9a4b67f1",
     "semantic_hash": ""
   },
   "app/lib/widgets/home/home_bulk_action_bar.dart": {
@@ -16173,6 +16173,54 @@
     "mtime": 1798222324.0348375,
     "seen": 1798222397.9337199,
     "ast_hash": "5793980f4f0029c5b127f19c2a1ef60a",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_chat_header.dart": {
+    "mtime": 1798225807.028813,
+    "seen": 1798225867.6562374,
+    "ast_hash": "7c7adada9b6708390b2a6dd4fc79657e",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_composer.dart": {
+    "mtime": 1798225389.4485922,
+    "seen": 1798225468.7509766,
+    "ast_hash": "3579ab4b62c915caa37b2219a1b3fe19",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_context_dialog.dart": {
+    "mtime": 1798225389.4656022,
+    "seen": 1798225468.7509778,
+    "ast_hash": "970b2bd1bd4e431b0449aa07db946be7",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_edit_message_dialog.dart": {
+    "mtime": 1798225389.4811237,
+    "seen": 1798225468.7509794,
+    "ast_hash": "7bb0a3cbd72c6cabbf7b1a4616a6c0ee",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_empty_hero.dart": {
+    "mtime": 1798225389.4149249,
+    "seen": 1798225468.7509813,
+    "ast_hash": "dff5b3e950c1ed7f6a6acee0f3d5f6c1",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_message_row.dart": {
+    "mtime": 1798225807.0438242,
+    "seen": 1798225867.656247,
+    "ast_hash": "ca10d0d3aa515bfc6a4ad3a45d6a77e6",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_threads_panel.dart": {
+    "mtime": 1798225389.3467886,
+    "seen": 1798225468.7509837,
+    "ast_hash": "ab73b49e93d020cba4e78063f29eee9b",
+    "semantic_hash": ""
+  },
+  "app/lib/widgets/home/chat/home_ai_model_menu.dart": {
+    "mtime": 1798225807.0037856,
+    "seen": 1798225867.6562486,
+    "ast_hash": "07b7e4389ac662d2994e6968c244383f",
     "semantic_hash": ""
   }
 }
