@@ -187,6 +187,7 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                               });
                             },
                             onOpenSettings: _openSettingsModal,
+                            showSearch: false,
                           ),
                         ),
 
@@ -216,6 +217,13 @@ class _HomeScaffoldState extends State<HomeScaffold> {
                                   onCreateSplitMediaNote: widget.onCreateSplitMediaNote,
                                   onOptimizeCache: _handleOptimizeCache,
                                   searchQuery: _searchQuery,
+                                  searchController: _searchController,
+                                  searchFocusNode: _searchFocusNode,
+                                  onSearchChanged: (query) {
+                                    setState(() {
+                                      _searchQuery = query;
+                                    });
+                                  },
                                 ),
                               )
                             : RepaintBoundary(

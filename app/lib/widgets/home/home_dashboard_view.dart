@@ -22,6 +22,9 @@ class HomeDashboardView extends StatefulWidget {
   final VoidCallback? onCreateSplitMediaNote;
   final VoidCallback onOptimizeCache;
   final String searchQuery;
+  final TextEditingController? searchController;
+  final FocusNode? searchFocusNode;
+  final ValueChanged<String>? onSearchChanged;
 
   const HomeDashboardView({
     super.key,
@@ -30,6 +33,9 @@ class HomeDashboardView extends StatefulWidget {
     this.onCreateSplitMediaNote,
     required this.onOptimizeCache,
     this.searchQuery = '',
+    this.searchController,
+    this.searchFocusNode,
+    this.onSearchChanged,
   });
 
   @override
@@ -78,6 +84,9 @@ class _HomeDashboardViewState extends State<HomeDashboardView> {
                   onCreateNotePressed: widget.onCreateNote,
                   onCreateSplitMediaNotePressed: widget.onCreateSplitMediaNote,
                   searchQuery: widget.searchQuery,
+                  searchController: widget.searchController,
+                  searchFocusNode: widget.searchFocusNode,
+                  onSearchChanged: widget.onSearchChanged,
                 ),
               ),
             ),

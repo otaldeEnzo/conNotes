@@ -30,19 +30,17 @@ class HomeGlassMorphLayout extends StatelessWidget {
           animation: progress,
           builder: (context, _) {
             final t = Curves.easeOutCubic.transform(progress.value.clamp(0.0, 1.0));
-            final fadeT = t;
 
+            // Sem Opacity/FadeTransition sobre GlassContainer: no Impeller,
+            // OpacityLayer quebra o sampling e gera flash esbranquiçado na animação.
             if (isNarrow) {
               return Stack(
                 children: [
-                  Opacity(
-                    opacity: 1.0 - (0.35 * t),
-                    child: listChild,
-                  ),
+                  listChild,
                   if (previewChild != null && progress.value > 0.0)
                     Positioned.fill(
-                      child: Opacity(
-                        opacity: fadeT,
+                      child: Transform.translate(
+                        offset: Offset(totalWidth * (1.0 - t), 0.0),
                         child: previewChild,
                       ),
                     ),
@@ -71,10 +69,7 @@ class HomeGlassMorphLayout extends StatelessWidget {
                     SizedBox(width: currentGap),
                     SizedBox(
                       width: currentPreviewWidth,
-                      child: Opacity(
-                        opacity: fadeT,
-                        child: previewChild,
-                      ),
+                      child: previewChild,
                     ),
                   ],
                 ],

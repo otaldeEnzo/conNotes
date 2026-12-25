@@ -20,6 +20,7 @@ class HomeNavigationBar extends StatefulWidget {
   final VoidCallback onOpenSettings;
   final TextEditingController? searchController;
   final FocusNode? searchFocusNode;
+  final bool showSearch;
 
   const HomeNavigationBar({
     super.key,
@@ -29,6 +30,7 @@ class HomeNavigationBar extends StatefulWidget {
     required this.onOpenSettings,
     this.searchController,
     this.searchFocusNode,
+    this.showSearch = true,
   });
 
   @override
@@ -113,25 +115,27 @@ class _HomeNavigationBarState extends State<HomeNavigationBar> {
               children: [
                 _buildBrandSection(theme, accent, isMobile: isMobile),
                 const Spacer(),
-                if (isMobile)
-                  IconButton(
-                    icon: SvgIcon(
-                      name: 'search',
-                      color: MoscaroTokens.textMuted,
-                      size: 18,
-                    ),
-                    onPressed: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _isSearchExpanded = true);
-                      widget.searchFocusNode?.requestFocus();
-                    },
-                    tooltip: 'Buscar (Ctrl + K)',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  )
-                else
-                  _buildQuickSearchBox(theme, accent, isMobile: false),
-                const SizedBox(width: 8),
+                if (widget.showSearch) ...[
+                  if (isMobile)
+                    IconButton(
+                      icon: SvgIcon(
+                        name: 'search',
+                        color: MoscaroTokens.textMuted,
+                        size: 18,
+                      ),
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _isSearchExpanded = true);
+                        widget.searchFocusNode?.requestFocus();
+                      },
+                      tooltip: 'Buscar (Ctrl + K)',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    )
+                  else
+                    _buildQuickSearchBox(theme, accent, isMobile: false),
+                  const SizedBox(width: 8),
+                ],
                 _buildSettingsButton(theme, accent),
               ],
             ),

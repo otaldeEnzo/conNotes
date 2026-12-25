@@ -60,8 +60,8 @@ class HomeNotePreviewPane extends StatelessWidget {
         switchOutCurve: Curves.easeInCubic,
         transitionBuilder: (child, anim) {
           final offset = Offset(0.0, 0.025 * slideDirection);
-          return FadeTransition(
-            opacity: anim,
+          return ScaleTransition(
+            scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
             child: SlideTransition(
               position: Tween<Offset>(begin: offset, end: Offset.zero).animate(anim),
               child: child,

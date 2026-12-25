@@ -49,19 +49,46 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
     this.tooltip,
   });
 
+  static Widget _glassPopupTransition(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // Sem FadeTransition/OpacityLayer: no Impeller, Opacity sobre BackdropFilter
+    // quebra o sampling e gera flash esbranquiçado/transparente na animação.
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return ScaleTransition(
+      scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+      alignment: Alignment.topCenter,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, -0.02),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+
   /// Exibe o menu glass flutuante diretamente em coordenadas de tela arbitrárias (Long-Press)
-  static void showAtPosition<T>({
+  static Future<T?> showAtPosition<T>({
     required BuildContext context,
     required Offset position,
     required List<MoscaroGlassMenuItem<T>> items,
-    required ValueChanged<T> onSelected,
+    ValueChanged<T>? onSelected,
   }) {
-    showGeneralDialog(
+    return showGeneralDialog<T>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'MoscaroGlassMenu',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
+      transitionDuration: const Duration(milliseconds: 140),
+      transitionBuilder: _glassPopupTransition,
       pageBuilder: (ctx, anim1, anim2) {
         return ListenableBuilder(
           listenable: MoscaroThemeController.instance,
@@ -110,8 +137,8 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
                             item: item,
                             accentColor: activeAccent,
                             onTap: () {
-                              Navigator.of(ctx).pop();
-                              onSelected(item.value);
+                              Navigator.of(ctx).pop(item.value);
+                              onSelected?.call(item.value);
                             },
                           );
                         }).toList(),
@@ -148,7 +175,8 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
       barrierDismissible: true,
       barrierLabel: 'MoscaroGlassMenu',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
+      transitionDuration: const Duration(milliseconds: 140),
+      transitionBuilder: _glassPopupTransition,
       pageBuilder: (ctx, anim1, anim2) {
         return ListenableBuilder(
           listenable: MoscaroThemeController.instance,
@@ -200,7 +228,7 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
                             item: item,
                             accentColor: activeAccent,
                             onTap: () {
-                              Navigator.of(ctx).pop();
+                              Navigator.of(ctx).pop(item.value);
                               onSelected(item.value);
                             },
                           );
@@ -231,17 +259,6 @@ class MoscaroGlassPopupMenu<T> extends StatelessWidget {
               ],
             );
           },
-        );
-      },
-      transitionBuilder: (ctx, anim, secondaryAnim, child) {
-        return FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.92, end: 1.0).animate(
-              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
-            ),
-            child: child,
-          ),
         );
       },
     );

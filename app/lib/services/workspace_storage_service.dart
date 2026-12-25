@@ -1472,8 +1472,66 @@ class WorkspaceStorageService extends ChangeNotifier {
     notesListNotifier.notifyListeners();
   }
 
+  File get _trashOriginsFile => File('$_workspacePath/.trash/.origins.json');
+
+  Map<String, String> _readTrashOrigins() {
+    try {
+      final file = _trashOriginsFile;
+      if (!file.existsSync()) return <String, String>{};
+      final raw = file.readAsStringSync();
+      if (raw.trim().isEmpty) return <String, String>{};
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return decoded.map(
+          (k, v) => MapEntry(k.toString(), v.toString()),
+        );
+      }
+    } catch (e) {
+      debugPrint('[WorkspaceStorageService] Error reading trash origins: $e');
+    }
+    return <String, String>{};
+  }
+
+  Future<void> _writeTrashOrigins(Map<String, String> origins) async {
+    try {
+      final trashDir = Directory('$_workspacePath/.trash');
+      if (!trashDir.existsSync()) {
+        if (origins.isEmpty) return;
+        trashDir.createSync(recursive: true);
+      }
+      final file = _trashOriginsFile;
+      if (origins.isEmpty) {
+        if (file.existsSync()) await file.delete();
+      } else {
+        await file.writeAsString(jsonEncode(origins));
+      }
+    } catch (e) {
+      debugPrint('[WorkspaceStorageService] Error writing trash origins: $e');
+    }
+  }
+
+  String? _extractRelativeCadernosFolder(String filePath) {
+    final normalizedFile = filePath.replaceAll('\\', '/');
+    final cadernosRoot = '$_workspacePath/Cadernos'.replaceAll('\\', '/');
+    final prefix = '$cadernosRoot/';
+    if (!normalizedFile.toLowerCase().startsWith(prefix.toLowerCase())) {
+      return null;
+    }
+    final relative = normalizedFile.substring(prefix.length);
+    final lastSlash = relative.lastIndexOf('/');
+    if (lastSlash <= 0) return null;
+    return relative.substring(0, lastSlash);
+  }
+
+  String _fileBasename(String filePath) {
+    final normalized = filePath.replaceAll('\\', '/');
+    final lastSlash = normalized.lastIndexOf('/');
+    return lastSlash >= 0 ? normalized.substring(lastSlash + 1) : normalized;
+  }
+
   Future<void> _moveSingleToTrashFile(NoteDocument doc) async {
     if (doc.filePath != null && File(doc.filePath!).existsSync()) {
+      final originalFolder = _extractRelativeCadernosFolder(doc.filePath!);
       final trashDir = Directory('$_workspacePath/.trash');
       if (!trashDir.existsSync()) {
         trashDir.createSync(recursive: true);
@@ -1493,19 +1551,32 @@ class WorkspaceStorageService extends ChangeNotifier {
         await file.delete();
         doc.filePath = trashPath;
       }
+      if (originalFolder != null && originalFolder.isNotEmpty) {
+        final origins = _readTrashOrigins();
+        origins[_fileBasename(trashPath)] = originalFolder;
+        await _writeTrashOrigins(origins);
+      }
     }
   }
 
-  /// Lixeira Etapa 2: Restaura uma nota da .trash/ de volta para a pasta de Cadernos sem sobrescrever notas existentes
+  /// Lixeira Etapa 2: Restaura uma nota da .trash/ de volta para seu caderno original
+  /// (ou para [targetFolderName], se informado) sem sobrescrever notas existentes
   Future<void> restoreFromTrash(NoteDocument doc, {String? targetFolderName}) async {
     if (doc.filePath != null && File(doc.filePath!).existsSync()) {
-      final safeFolder = targetFolderName != null && targetFolderName.isNotEmpty
-          ? sanitizeFileSystemName(targetFolderName)
-          : null;
-      final targetFolder = safeFolder != null
-          ? '$_workspacePath/Cadernos/$safeFolder'
-          : '$_workspacePath/Cadernos';
-      
+      final trashedKey = _fileBasename(doc.filePath!);
+      final origins = _readTrashOrigins();
+      final savedRelativeFolder = origins.remove(trashedKey);
+
+      final String targetFolder;
+      if (targetFolderName != null && targetFolderName.isNotEmpty) {
+        final safeFolder = sanitizeFileSystemName(targetFolderName);
+        targetFolder = '$_workspacePath/Cadernos/$safeFolder';
+      } else if (savedRelativeFolder != null && savedRelativeFolder.isNotEmpty) {
+        targetFolder = '$_workspacePath/Cadernos/$savedRelativeFolder';
+      } else {
+        targetFolder = '$_workspacePath/Cadernos';
+      }
+
       final targetDir = Directory(targetFolder);
       if (!targetDir.existsSync()) {
         targetDir.createSync(recursive: true);
@@ -1514,6 +1585,7 @@ class WorkspaceStorageService extends ChangeNotifier {
         targetFolder,
         doc.title,
         ignoreCurrentPath: doc.filePath,
+        extension: doc.noteType.extension,
       );
       final file = File(doc.filePath!);
       try {
@@ -1524,6 +1596,7 @@ class WorkspaceStorageService extends ChangeNotifier {
         await file.delete();
         doc.filePath = targetPath;
       }
+      await _writeTrashOrigins(origins);
     }
     await scanWorkspace();
     await _loadTrashNotes();
@@ -1546,6 +1619,33 @@ class WorkspaceStorageService extends ChangeNotifier {
       } catch (e) {
         debugPrint('[WorkspaceStorageService] Error emptying trash: $e');
       }
+    }
+    await scanWorkspace();
+    await _loadTrashNotes();
+    notesListNotifier.notifyListeners();
+  }
+
+  /// Remove definitivamente uma ou mais notas específicas da pasta .trash/
+  Future<void> deleteTrashNotesPermanently(List<NoteDocument> docs) async {
+    final origins = _readTrashOrigins();
+    var originsChanged = false;
+    for (final doc in docs) {
+      final path = doc.filePath;
+      if (path == null) continue;
+      if (origins.remove(_fileBasename(path)) != null) {
+        originsChanged = true;
+      }
+      try {
+        final file = File(path);
+        if (file.existsSync()) {
+          await file.delete();
+        }
+      } catch (e) {
+        debugPrint('[WorkspaceStorageService] Error deleting trash note: $e');
+      }
+    }
+    if (originsChanged) {
+      await _writeTrashOrigins(origins);
     }
     await scanWorkspace();
     await _loadTrashNotes();
