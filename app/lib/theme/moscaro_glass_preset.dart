@@ -61,8 +61,8 @@ class MoscaroGlassPreset {
 
   /// Parâmetros unificados para todas as lentes/botões ativos em vidro colorido de ponta a ponta.
   ///
-  /// Usa base `ios26Indicator` (sem hairline preto) com volume Beer-Lambert colorido
-  /// no shader `interactive_indicator.frag` e bordas suaves anti-aliased multi-DPR.
+  /// Calibrado para contornos finos e translúcidos (sem glare branco estourado em fundos escuros
+  /// e sem aspecto leitoso quando a cor ativa é branca ou muito clara).
   static LiquidGlassSettings activeLens({
     required Color tintColor,
     double? tintOpacity,
@@ -70,20 +70,26 @@ class MoscaroGlassPreset {
     final activeTheme = MoscaroThemeController.instance.currentTheme;
     final bool isLight = MoscaroTokens.isLight;
     final bool isEconomy = activeTheme.liquidGlassEconomy;
-    final double alpha = (tintOpacity ?? (isLight ? 0.24 : 0.28)).clamp(0.0, 1.0);
+    final bool isVeryBrightTint = tintColor.computeLuminance() > 0.72;
+    final double baseAlpha = tintOpacity ?? (isLight ? 0.16 : 0.14);
+    final double alpha = (isVeryBrightTint ? (baseAlpha * 0.45) : baseAlpha)
+        .clamp(0.05, 0.28);
 
     return LiquidGlassSettings.ios26Indicator.copyWith(
       glassColor: tintColor.withValues(alpha: alpha),
-      refractiveIndex: isEconomy ? 1.10 : 1.15,
-      chromaticAberration: isEconomy ? 0.0 : 0.015,
-      thickness: 14,
-      fresnelStrength: 0.28,
+      blur: isEconomy ? 1.0 : 1.5,
+      refractiveIndex: isEconomy ? 1.10 : 1.14,
+      chromaticAberration: isEconomy ? 0.0 : 0.010,
+      thickness: isEconomy ? 12.0 : 16.0,
+      lightIntensity: 0.0,
       ambientStrength: 0.0,
       ambientRim: 0.0,
+      fresnelStrength: isVeryBrightTint ? 0.22 : 0.30,
       rimShade: 0.0,
-      rimLight: 0.34,
-      lightIntensity: 0.0,
+      rimLight: isVeryBrightTint ? 0.28 : 0.36,
       specularSharpness: GlassSpecularSharpness.soft,
+      saturation: activeTheme.liquidGlassVibrancy ? 1.18 : 1.0,
+      bodyMode: GlassBodyMode.clear,
     );
   }
 

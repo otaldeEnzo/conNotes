@@ -148,8 +148,10 @@ class _MoscaroLiquidButtonState extends State<MoscaroLiquidButton> {
           final LiquidGlassSettings baseGlassSettings =
               (!active && isMicroButton)
                   ? glassSettings.copyWith(
-                      thickness: 8.0,
-                      chromaticAberration: 0.0,
+                      thickness: 14.0,
+                      chromaticAberration: 0.008,
+                      rimLight: 0.44,
+                      fresnelStrength: 0.38,
                     )
                   : glassSettings;
           final LiquidGlassSettings effectiveGlassSettings = enabled

@@ -1003,15 +1003,10 @@ class _NoteSidebarState extends State<NoteSidebar> with SingleTickerProviderStat
                     MoscaroGlassPreset.activeLens(
                       tintColor: isHoveredByDrag ? themeAccent : notebook.color,
                       tintOpacity: isHoveredByDrag
-                          ? (isLight ? 0.24 : 0.26)
+                          ? (isLight ? 0.22 : 0.24)
                           : (containsSelected
-                              ? (isLight ? 0.16 : 0.20)
-                              : (isLight ? 0.11 : 0.13)),
-                    ).copyWith(
-                      thickness: 14.0,
-                      fresnelStrength: 0.45,
-                      rimLight: 0.38,
-                      chromaticAberration: 0.0,
+                              ? (isLight ? 0.14 : 0.18)
+                              : (isLight ? 0.09 : 0.11)),
                     ),
                   );
                   return Container(

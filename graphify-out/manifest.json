@@ -954,9 +954,9 @@
     "semantic_hash": ""
   },
   "app/lib/widgets/note_sidebar.dart": {
-    "mtime": 1797396957.182787,
-    "seen": 1797397068.317252,
-    "ast_hash": "c6728227a086cb759519d71d9615baf0",
+    "mtime": 1798228106.7354906,
+    "seen": 1798228170.3168814,
+    "ast_hash": "4c685b93a983059c93b54b9cf977faa6",
     "semantic_hash": ""
   },
   "app/lib/widgets/note_tab_bar.dart": {
@@ -1182,9 +1182,9 @@
     "semantic_hash": "151d05b2fb1077938c4b0f54b7254de4"
   },
   "app/lib/widgets/toolbar_pill.dart": {
-    "mtime": 1796931084.4917445,
-    "seen": 1796931140.6471868,
-    "ast_hash": "648222f4571033a3f5f6370f78dc0b7a",
+    "mtime": 1798228989.9941463,
+    "seen": 1798229030.3290176,
+    "ast_hash": "ce13c900f6ec4eb9936934addf89b4c2",
     "semantic_hash": ""
   },
   "app/lib/widgets/undo_commands.dart": {
@@ -1458,9 +1458,9 @@
     "semantic_hash": ""
   },
   "app/pubspec.yaml": {
-    "mtime": 1797400544.4620883,
-    "seen": 1797400598.6236854,
-    "ast_hash": "603d034c3c7b7e22375aac6ef19f34a1",
+    "mtime": 1798228955.3718684,
+    "seen": 1798229030.3294344,
+    "ast_hash": "f4bd9cecbffefe80d810ce71e2b4cb2f",
     "semantic_hash": ""
   },
   "app/web/index.html": {
@@ -14364,9 +14364,9 @@
     "semantic_hash": ""
   },
   ".workspace_index.json": {
-    "mtime": 1798227629.1960852,
-    "seen": 1798227631.4514875,
-    "ast_hash": "c23ed96f4e6ab59c1c1442a55c1fa6b8",
+    "mtime": 1798228858.1354873,
+    "seen": 1798229030.328054,
+    "ast_hash": "2836ffc24a4d1b543d525810fad8f881",
     "semantic_hash": ""
   },
   "app/lib/widgets/canvas/canvas_minimap_widget.dart": {
@@ -16008,15 +16008,15 @@
     "semantic_hash": ""
   },
   "app/lib/theme/moscaro_glass_preset.dart": {
-    "mtime": 1798226402.03014,
-    "seen": 1798226446.3357725,
-    "ast_hash": "a2320b5660de26578a6d91ac45c5ec9f",
+    "mtime": 1798228356.9303472,
+    "seen": 1798228428.8743386,
+    "ast_hash": "ff42381ad976bd408d3a420e451bc9ce",
     "semantic_hash": ""
   },
   "app/lib/widgets/moscaro_liquid_button.dart": {
-    "mtime": 1798226402.0551953,
-    "seen": 1798226446.3359826,
-    "ast_hash": "2d3f40796f73783bc2034ddfe5495b71",
+    "mtime": 1798228106.7133138,
+    "seen": 1798228170.31685,
+    "ast_hash": "e56e82a7f1b01f72cebdc7db1fcb4b29",
     "semantic_hash": ""
   },
   "app/lib/widgets/toolbar_recessed_group.dart": {

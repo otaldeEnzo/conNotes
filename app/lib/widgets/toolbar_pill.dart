@@ -796,8 +796,8 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
               ),
               alignment: Alignment.center,
               child: GlassGlow(
-                glowColor: activeColor.withValues(alpha: 0.35),
-                glowRadius: 1.2,
+                glowColor: activeColor.withValues(alpha: 0.16),
+                glowRadius: 1.0,
                 child: ListenableBuilder(
                   listenable: _activeSpring,
                   builder: (context, child) {
@@ -818,20 +818,17 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
                           alignment: Alignment.center,
                           children: [
                             IgnorePointer(
-                              child: Opacity(
-                                opacity: circleOpacity,
-                                child: Transform.scale(
-                                  scale: circleScale,
-                                  child: AdaptiveGlass(
-                                    shape: const LiquidOval(),
-                                    quality: MoscaroGlassQuality.current,
-                                    useOwnLayer: true,
-                                    allowElevation: false,
-                                    settings: MoscaroGlassPreset.activeLens(
-                                      tintColor: activeColor,
-                                    ),
-                                    child: const SizedBox.expand(),
-                                  ),
+                              child: Transform.scale(
+                                scale: circleScale,
+                                child: AdaptiveGlass(
+                                  shape: const LiquidOval(),
+                                  quality: MoscaroGlassQuality.current,
+                                  useOwnLayer: true,
+                                  allowElevation: false,
+                                  settings: MoscaroGlassPreset.activeLens(
+                                    tintColor: activeColor,
+                                  ).copyWith(visibility: circleOpacity),
+                                  child: const SizedBox.expand(),
                                 ),
                               ),
                             ),
@@ -878,21 +875,17 @@ class _ToolbarActionButtonState extends State<_ToolbarActionButton> with SingleT
                         bottom: -3,
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 80),
-                          width: 9,
-                          height: 9,
+                          width: 7.5,
+                          height: 7.5,
                           decoration: BoxDecoration(
                             color: widget.badgeColor,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: isLight ? Colors.black45 : Colors.white,
-                              width: 1.0,
+                              color: isLight
+                                  ? Colors.black26
+                                  : Colors.white.withValues(alpha: 0.65),
+                              width: 0.8,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: widget.badgeColor!.withValues(alpha: 0.6),
-                                blurRadius: 4,
-                              ),
-                            ],
                           ),
                         ),
                       ),
