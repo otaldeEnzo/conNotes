@@ -1,93 +1,30 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../models/ai_provider_models.dart';
 import '../../../theme/moscaro_theme_controller.dart';
-import '../../../theme/moscaro_v2_extension.dart';
 import '../../../theme/moscaro_v2_tokens.dart';
 import '../../moscaro_sleek_scrollbar.dart';
 import '../../moscaro_smooth_scroll.dart';
 import '../../svg_icon.dart';
 
-/// Popover compacto e rolável em Liquid Glass (Impeller-safe, sem `OpacityLayer`)
-/// para seleção de modelos de IA, exibindo badges como pílulas (`NEW` para novos).
-Future<AiModelDefinition?> showHomeAiModelMenu({
-  required BuildContext context,
-  required Rect anchorRect,
-  required List<AiModelDefinition> models,
-  required AiModelDefinition activeModel,
-}) {
-  return showGeneralDialog<AiModelDefinition>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'HomeAiModelMenu',
-    barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 140),
-    transitionBuilder: (ctx, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      );
-      return ScaleTransition(
-        scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-        alignment: Alignment.topRight,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, -0.02),
-            end: Offset.zero,
-          ).animate(curved),
-          child: child,
-        ),
-      );
-    },
-    pageBuilder: (ctx, _, __) {
-      final media = MediaQuery.of(ctx);
-      final screenW = media.size.width;
-      final screenH = media.size.height;
-      const double menuWidth = 296.0;
-      const double edgeMargin = 14.0;
-      const double verticalGap = 6.0;
-
-      final double left = (anchorRect.right - menuWidth)
-          .clamp(edgeMargin, math.max(edgeMargin, screenW - menuWidth - edgeMargin));
-      final double top = anchorRect.bottom + verticalGap;
-      final double availableBelow = screenH - top - edgeMargin;
-      final double maxHeight = math.min(340.0, math.max(160.0, availableBelow));
-
-      return Stack(
-        children: [
-          Positioned(
-            left: left,
-            top: top,
-            width: menuWidth,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: _HomeAiModelMenuBody(
-                models: models,
-                activeModelId: activeModel.id,
-              ),
-            ),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-class _HomeAiModelMenuBody extends StatefulWidget {
+/// Conteúdo compacto e rolável de seleção de modelos de IA para uso dentro do
+/// `GlassPopover(showArrow: true)` da `liquid_glass_widgets 1.33.0`.
+class HomeAiModelListContent extends StatefulWidget {
   final List<AiModelDefinition> models;
   final String activeModelId;
+  final ValueChanged<AiModelDefinition> onSelected;
 
-  const _HomeAiModelMenuBody({
+  const HomeAiModelListContent({
+    super.key,
     required this.models,
     required this.activeModelId,
+    required this.onSelected,
   });
 
   @override
-  State<_HomeAiModelMenuBody> createState() => _HomeAiModelMenuBodyState();
+  State<HomeAiModelListContent> createState() => _HomeAiModelListContentState();
 }
 
-class _HomeAiModelMenuBodyState extends State<_HomeAiModelMenuBody> {
+class _HomeAiModelListContentState extends State<HomeAiModelListContent> {
   final ScrollController _scrollController = ScrollController();
 
   @override
@@ -98,40 +35,31 @@ class _HomeAiModelMenuBodyState extends State<_HomeAiModelMenuBody> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = MoscaroThemeController.instance.currentTheme;
-    final accent = theme.accentPrimary;
+    final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
-    return Material(
-      type: MaterialType.transparency,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-        child: MoscaroSleekScrollbar(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+      child: MoscaroSleekScrollbar(
+        controller: _scrollController,
+        child: MoscaroSmoothScroll(
           controller: _scrollController,
-          child: MoscaroSmoothScroll(
+          child: ListView.separated(
             controller: _scrollController,
-            child: ListView.separated(
-              controller: _scrollController,
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(right: 4),
-              itemCount: widget.models.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 2),
-              itemBuilder: (context, index) {
-                final model = widget.models[index];
-                final isSelected = model.id == widget.activeModelId;
-                return _ModelMenuRow(
-                  model: model,
-                  isSelected: isSelected,
-                  accent: accent,
-                  onTap: () => Navigator.of(context).pop(model),
-                );
-              },
-            ),
+            padding: const EdgeInsets.only(right: 4),
+            itemCount: widget.models.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 2),
+            itemBuilder: (context, index) {
+              final model = widget.models[index];
+              final isSelected = model.id == widget.activeModelId;
+              return _ModelMenuRow(
+                model: model,
+                isSelected: isSelected,
+                accent: accent,
+                onTap: () => widget.onSelected(model),
+              );
+            },
           ),
         ),
-      ).moscaroV2(
-        borderRadius: 16,
-        blurSigma: theme.blurSigma,
-        enableBlur: theme.enableModalsBlur,
       ),
     );
   }

@@ -159,7 +159,7 @@ class _HomeTrashNoteRowState extends State<HomeTrashNoteRow> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 accentColor: accent,
                 foregroundColor: accent,
-                useOwnLayer: false,
+                useOwnLayer: true,
               ),
             ],
           ),

@@ -4,7 +4,6 @@ import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
 import '../../services/diagnostics_override_controller.dart';
 import '../../services/sync/family_sync_controller.dart';
-import '../../models/sync/sync_device_model.dart';
 import '../svg_icon.dart';
 
 /// Bento Card de Status de Dispositivos e Rede Mesh P2P

@@ -48,6 +48,14 @@ class HomeAiChatController extends ChangeNotifier {
   ];
 
   bool isProcessing = false;
+  int _generationToken = 0;
+
+  void cancelGeneration() {
+    if (!isProcessing) return;
+    _generationToken++;
+    isProcessing = false;
+    notifyListeners();
+  }
   bool includeAllNotes = true;
   String activeThreadId = 'home_global_default';
   List<AiChatThread> globalThreads = [];
@@ -182,6 +190,7 @@ class HomeAiChatController extends ChangeNotifier {
     );
 
     messages.add(userMsg);
+    final int activeToken = ++_generationToken;
     isProcessing = true;
     notifyListeners();
 
@@ -327,6 +336,7 @@ class HomeAiChatController extends ChangeNotifier {
         onOpenNoteRequested?.call(result.createdNote!);
       }
 
+      if (activeToken != _generationToken) return;
       await _appendAssistantReply(
         result.responseText.isNotEmpty
             ? result.responseText
@@ -335,6 +345,7 @@ class HomeAiChatController extends ChangeNotifier {
         query,
       );
     } catch (e) {
+      if (activeToken != _generationToken) return;
       messages.add(HomeAiMessageItem(
         id: 'ai_err_${DateTime.now().millisecondsSinceEpoch}',
         text: 'Erro ao consultar a IA: $e',

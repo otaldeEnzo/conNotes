@@ -209,7 +209,7 @@ class _HomeStreamNoteRowState extends State<HomeStreamNoteRow> {
         onSecondaryTapUp: widget.onSecondaryTapUp,
         child: useGlassHighlight
             ? GlassContainer(
-                useOwnLayer: false,
+                useOwnLayer: true,
                 settings: MoscaroGlassPreset.surface(),
                 shape: const LiquidRoundedSuperellipse(borderRadius: 14),
                 padding: EdgeInsets.fromLTRB(horizontalLeft, 10, 12, 10),

@@ -16,6 +16,7 @@ class HomeAiComposer extends StatefulWidget {
   final List<HomeAiAttachment> pendingAttachments;
   final bool isProcessing;
   final ValueChanged<String> onSend;
+  final VoidCallback? onStop;
   final ValueChanged<List<HomeAiAttachment>> onAddAttachments;
   final ValueChanged<String> onRemoveAttachment;
 
@@ -25,6 +26,7 @@ class HomeAiComposer extends StatefulWidget {
     required this.pendingAttachments,
     required this.isProcessing,
     required this.onSend,
+    this.onStop,
     required this.onAddAttachments,
     required this.onRemoveAttachment,
   });
@@ -239,16 +241,31 @@ class _HomeAiComposerState extends State<HomeAiComposer> {
               const SizedBox(width: 8),
               Padding(
                 padding: const EdgeInsets.only(bottom: 1),
-                child: MoscaroLiquidButton(
-                  onPressed: canSend ? _triggerSend : null,
-                  iconName: 'send',
-                  iconSize: 14.5,
-                  width: 34,
-                  height: 34,
-                  isCircle: true,
-                  isPrimary: canSend,
-                  tooltip: 'Enviar mensagem (Enter)',
-                ),
+                child: widget.isProcessing && widget.onStop != null
+                    ? MoscaroLiquidButton(
+                        key: const ValueKey('ai_composer_stop'),
+                        onPressed: widget.onStop,
+                        iconName: 'stop',
+                        iconSize: 13.5,
+                        width: 34,
+                        height: 34,
+                        isCircle: true,
+                        isSelected: true,
+                        accentColor: const Color(0xFFEF4444),
+                        foregroundColor: const Color(0xFFEF4444),
+                        tooltip: 'Parar geração',
+                      )
+                    : MoscaroLiquidButton(
+                        key: const ValueKey('ai_composer_send'),
+                        onPressed: canSend ? _triggerSend : null,
+                        iconName: 'send',
+                        iconSize: 14.5,
+                        width: 34,
+                        height: 34,
+                        isCircle: true,
+                        isPrimary: canSend,
+                        tooltip: 'Enviar mensagem (Enter)',
+                      ),
               ),
             ],
           ),

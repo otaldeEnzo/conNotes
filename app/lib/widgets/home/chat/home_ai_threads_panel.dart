@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../models/ai_chat_thread_model.dart';
 import '../../../theme/moscaro_theme_controller.dart';
 import '../../../theme/moscaro_v2_tokens.dart';
@@ -236,7 +237,8 @@ class _HomeAiThreadsPillsBarState extends State<HomeAiThreadsPillsBar> {
         mapVerticalWheelToHorizontal: true,
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: ListView.separated(
+          child: GlassBackdropGroup(
+            child: ListView.separated(
             controller: _scrollController,
             scrollDirection: Axis.horizontal,
             itemCount: widget.threads.length,
@@ -254,6 +256,7 @@ class _HomeAiThreadsPillsBarState extends State<HomeAiThreadsPillsBar> {
                 padding: const EdgeInsets.symmetric(horizontal: 11),
               );
             },
+          ),
           ),
         ),
       ),

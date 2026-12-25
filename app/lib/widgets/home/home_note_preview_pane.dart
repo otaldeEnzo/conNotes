@@ -203,7 +203,8 @@ class HomeNotePreviewPane extends StatelessWidget {
             const SizedBox(height: 16),
 
             // Ações secundárias + CTA Principal
-            Row(
+            GlassBackdropGroup(
+              child: Row(
               children: [
                 MoscaroLiquidButton(
                   onPressed: onFavoriteToggle,
@@ -261,6 +262,7 @@ class HomeNotePreviewPane extends StatelessWidget {
                   useOwnLayer: true,
                 ),
               ],
+            ),
             ),
           ],
         ),

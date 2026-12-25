@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../theme/moscaro_v2_extension.dart';
 import 'ink_models.dart';
@@ -201,36 +202,35 @@ class _PrecisionColorPickerState extends State<PrecisionColorPicker> {
           _buildHueSlider(),
           const SizedBox(height: 8),
 
-          // 5. Paleta Rápida STEM & Campo de Código HEX
+          // 5. Paleta Rápida STEM (GlassPalettePicker iOS 27) & Campo de Código HEX
           Row(
             children: [
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: MoscaroTokens.stemPalette.map((col) {
-                    return GestureDetector(
-                      onTap: () {
-                        final hsv = HSVColor.fromColor(col);
-                        setState(() {
-                          _currentColor = col;
-                          _hue = hsv.hue;
-                          _saturation = hsv.saturation;
-                          _value = hsv.value;
-                          _hexController.text = _colorToHex(col);
-                        });
-                        _notifyChange();
-                      },
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: col,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: borderColor, width: 1),
-                        ),
-                      ),
+                child: GlassPalettePicker<Color>(
+                  style: GlassPaletteStyle.palette,
+                  rowHeight: 32,
+                  swatchSize: 20,
+                  padding: EdgeInsets.zero,
+                  quality: MoscaroGlassQuality.current,
+                  value: _currentColor,
+                  options: MoscaroTokens.stemPalette.map((col) {
+                    return GlassPaletteOption<Color>.color(
+                      value: col,
+                      color: col,
+                      semanticLabel: _colorToHex(col),
                     );
                   }).toList(),
+                  onChanged: (col) {
+                    final hsv = HSVColor.fromColor(col);
+                    setState(() {
+                      _currentColor = col;
+                      _hue = hsv.hue;
+                      _saturation = hsv.saturation;
+                      _value = hsv.value;
+                      _hexController.text = _colorToHex(col);
+                    });
+                    _notifyChange();
+                  },
                 ),
               ),
               const SizedBox(width: 8),

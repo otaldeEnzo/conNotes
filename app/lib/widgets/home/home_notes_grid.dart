@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
@@ -252,148 +251,172 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
   }
 
   void _onRenameNote(NoteDocument note) {
-    final textController = TextEditingController(text: note.title);
-    final isLight = MoscaroTokens.isLight;
-
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
-        return BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: AlertDialog(
-            backgroundColor: MoscaroTokens.glassTint,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: accent.withValues(alpha: 0.45), width: 1.0),
-            ),
-            title: Text(
-              'Renomear Nota',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: isLight ? const Color(0xFF0F172A) : Colors.white,
-              ),
-            ),
-            content: TextField(
-              controller: textController,
-              autofocus: true,
-              style: TextStyle(color: isLight ? const Color(0xFF0F172A) : Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Novo título...',
-                hintStyle: TextStyle(color: MoscaroTokens.textSecondary),
-                filled: true,
-                fillColor: isLight ? const Color(0x100F172A) : const Color(0x18FFFFFF),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: accent.withValues(alpha: 0.3)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: accent, width: 1.5),
-                ),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text('Cancelar', style: TextStyle(color: MoscaroTokens.textSecondary)),
-              ),
-              MoscaroLiquidButton(
-                onPressed: () {
-                  final newTitle = textController.text.trim();
-                  if (newTitle.isNotEmpty) {
-                    note.title = newTitle;
-                    note.updatedAt = DateTime.now();
-                    WorkspaceStorageService.instance.saveNoteNow(note);
-                    setState(() {});
-                  }
-                  Navigator.pop(ctx);
-                },
-                label: 'Salvar',
-                isPrimary: true,
-                height: 34,
-                borderRadius: 10,
-              ),
-            ],
-          ),
-        );
+    _showRenameGlassDialog(
+      title: 'Renomear Nota',
+      initialValue: note.title,
+      hintText: 'Novo título...',
+      onSubmit: (newTitle) {
+        note.title = newTitle;
+        note.updatedAt = DateTime.now();
+        WorkspaceStorageService.instance.saveNoteNow(note);
+        setState(() {});
       },
     );
   }
 
   void _onRenameNotebook(NotebookFolder notebook) {
-    final textController = TextEditingController(text: notebook.name);
-    final isLight = MoscaroTokens.isLight;
+    _showRenameGlassDialog(
+      title: 'Renomear Caderno',
+      initialValue: notebook.name,
+      hintText: 'Novo nome...',
+      onSubmit: (newName) {
+        WorkspaceStorageService.instance.renameNotebook(notebook, newName);
+      },
+    );
+  }
 
-    showDialog(
+  void _showRenameGlassDialog({
+    required String title,
+    required String initialValue,
+    required String hintText,
+    required ValueChanged<String> onSubmit,
+  }) {
+    final textController = TextEditingController(text: initialValue);
+    final activeTheme = MoscaroThemeController.instance.currentTheme;
+    final accent = activeTheme.accentPrimary;
+    final isLight = MoscaroTokens.isLight;
+    final isBlurEnabled = activeTheme.enableModalsBlur;
+    final effectiveBlur = isBlurEnabled ? activeTheme.blurSigma : 0.0;
+
+    showGeneralDialog<void>(
       context: context,
-      builder: (ctx) {
-        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
-        return BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: MoscaroTokens.blurSigma,
-            sigmaY: MoscaroTokens.blurSigma,
-          ),
-          child: AlertDialog(
-            backgroundColor: MoscaroTokens.glassTint,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: accent.withValues(alpha: 0.45), width: 1.0),
-            ),
-            title: Text(
-              'Renomear Caderno',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: isLight ? const Color(0xFF0F172A) : Colors.white,
-              ),
-            ),
-            content: TextField(
-              controller: textController,
-              autofocus: true,
-              style: TextStyle(color: isLight ? const Color(0xFF0F172A) : Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Novo nome...',
-                hintStyle: TextStyle(color: MoscaroTokens.textSecondary),
-                filled: true,
-                fillColor: isLight ? const Color(0x100F172A) : const Color(0x18FFFFFF),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: accent.withValues(alpha: 0.3)),
+      barrierDismissible: true,
+      barrierLabel: 'RenameGlassDialog',
+      barrierColor: Colors.black.withValues(alpha: 0.36),
+      transitionDuration: const Duration(milliseconds: 140),
+      transitionBuilder: (ctx, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return ScaleTransition(
+          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+          child: child,
+        );
+      },
+      pageBuilder: (dialogContext, _, _) {
+        void submit() {
+          final val = textController.text.trim();
+          if (val.isNotEmpty) {
+            onSubmit(val);
+          }
+          Navigator.of(dialogContext).pop();
+        }
+
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        SvgIcon(name: 'pen', size: 15, color: accent),
+                        const SizedBox(width: 8),
+                        Text(
+                          title,
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: MoscaroTokens.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isLight
+                            ? Colors.black.withValues(alpha: 0.04)
+                            : Colors.white.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.4),
+                          width: 1.0,
+                        ),
+                      ),
+                      child: TextField(
+                        controller: textController,
+                        autofocus: true,
+                        onSubmitted: (_) => submit(),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: MoscaroTokens.textPrimary,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                          border: InputBorder.none,
+                          hintText: hintText,
+                          hintStyle: TextStyle(
+                            color: MoscaroTokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        MoscaroLiquidButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          label: 'Cancelar',
+                          height: 34,
+                          borderRadius: 17,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          useOwnLayer: true,
+                        ),
+                        const SizedBox(width: 10),
+                        MoscaroLiquidButton(
+                          onPressed: submit,
+                          label: 'Salvar',
+                          isPrimary: true,
+                          height: 34,
+                          borderRadius: 17,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          useOwnLayer: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ).moscaroV2(
+                  borderRadius: 22,
+                  blurSigma: effectiveBlur,
+                  enableBlur: isBlurEnabled && effectiveBlur > 0,
+                  backgroundColor: MoscaroTokens.glassTint,
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+                  borderColor: isLight
+                      ? MoscaroTokens.borderSubtle
+                      : accent.withValues(alpha: 0.28),
+                  borderWidth: 1.0,
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: accent, width: 1.5),
-                ),
               ),
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text('Cancelar', style: TextStyle(color: MoscaroTokens.textSecondary)),
-              ),
-              MoscaroLiquidButton(
-                onPressed: () {
-                  final newName = textController.text.trim();
-                  if (newName.isNotEmpty) {
-                    WorkspaceStorageService.instance.renameNotebook(notebook, newName);
-                  }
-                  Navigator.pop(ctx);
-                },
-                label: 'Salvar',
-                isPrimary: true,
-                height: 34,
-                borderRadius: 10,
-              ),
-            ],
           ),
         );
       },
-    );
+    ).whenComplete(textController.dispose);
   }
 
   void _clearBulkSelection() {
@@ -496,7 +519,6 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
     required String confirmLabel,
     required VoidCallback onConfirm,
     Color? accentColor,
-    String confirmIconName = 'trash',
   }) {
     final isLight = MoscaroTokens.isLight;
     final activeTheme = MoscaroThemeController.instance.currentTheme;
@@ -524,7 +546,7 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
       pageBuilder: (dialogContext, _, _) {
         return Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+            constraints: const BoxConstraints(maxWidth: 400),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Material(
@@ -536,8 +558,8 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                     Row(
                       children: [
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 32,
+                          height: 32,
                           decoration: BoxDecoration(
                             color: effectiveAccent.withValues(alpha: 0.14),
                             shape: BoxShape.circle,
@@ -548,8 +570,8 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                           ),
                           child: Center(
                             child: SvgIcon(
-                              name: confirmIconName,
-                              size: 16,
+                              name: 'trash',
+                              size: 15,
                               color: effectiveAccent,
                             ),
                           ),
@@ -559,7 +581,7 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                           child: Text(
                             title,
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.2,
                               color: MoscaroTokens.textPrimary,
@@ -572,7 +594,7 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                     Text(
                       message,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 13.2,
                         height: 1.45,
                         color: MoscaroTokens.textSecondary,
                       ),
@@ -595,13 +617,14 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                             Navigator.of(dialogContext).pop();
                             onConfirm();
                           },
-                          iconName: confirmIconName,
+                          iconName: 'trash',
                           label: confirmLabel,
                           height: 34,
                           borderRadius: 17,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           accentColor: effectiveAccent,
                           foregroundColor: effectiveAccent,
+                          isSelected: true,
                           useOwnLayer: true,
                         ),
                       ],
@@ -617,15 +640,6 @@ class _HomeNotesGridState extends State<HomeNotesGrid> with SingleTickerProvider
                       ? MoscaroTokens.borderSubtle
                       : effectiveAccent.withValues(alpha: 0.28),
                   borderWidth: 1.0,
-                  customShadows: [
-                    BoxShadow(
-                      color: isLight
-                          ? const Color(0x180F172A)
-                          : Colors.black.withValues(alpha: 0.55),
-                      blurRadius: 28,
-                      offset: const Offset(0, 12),
-                    ),
-                  ],
                 ),
               ),
             ),

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../../models/ai_provider_models.dart';
 import '../../../services/ai_service_bridge.dart';
 import '../../../services/settings_service.dart';
 import '../../../services/workspace_storage_service.dart';
+import '../../../theme/moscaro_glass_preset.dart';
 import '../../../theme/moscaro_theme_controller.dart';
+import '../../../theme/moscaro_v2_extension.dart';
 import '../../../theme/moscaro_v2_tokens.dart';
 import '../../moscaro_liquid_button.dart';
 import '../../svg_icon.dart';
@@ -36,36 +39,19 @@ class HomeAiChatHeader extends StatelessWidget {
     required this.onToggleThreadsRail,
   });
 
-  Future<void> _openModelMenu(BuildContext buttonContext) async {
-    final renderBox = buttonContext.findRenderObject() as RenderBox?;
-    if (renderBox == null) return;
-    final topLeft = renderBox.localToGlobal(Offset.zero);
-    final anchorRect = topLeft & renderBox.size;
-
-    final models = AiServiceBridge.instance.getAvailableModels(
-      SettingsService.instance.currentSettings,
-    );
-
-    final selected = await showHomeAiModelMenu(
-      context: buttonContext,
-      anchorRect: anchorRect,
-      models: models,
-      activeModel: activeModel,
-    );
-    if (selected != null) {
-      onModelSelected(selected);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = MoscaroThemeController.instance.currentTheme;
     final accent = theme.accentPrimary;
     final isLight = MoscaroTokens.isLight;
+    final availableModels = AiServiceBridge.instance.getAvailableModels(
+      SettingsService.instance.currentSettings,
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-      child: Row(
+      child: GlassBackdropGroup(
+        child: Row(
         children: [
           if (isWideLayout && threadCount > 0) ...[
             MoscaroLiquidButton(
@@ -135,10 +121,17 @@ class HomeAiChatHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Builder(
-            builder: (btnCtx) => MoscaroLiquidButton(
+          GlassPopover(
+            showArrow: true,
+            arrowEdge: GlassPopoverArrowEdge.top,
+            popoverWidth: 296,
+            popoverHeight: 332,
+            popoverBorderRadius: 20,
+            settings: MoscaroGlassPreset.surface(),
+            quality: MoscaroGlassQuality.current,
+            triggerBuilder: (ctx, toggle) => MoscaroLiquidButton(
               key: const ValueKey('ai_chat_model_selector'),
-              onPressed: () => _openModelMenu(btnCtx),
+              onPressed: toggle,
               iconName: 'ai',
               label: activeModel.displayName,
               height: 32,
@@ -146,6 +139,14 @@ class HomeAiChatHeader extends StatelessWidget {
               iconSize: 13.5,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               tooltip: 'Selecionar modelo de IA',
+            ),
+            contentBuilder: (ctx, close) => HomeAiModelListContent(
+              models: availableModels,
+              activeModelId: activeModel.id,
+              onSelected: (model) {
+                close();
+                onModelSelected(model);
+              },
             ),
           ),
           const SizedBox(width: 6),
@@ -183,6 +184,7 @@ class HomeAiChatHeader extends StatelessWidget {
             tooltip: 'Iniciar nova conversa',
           ),
         ],
+      ),
       ),
     );
   }

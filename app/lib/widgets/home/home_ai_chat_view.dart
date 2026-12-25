@@ -269,7 +269,7 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
                                       controller: _scrollController,
                                       physics: const BouncingScrollPhysics(),
                                       padding: const EdgeInsets.symmetric(
-                                        vertical: 10,
+                                        vertical: 14,
                                         horizontal: 6,
                                       ),
                                       itemCount: _ctrl.messages.length,
@@ -333,6 +333,7 @@ class _HomeAiChatViewState extends State<HomeAiChatView> {
                     pendingAttachments: _ctrl.pendingAttachments,
                     isProcessing: _ctrl.isProcessing,
                     onSend: _sendMessage,
+                    onStop: _ctrl.cancelGeneration,
                     onAddAttachments: _ctrl.addAttachments,
                     onRemoveAttachment: _ctrl.removeAttachment,
                   ),

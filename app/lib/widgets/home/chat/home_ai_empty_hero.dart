@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import '../../../theme/moscaro_glass_preset.dart';
 import '../../../theme/moscaro_theme_controller.dart';
+import '../../../theme/moscaro_v2_extension.dart';
 import '../../../theme/moscaro_v2_tokens.dart';
 import '../../moscaro_liquid_button.dart';
 import '../../svg_icon.dart';
 
-/// Estado de boas-vindas em Liquid Glass com sugestões rápidas inteligentes.
-class HomeAiEmptyHero extends StatelessWidget {
+/// Estado de boas-vindas em Liquid Glass com sugestões rápidas inteligentes
+/// e dica dispensável (`GlassTip.inline` da `liquid_glass_widgets 1.33.0`).
+class HomeAiEmptyHero extends StatefulWidget {
   final List<String> suggestions;
   final ValueChanged<String> onSuggestionTap;
 
@@ -14,6 +18,13 @@ class HomeAiEmptyHero extends StatelessWidget {
     required this.suggestions,
     required this.onSuggestionTap,
   });
+
+  @override
+  State<HomeAiEmptyHero> createState() => _HomeAiEmptyHeroState();
+}
+
+class _HomeAiEmptyHeroState extends State<HomeAiEmptyHero> {
+  static bool _tipDismissedInSession = false;
 
   @override
   Widget build(BuildContext context) {
@@ -71,15 +82,15 @@ class HomeAiEmptyHero extends StatelessWidget {
                   color: MoscaroTokens.textSecondary,
                 ),
               ),
-              if (suggestions.isNotEmpty) ...[
+              if (widget.suggestions.isNotEmpty) ...[
                 const SizedBox(height: 22),
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 8,
                   runSpacing: 8,
-                  children: suggestions.map((s) {
+                  children: widget.suggestions.map((s) {
                     return MoscaroLiquidButton(
-                      onPressed: () => onSuggestionTap(s),
+                      onPressed: () => widget.onSuggestionTap(s),
                       iconName: 'ai',
                       iconSize: 12.5,
                       label: s,
@@ -89,6 +100,24 @@ class HomeAiEmptyHero extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                     );
                   }).toList(),
+                ),
+              ],
+              if (!_tipDismissedInSession) ...[
+                const SizedBox(height: 22),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  child: GlassTip.inline(
+                    title: 'Atalho rápido',
+                    message:
+                        'Use Enter para enviar e Shift+Enter para quebrar linha. Você também pode anexar imagens e PDFs.',
+                    icon: SvgIcon(name: 'ai', size: 16, color: accent),
+                    borderRadius: 18,
+                    settings: MoscaroGlassPreset.surface(),
+                    quality: MoscaroGlassQuality.current,
+                    onDismiss: () {
+                      setState(() => _tipDismissedInSession = true);
+                    },
+                  ),
                 ),
               ],
             ],
