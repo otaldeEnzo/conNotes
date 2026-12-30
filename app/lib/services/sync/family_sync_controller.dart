@@ -75,9 +75,17 @@ class FamilySyncController extends ChangeNotifier {
   FamilySyncController._internal();
   final Set<String> _deletedStrokeIds = {};
   final Map<String, int> _deletedNotes = {}; // noteId -> deletedAtMs tombstone
+  final Map<String, int> _noteFolderVersions = {}; // noteId -> lastMovedAtMs
   final SyncOutboxService outbox = SyncOutboxService();
   SyncProgressState _syncProgress = const SyncProgressState();
   SyncProgressState get syncProgress => _syncProgress;
+
+  void _persistFolderVersions() {
+    final wp = _workspacePath;
+    if (wp == null) return;
+    final file = File(p.join(wp, '.sync', 'folder_versions.json'));
+    file.writeAsString(jsonEncode(_noteFolderVersions)).catchError((_) => file);
+  }
 
   void _persistDeletedStrokeIds() {
     final wp = _workspacePath;
@@ -239,7 +247,41 @@ class FamilySyncController extends ChangeNotifier {
   DateTime? _lastSyncAllNotesTime;
   DateTime? _lastSyncedAt;
   DateTime? get lastSyncedAt => _lastSyncedAt;
+  String? _localTailscaleIp;
+  String? get localTailscaleIp => _localTailscaleIp;
   final Map<String, DateTime> _lastPeerSyncTrigger = {};
+
+  static bool isTailscaleIpv4(String ip) {
+    final parts = ip.split('.');
+    if (parts.length != 4) return false;
+    final o0 = int.tryParse(parts[0]);
+    final o1 = int.tryParse(parts[1]);
+    final o2 = int.tryParse(parts[2]);
+    final o3 = int.tryParse(parts[3]);
+    if (o0 == null || o1 == null || o2 == null || o3 == null) return false;
+    if (o2 < 0 || o2 > 255 || o3 < 0 || o3 > 255) return false;
+    return o0 == 100 && o1 >= 64 && o1 <= 127;
+  }
+
+  Future<void> _refreshTailscaleIp() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        includeLoopback: false,
+        type: InternetAddressType.IPv4,
+      );
+      String? found;
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          if (isTailscaleIpv4(addr.address)) {
+            found = addr.address;
+            break;
+          }
+        }
+        if (found != null) break;
+      }
+      _localTailscaleIp = found;
+    } catch (_) {}
+  }
 
   SyncPreferences _preferences = const SyncPreferences();
   SyncPreferences get preferences => _preferences;
@@ -426,6 +468,18 @@ class FamilySyncController extends ChangeNotifier {
         if (decoded is Map) {
           decoded.forEach((k, v) {
             if (v is num) _deletedNotes[k.toString()] = v.toInt();
+          });
+        }
+      } catch (_) {}
+    }
+
+    final folderVersionsFile = File(p.join(syncDir.path, 'folder_versions.json'));
+    if (folderVersionsFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(await folderVersionsFile.readAsString());
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (v is num) _noteFolderVersions[k.toString()] = v.toInt();
           });
         }
       } catch (_) {}
@@ -624,6 +678,8 @@ class FamilySyncController extends ChangeNotifier {
         'x25519_public_hex': _identityData!['x25519_public_hex'],
       'crypto_mode': bridge.isSyncSymbolsAvailable ? 'chacha20' : 'cn1',
       'tcp_port': transport.lanTransport.tcpPort,
+      if (_localTailscaleIp != null && _localTailscaleIp!.isNotEmpty)
+        'tailscale_ip': _localTailscaleIp,
     };
   }
 
@@ -785,6 +841,9 @@ class FamilySyncController extends ChangeNotifier {
 
   /// Transmite a movimentação de uma nota entre cadernos (ou para a raiz se [targetRelativeFolder] for null)
   void broadcastNoteMoved(NoteDocument note, String? targetRelativeFolder) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _noteFolderVersions[note.id] = nowMs;
+    _persistFolderVersions();
     if (!_isSyncEnabled) return;
     unawaited(_broadcastReliable(SyncOperationModel(
       type: 'noteMoved',
@@ -792,11 +851,30 @@ class FamilySyncController extends ChangeNotifier {
       payload: {
         'note_id': note.id,
         'title': note.title,
+        'folder_updated_at_ms': nowMs,
         if (targetRelativeFolder != null && targetRelativeFolder.isNotEmpty)
           'relative_folder': targetRelativeFolder,
       },
       hlc: _generateLocalHlc(),
     )));
+  }
+
+  /// Callback opcional para mesclar threads globais de chat da IA recebidas remotamente
+  void Function(Map<String, dynamic> threadJson)? onRemoteHomeAiThreadUpdated;
+
+  /// Transmite uma thread global de chat da IA (Home) se `syncAiHistory` estiver habilitado
+  void broadcastHomeAiThreadUpdated(Map<String, dynamic> threadJson) {
+    if (!_isSyncEnabled || !_preferences.syncAiHistory) return;
+    final threadId = threadJson['id']?.toString() ?? 'home_global_default';
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'homeAiThreadUpdated',
+      noteId: '__home_ai__',
+      payload: {
+        'thread_id': threadId,
+        'thread': threadJson,
+      },
+      hlc: _generateLocalHlc(),
+    ));
   }
 
   /// Transmite os slots de caneta se `syncPenSlots` estiver habilitado
@@ -1012,6 +1090,7 @@ class FamilySyncController extends ChangeNotifier {
         'notes': getNotesSummary(),
         'note_hashes': getNotesContentHashes(),
         'note_folders': getNotesFolders(),
+        'note_folder_versions': _noteFolderVersions,
         'deleted_notes': _deletedNotes,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
       },
@@ -1586,6 +1665,14 @@ class FamilySyncController extends ChangeNotifier {
           _applyRemoteAiHistoryUpdated(op);
         }
         break;
+      case 'homeAiThreadUpdated':
+        if (_preferences.syncAiHistory && onRemoteHomeAiThreadUpdated != null) {
+          final thread = op.payload['thread'];
+          if (thread is Map) {
+            onRemoteHomeAiThreadUpdated!(Map<String, dynamic>.from(thread));
+          }
+        }
+        break;
       case 'strokeAdded':
         final addedId = op.payload['stroke'] is Map
             ? (op.payload['stroke'] as Map)['id']?.toString()
@@ -1657,33 +1744,49 @@ class FamilySyncController extends ChangeNotifier {
     final remoteNotes = (op.payload['notes'] as Map<String, dynamic>?) ?? {};
     final remoteHashes = (op.payload['note_hashes'] as Map<String, dynamic>?) ?? {};
     final remoteFolders = (op.payload['note_folders'] as Map<String, dynamic>?) ?? {};
+    final remoteFolderVersions = (op.payload['note_folder_versions'] as Map<String, dynamic>?) ?? {};
     final remoteDeleted = (op.payload['deleted_notes'] as Map<String, dynamic>?) ?? {};
 
-    // Reconcilia sequencialmente notas locais que estão na raiz mas pertencem a um caderno no par
-    final pendingMoves = <(NoteDocument, String)>[];
-    for (final entry in remoteFolders.entries) {
-      final targetRel = entry.value?.toString().trim() ?? '';
-      if (targetRel.isEmpty) continue;
-      final existing = _findNoteById(entry.key);
+    // Reconcilia sequencialmente notas locais:
+    // 1) raiz -> caderno (fallback legado sem versão)
+    // 2) caderno A -> caderno B (ou caderno -> raiz) quando remoteFolderTs > localFolderTs
+    final pendingMoves = <(NoteDocument, String?, int)>[];
+    final candidateIds = <String>{...remoteFolders.keys, ...remoteFolderVersions.keys};
+    for (final noteId in candidateIds) {
+      final existing = _findNoteById(noteId);
       if (existing == null) continue;
-      final localRel = WorkspaceStorageService.instance.getRelativeNotebookFolder(existing.filePath);
-      if (localRel == null || localRel.isEmpty) {
-        pendingMoves.add((existing, targetRel));
+      final targetRelRaw = remoteFolders[noteId]?.toString().trim() ?? '';
+      final targetRel = targetRelRaw.isEmpty ? null : targetRelRaw;
+      final localRelRaw = WorkspaceStorageService.instance.getRelativeNotebookFolder(existing.filePath);
+      final localRel = (localRelRaw == null || localRelRaw.isEmpty) ? null : localRelRaw;
+      if (targetRel == localRel) continue;
+
+      final remoteVer = (remoteFolderVersions[noteId] as num?)?.toInt() ?? 0;
+      final localVer = _noteFolderVersions[noteId] ?? 0;
+      final shouldMove = (remoteVer > localVer) || (remoteVer == 0 && localRel == null && targetRel != null);
+      if (shouldMove) {
+        pendingMoves.add((existing, targetRel, remoteVer));
       }
     }
     if (pendingMoves.isNotEmpty) {
       unawaited(() async {
-        for (final pair in pendingMoves) {
+        for (final triple in pendingMoves) {
           try {
-            await WorkspaceStorageService.instance.ensureSyncedNotebookExists(pair.$2);
+            if (triple.$2 != null) {
+              await WorkspaceStorageService.instance.ensureSyncedNotebookExists(triple.$2!);
+            }
             await WorkspaceStorageService.instance.moveNoteToNotebook(
-              pair.$1,
-              pair.$2,
+              triple.$1,
+              triple.$2,
               broadcastSync: false,
             );
-            debugPrint('[FamilySyncController] Nota "${pair.$1.title}" realocada da raiz para "${pair.$2}" via syncSummary.');
+            if (triple.$3 > 0) {
+              _noteFolderVersions[triple.$1.id] = triple.$3;
+            }
+            debugPrint('[FamilySyncController] Nota "${triple.$1.title}" realocada para "${triple.$2 ?? "raiz"}" via syncSummary.');
           } catch (_) {}
         }
+        _persistFolderVersions();
       }());
     }
     for (final entry in remoteDeleted.entries) {
@@ -1970,13 +2073,27 @@ class FamilySyncController extends ChangeNotifier {
     _parseFamilyMembers();
     _syncTransportCryptoMode();
 
-    // Registra o membro no transporte LAN se tiver informações de rede
+    // Registra o membro no transporte LAN se tiver informações de rede (IP local ou Tailscale)
     final peerIp = op.payload['ip'] as String?;
+    final tailscaleIp = op.payload['tailscale_ip'] as String?;
     final peerPort = (op.payload['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
     final peerName = op.payload['device_name'] as String? ?? 'Dispositivo Pareado';
     final peerFormFactor = op.payload['form_factor'] as String? ?? 'smartphone';
 
-    if (peerIp != null && peerIp.isNotEmpty) {
+    if (tailscaleIp != null &&
+        tailscaleIp.isNotEmpty &&
+        isTailscaleIpv4(tailscaleIp) &&
+        _localTailscaleIp != null &&
+        (peerIp == null || peerIp.isEmpty || !transport.lanTransport.peers.any((p) => p.id == newMemberId))) {
+      transport.lanTransport.registerDirectPeer(
+        id: newMemberId,
+        name: peerName,
+        formFactor: peerFormFactor,
+        ip: tailscaleIp,
+        tcpPort: peerPort,
+      );
+      _probePeerTcp(newMemberId, tailscaleIp, peerPort);
+    } else if (peerIp != null && peerIp.isNotEmpty) {
       transport.lanTransport.registerDirectPeer(
         id: newMemberId,
         name: peerName,
@@ -2082,7 +2199,7 @@ class FamilySyncController extends ChangeNotifier {
 
     final remoteTitle = op.payload['title'] as String?;
     if (remoteTitle != null && remoteTitle.isNotEmpty && existing.title != remoteTitle) {
-      WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteTitle);
+      unawaited(WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteTitle));
       changed = true;
     }
 
@@ -2251,8 +2368,18 @@ class FamilySyncController extends ChangeNotifier {
   Future<void> _applyRemoteNoteMoved(SyncOperationModel op) async {
     final noteId = op.payload['note_id'] as String? ?? op.noteId;
     final relativeFolder = op.payload['relative_folder'] as String?;
+    final remoteVer = (op.payload['folder_updated_at_ms'] as num?)?.toInt() ?? 0;
+    final localVer = _noteFolderVersions[noteId] ?? 0;
+    if (remoteVer > 0 && remoteVer < localVer) return;
+    if (remoteVer > 0) {
+      _noteFolderVersions[noteId] = remoteVer;
+      _persistFolderVersions();
+    }
     final existing = _findNoteById(noteId);
     if (existing == null) return;
+    if (relativeFolder != null && relativeFolder.trim().isNotEmpty) {
+      await WorkspaceStorageService.instance.ensureSyncedNotebookExists(relativeFolder.trim());
+    }
     await WorkspaceStorageService.instance.moveNoteToNotebook(
       existing,
       relativeFolder,
@@ -2351,7 +2478,7 @@ class FamilySyncController extends ChangeNotifier {
       if (remoteDoc.updatedAt.isAfter(existing.updatedAt)) {
         existing.updatedAt = remoteDoc.updatedAt;
         if (remoteDoc.title.isNotEmpty && existing.title != remoteDoc.title) {
-          WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteDoc.title);
+          unawaited(WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteDoc.title));
           changed = true;
         }
         if (existing.backgroundType != remoteDoc.backgroundType) {
@@ -2732,6 +2859,7 @@ class FamilySyncController extends ChangeNotifier {
   Future<void> _startTransport() async {
     if (familySecretKeyHex == null || deviceId == null || deviceName == null) return;
 
+    await _refreshTailscaleIp();
     await transport.start(
       familyKeyHex: familySecretKeyHex!,
       deviceId: deviceId!,
@@ -2750,16 +2878,23 @@ class FamilySyncController extends ChangeNotifier {
       final map = Map<String, dynamic>.from(m as Map);
       final memberId = map['device_id'] as String?;
       final ip = map['ip'] as String?;
+      final tailscaleIp = map['tailscale_ip'] as String?;
       final tcpPort = (map['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
-      if (memberId != null && memberId != deviceId && ip != null && ip.isNotEmpty) {
+      if (memberId == null || memberId == deviceId) continue;
+      final preferredIp = (_localTailscaleIp != null &&
+              tailscaleIp != null &&
+              isTailscaleIpv4(tailscaleIp))
+          ? tailscaleIp
+          : ip;
+      if (preferredIp != null && preferredIp.isNotEmpty) {
         transport.lanTransport.registerDirectPeer(
           id: memberId,
           name: map['device_name'] as String? ?? 'Dispositivo Pareado',
           formFactor: map['form_factor'] as String? ?? 'smartphone',
-          ip: ip,
+          ip: preferredIp,
           tcpPort: tcpPort,
         );
-        _probePeerTcp(memberId, ip, tcpPort);
+        _probePeerTcp(memberId, preferredIp, tcpPort);
       }
     }
   }

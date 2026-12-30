@@ -10,6 +10,7 @@ import '../models/canvas_card_model.dart';
 import '../services/sync/blob_cas_service.dart';
 import '../services/sync/family_sync_controller.dart';
 import 'svg_icon.dart';
+import 'moscaro_liquid_button.dart';
 import 'anchored_text_note_overlay.dart';
 import 'card_anchored_strokes_painter.dart';
 import 'ink_models.dart';
@@ -441,7 +442,14 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
         child: img,
       );
     } else {
-      imageContent = _buildPlaceholder('Nenhuma midia carregada');
+      final missingCasHash = card.casBlobHash;
+      final isMissingSyncedBlob = missingCasHash != null &&
+          missingCasHash.isNotEmpty &&
+          !BlobCasService.instance.hasBlob(missingCasHash);
+      imageContent = _buildPlaceholder(
+        isMissingSyncedBlob ? 'Anexo aguardando download' : 'Nenhuma midia carregada',
+        casHashToDownload: isMissingSyncedBlob ? missingCasHash : null,
+      );
     }
 
     final attachedStrokes = widget.getAttachedStrokes != null && card.attachedStrokeIds.isNotEmpty
@@ -498,7 +506,11 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
     );
   }
 
-  Widget _buildPlaceholder(String message, {bool isError = false}) {
+  Widget _buildPlaceholder(
+    String message, {
+    bool isError = false,
+    String? casHashToDownload,
+  }) {
     return Container(
       color: const Color(0xEB0E1018),
       child: Center(
@@ -518,6 +530,23 @@ class _CanvasCardMediaViewState extends State<CanvasCardMediaView> {
                 fontSize: 12.0,
               ),
             ),
+            if (casHashToDownload != null && casHashToDownload.isNotEmpty) ...[
+              const SizedBox(height: 10.0),
+              MoscaroLiquidButton(
+                iconName: 'sync',
+                label: 'Baixar agora',
+                iconSize: 13,
+                fontSize: 11,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                onPressed: () {
+                  FamilySyncController.instance.requestMissingBlob(
+                    casHashToDownload,
+                    widget.card.id,
+                    force: true,
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),

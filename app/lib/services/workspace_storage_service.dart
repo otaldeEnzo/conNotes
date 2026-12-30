@@ -1591,13 +1591,41 @@ class WorkspaceStorageService extends ChangeNotifier {
     return false;
   }
 
-  /// Atualiza o título de uma nota sincronizada mantendo `_liveNoteMetadata` e índice consistentes
+  /// Atualiza o título de uma nota sincronizada mantendo `_liveNoteMetadata`, arquivo físico e índice consistentes
   /// (evita que `saveNoteNow` reverta o título remoto para o título antigo).
-  void updateSyncedNoteTitle(NoteDocument note, String newTitle) {
+  Future<void> updateSyncedNoteTitle(NoteDocument note, String newTitle) async {
     final cleanTitle = newTitle.trim();
     if (cleanTitle.isEmpty) return;
-    note.title = cleanTitle;
-    _liveNoteMetadata[note.id] = (title: cleanTitle, filePath: note.filePath);
+
+    String resolvedTitle = cleanTitle;
+    final currentPath = note.filePath;
+    if (currentPath != null && currentPath.isNotEmpty && File(currentPath).existsSync()) {
+      final parentDir = File(currentPath).parent.path;
+      final newPath = _resolveUniqueFilePath(
+        parentDir,
+        cleanTitle,
+        ignoreCurrentPath: currentPath,
+        extension: note.noteType.extension,
+      );
+      resolvedTitle = File(newPath).uri.pathSegments.last.replaceAll(note.noteType.extension, '');
+      if (currentPath != newPath) {
+        final file = File(currentPath);
+        try {
+          await file.rename(newPath);
+        } catch (_) {
+          await file.copy(newPath);
+          if (file.existsSync()) {
+            await file.delete();
+          }
+        }
+        _mtimeCache.remove(currentPath.replaceAll('\\', '/').toLowerCase());
+        note.filePath = newPath;
+        _recordInternalWrite(newPath, note);
+      }
+    }
+
+    note.title = resolvedTitle;
+    _liveNoteMetadata[note.id] = (title: resolvedTitle, filePath: note.filePath);
     if (note.filePath != null && note.filePath!.isNotEmpty) {
       _upsertIndexEntry(note.filePath!, note);
     }

@@ -5,6 +5,7 @@ import '../../models/ai_provider_models.dart';
 import '../../models/home_ai_attachment.dart';
 import '../../widgets/note_models.dart';
 import '../settings_service.dart';
+import '../sync/family_sync_controller.dart';
 import '../workspace_storage_service.dart';
 import 'ai_chat_history_service.dart';
 import 'ai_model_discovery_service.dart';
@@ -75,6 +76,26 @@ class HomeAiChatController extends ChangeNotifier {
 
     await AiChatHistoryService.instance.ensureLoaded();
     globalThreads = AiChatHistoryService.instance.getGlobalThreads();
+    FamilySyncController.instance.onRemoteHomeAiThreadUpdated = (threadMap) async {
+      try {
+        final remote = AiChatThread.fromJson(threadMap);
+        final merged = await AiChatHistoryService.instance.mergeRemoteThread(remote);
+        if (merged == null) return;
+        globalThreads = AiChatHistoryService.instance.getGlobalThreads();
+        if (activeThreadId == merged.id) {
+          messages
+            ..clear()
+            ..addAll(merged.messages.map((m) => HomeAiMessageItem(
+                  id: m.id,
+                  text: m.text,
+                  isUser: m.isUser,
+                  timestamp: m.timestamp,
+                  referencedNoteTitles: m.referencedNoteTitles,
+                )));
+        }
+        notifyListeners();
+      } catch (_) {}
+    };
     if (globalThreads.isNotEmpty && globalThreads.first.messages.isNotEmpty) {
       activeThreadId = globalThreads.first.id;
       messages
@@ -370,7 +391,7 @@ class HomeAiChatController extends ChangeNotifier {
       referencedNoteTitles: referencedTitles,
     );
 
-    await AiChatHistoryService.instance.appendMessage(
+    final updatedThread = await AiChatHistoryService.instance.appendMessage(
       threadId: activeThreadId,
       defaultTitle: query.length > 28 ? '${query.substring(0, 28)}...' : query,
       message: AiChatHistoryMessage(
@@ -382,6 +403,7 @@ class HomeAiChatController extends ChangeNotifier {
       ),
     );
     globalThreads = AiChatHistoryService.instance.getGlobalThreads();
+    FamilySyncController.instance.broadcastHomeAiThreadUpdated(updatedThread.toJson());
     messages.add(aiMsg);
     isProcessing = false;
     notifyListeners();

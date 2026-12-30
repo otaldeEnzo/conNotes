@@ -22,6 +22,7 @@ import 'ink_models.dart';
 import 'pdf_page_subcard_widget.dart';
 import 'pdf_region_crop_overlay.dart';
 import 'pdf_toc_sidebar_drawer.dart';
+import 'moscaro_liquid_button.dart';
 import 'svg_icon.dart';
 
 /// Undecorated inter-page gap allowing stylus ink and canvas dot grid mouse glow through.
@@ -1017,8 +1018,23 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.card.pdfPath == null || widget.card.pdfPath!.isEmpty) {
-      return _buildEmptyPdfPlaceholder();
+    final casHash = widget.card.casBlobHash;
+    final hasLocalCas = casHash != null &&
+        casHash.isNotEmpty &&
+        BlobCasService.instance.hasBlob(casHash);
+    final rawPath = widget.card.pdfPath;
+    final hasLocalPath = rawPath != null &&
+        rawPath.isNotEmpty &&
+        !rawPath.startsWith('cas://') &&
+        File(rawPath).existsSync();
+
+    if (!hasLocalCas && !hasLocalPath) {
+      if (casHash != null && casHash.isNotEmpty) {
+        return _buildMissingSyncedPdfPlaceholder(casHash);
+      }
+      if (rawPath == null || rawPath.isEmpty) {
+        return _buildEmptyPdfPlaceholder();
+      }
     }
 
     final activePages = _getActivePages();
@@ -1487,6 +1503,59 @@ class _CanvasCardPdfViewState extends State<CanvasCardPdfView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: children,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMissingSyncedPdfPlaceholder(String casHash) {
+    final themeAccent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+    return Container(
+      width: widget.card.width,
+      height: math.max(160.0, widget.card.height),
+      decoration: BoxDecoration(
+        color: widget.card.customGlassColor ?? MoscaroTokens.glassTint,
+        borderRadius: BorderRadius.circular(10.0),
+        border: Border.all(
+          color: themeAccent.withValues(alpha: 0.35),
+          width: 1.0,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SvgIcon(
+              name: 'layers',
+              size: 28,
+              color: themeAccent.withValues(alpha: 0.8),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'PDF aguardando download',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: MoscaroTokens.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            MoscaroLiquidButton(
+              iconName: 'sync',
+              label: 'Baixar PDF agora',
+              iconSize: 13,
+              fontSize: 11.5,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              onPressed: () {
+                FamilySyncController.instance.requestMissingBlob(
+                  casHash,
+                  widget.card.id,
+                  force: true,
+                );
+              },
+            ),
+          ],
         ),
       ),
     );

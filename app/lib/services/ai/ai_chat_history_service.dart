@@ -101,6 +101,51 @@ class AiChatHistoryService {
     return updated;
   }
 
+  /// Mescla uma thread global recebida via sincronização multi-dispositivo (CRDT Union por ID de mensagem).
+  Future<AiChatThread?> mergeRemoteThread(AiChatThread remote) async {
+    await ensureLoaded();
+    if (remote.id.isEmpty) return null;
+    final existing = _threadsById[remote.id];
+    if (existing == null) {
+      _threadsById[remote.id] = remote;
+      _scheduleSave();
+      return remote;
+    }
+
+    final mergedMap = <String, AiChatHistoryMessage>{
+      for (final m in existing.messages) m.id: m,
+    };
+    bool changed = false;
+    for (final m in remote.messages) {
+      if (!mergedMap.containsKey(m.id)) {
+        mergedMap[m.id] = m;
+        changed = true;
+      }
+    }
+    if (!changed && !remote.updatedAt.isAfter(existing.updatedAt)) {
+      return null;
+    }
+
+    final mergedMessages = mergedMap.values.toList()
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+    if (mergedMessages.length > _maxMessagesPerThread) {
+      mergedMessages.removeRange(0, mergedMessages.length - _maxMessagesPerThread);
+    }
+
+    final updated = existing.copyWith(
+      title: remote.updatedAt.isAfter(existing.updatedAt) && remote.title.isNotEmpty
+          ? remote.title
+          : existing.title,
+      updatedAt: remote.updatedAt.isAfter(existing.updatedAt)
+          ? remote.updatedAt
+          : existing.updatedAt,
+      messages: mergedMessages,
+    );
+    _threadsById[remote.id] = updated;
+    _scheduleSave();
+    return updated;
+  }
+
   /// Remove uma thread específica.
   Future<void> deleteThread(String threadId) async {
     await ensureLoaded();

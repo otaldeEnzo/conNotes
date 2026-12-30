@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -138,12 +138,41 @@ class BlobCasService {
     }
   }
 
-  /// Importa um arquivo local pesado (PDF ou imagem), calcula seu hash BLAKE3 no Rust
-  /// e o move/copia para o armazenamento central do CAS.
+  /// Importa um arquivo local pesado (PDF ou imagem) para o armazenamento central CAS.
+  /// Arquivos > 2 MB são processados em Isolate puro-Dart para nunca travar a UI.
   Future<SyncBlobManifest?> ingestFile(File sourceFile) async {
     if (_blobsDir == null || !sourceFile.existsSync()) return null;
 
     try {
+      final stat = await sourceFile.stat();
+      if (stat.size > 2 * 1024 * 1024) {
+        final srcPath = sourceFile.path;
+        final blobsDirPath = _blobsDir!.path;
+        final result = await Isolate.run(() {
+          final file = File(srcPath);
+          final bytes = file.readAsBytesSync();
+          final hash = sha256.convert(bytes).toString();
+          final target = File('$blobsDirPath${Platform.pathSeparator}$hash');
+          if (!target.existsSync()) {
+            target.writeAsBytesSync(bytes, flush: true);
+          }
+          return (hash, bytes.length);
+        });
+        final blobHash = result.$1;
+        final sizeBytes = result.$2;
+        final manifest = SyncBlobManifest(
+          blobHash: blobHash,
+          sizeBytes: sizeBytes,
+          chunkCount: (sizeBytes / (64 * 1024)).ceil().clamp(1, 1000000),
+          chunkHashes: const [],
+          isCachedLocally: true,
+          downloadProgress: 1.0,
+          hashAlg: 'sha256',
+        );
+        _manifestCache[blobHash] = manifest;
+        return manifest;
+      }
+
       final bytes = await sourceFile.readAsBytes();
       return await ingestBytes(bytes);
     } catch (e) {

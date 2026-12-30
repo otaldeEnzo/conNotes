@@ -453,6 +453,9 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
       ..clear()
       ..addAll(nextMessages);
     note.updatedAt = DateTime.now();
+    if (finalizeStreaming || !nextMessages.any((m) => m.isStreaming)) {
+      FamilySyncController.instance.broadcastAiHistoryIfAllowed(note);
+    }
     return true;
   }
 
