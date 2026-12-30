@@ -1,3 +1,83 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
+/// Deriva um ID numérico estável de 53 bits (seguro para JSON em todas as plataformas/isolates)
+/// a partir de um `deviceId` string.
+int deriveStableNodeId(String deviceId) {
+  final digest = sha256.convert(utf8.encode(deviceId)).bytes;
+  int value = 0;
+  for (int i = 0; i < 6; i++) {
+    value = (value << 8) | digest[i];
+  }
+  value = (value << 5) | (digest[6] & 0x1F);
+  return value == 0 ? 1 : value;
+}
+
+/// Relógio Lógico Híbrido (HLC) monotônico com `send()` e `recv()` causal
+/// e proteção de 5 minutos contra drift futuro de relógio.
+class SyncHlcClock {
+  static const int maxFutureDriftMs = 5 * 60 * 1000;
+
+  final int nodeId;
+  int _physicalMs = 0;
+  int _logicalCounter = 0;
+
+  SyncHlcClock({required this.nodeId});
+
+  SyncHlcModel get current => SyncHlcModel(
+        physicalMs: _physicalMs,
+        logicalCounter: _logicalCounter,
+        nodeId: nodeId,
+      );
+
+  SyncHlcModel send({int? nowMs}) {
+    final currentPhysicalMs = nowMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    if (currentPhysicalMs > _physicalMs) {
+      _physicalMs = currentPhysicalMs;
+      _logicalCounter = 0;
+    } else {
+      _logicalCounter++;
+    }
+    return SyncHlcModel(
+      physicalMs: _physicalMs,
+      logicalCounter: _logicalCounter,
+      nodeId: nodeId,
+    );
+  }
+
+  SyncHlcModel recv(SyncHlcModel remote, {int? nowMs}) {
+    final currentPhysicalMs = nowMs ?? DateTime.now().toUtc().millisecondsSinceEpoch;
+    final maxAllowedPhysical = currentPhysicalMs + maxFutureDriftMs;
+    final boundedRemotePhys = remote.physicalMs > maxAllowedPhysical
+        ? maxAllowedPhysical
+        : remote.physicalMs;
+
+    int maxPhys = _physicalMs;
+    if (boundedRemotePhys > maxPhys) maxPhys = boundedRemotePhys;
+    if (currentPhysicalMs > maxPhys) maxPhys = currentPhysicalMs;
+
+    if (maxPhys == _physicalMs && maxPhys == boundedRemotePhys) {
+      final maxCounter = _logicalCounter > remote.logicalCounter
+          ? _logicalCounter
+          : remote.logicalCounter;
+      _logicalCounter = maxCounter + 1;
+    } else if (maxPhys == _physicalMs) {
+      _logicalCounter++;
+    } else if (maxPhys == boundedRemotePhys) {
+      _logicalCounter = remote.logicalCounter + 1;
+    } else {
+      _logicalCounter = 0;
+    }
+
+    _physicalMs = maxPhys;
+    return SyncHlcModel(
+      physicalMs: _physicalMs,
+      logicalCounter: _logicalCounter,
+      nodeId: nodeId,
+    );
+  }
+}
+
 /// Representação tipada do Relógio Lógico Híbrido (HLC) em Dart
 class SyncHlcModel implements Comparable<SyncHlcModel> {
   final int physicalMs;
@@ -123,7 +203,7 @@ class SessionHandoffState {
       noteId: json['note_id'] as String? ?? '',
       noteTitle: json['note_title'] as String? ?? 'Sem título',
       panX: (json['pan_x'] as num?)?.toDouble() ?? 0.0,
-      panY: (json['pan_y'] as num?)?.toDouble() ?? 0.0,
+      panY: ((json['pan_y'] ?? json['panY']) as num?)?.toDouble() ?? 0.0,
       zoom: (json['zoom'] as num?)?.toDouble() ?? 1.0,
       activePdfPage: json['active_pdf_page'] as int?,
       updatedAt: json['updated_at'] != null
@@ -139,7 +219,7 @@ class SessionHandoffState {
       'note_id': noteId,
       'note_title': noteTitle,
       'pan_x': panX,
-      'panY': panY,
+      'pan_y': panY,
       'zoom': zoom,
       'active_pdf_page': activePdfPage,
       'updated_at': updatedAt.toIso8601String(),

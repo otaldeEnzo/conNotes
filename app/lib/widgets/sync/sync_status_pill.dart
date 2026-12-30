@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../services/sync/family_sync_controller.dart';
-import '../../theme/moscaro_v2_extension.dart';
+import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_tokens.dart';
-import '../svg_icon.dart';
+import '../moscaro_liquid_button.dart';
 import 'device_pairing_modal.dart';
 
-/// Pílula discreta para a barra de título ou topo do Home Hub exibindo o status de conexão da Família
+/// Pílula discreta para a barra de título ou topo do Home Hub exibindo o status real de conexão da Família
 class SyncStatusPill extends StatelessWidget {
   const SyncStatusPill({super.key});
 
@@ -17,78 +17,48 @@ class SyncStatusPill extends StatelessWidget {
         final syncCtrl = FamilySyncController.instance;
         final isEnabled = syncCtrl.isSyncEnabled;
         final membersCount = syncCtrl.familyMembers.length;
+        final lanOnline = syncCtrl.onlineLanPeerIds.length;
+        final relaysOnline = syncCtrl.transport.activeNostrRelays;
+        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
         if (!isEnabled) {
-          return InkWell(
-            onTap: () => DevicePairingModal.show(context),
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SvgIcon(name: 'sync', size: 13, color: Colors.white54),
-                  SizedBox(width: 6),
-                  Text(
-                    'Ativar Sync',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
-              ),
-            ).moscaroV2(
-              borderRadius: 16,
-              backgroundColor: Colors.white.withValues(alpha: 0.04),
-              borderColor: Colors.white.withValues(alpha: 0.08),
-            ),
+          return MoscaroLiquidButton(
+            iconName: 'sync',
+            label: 'Ativar Sync',
+            iconSize: 13,
+            fontSize: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            borderRadius: 16,
+            onPressed: () => DevicePairingModal.show(context),
           );
         }
 
-        return InkWell(
-          onTap: () => DevicePairingModal.show(context),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Ponto de pulso de conexão
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF10B981),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF10B981).withValues(alpha: 0.6),
-                        blurRadius: 6,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 7),
-                SvgIcon(name: 'sync', size: 12, color: MoscaroTokens.auroraBlue),
-                const SizedBox(width: 5),
-                Text(
-                  membersCount <= 1 ? 'Família Ativa' : '$membersCount membros',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ).moscaroV2(
-            borderRadius: 16,
-            backgroundColor: Colors.white.withValues(alpha: 0.06),
-            borderColor: Colors.white.withValues(alpha: 0.12),
-          ),
+        final bool hasAnyTransport = lanOnline > 0 || relaysOnline > 0;
+        final progress = syncCtrl.syncProgress;
+        final String label;
+        if (progress.isSyncing && progress.totalNotes > 0) {
+          label = 'Sync ${progress.sentNotes}/${progress.totalNotes}';
+        } else if (progress.pendingOutboxCount > 0 && !hasAnyTransport) {
+          label = '${progress.pendingOutboxCount} pendente(s)';
+        } else if (lanOnline > 0) {
+          label = '$lanOnline LAN • $membersCount membros';
+        } else if (relaysOnline > 0) {
+          label = '$relaysOnline relays • $membersCount membros';
+        } else {
+          label = membersCount <= 1 ? 'Família Ativa' : '$membersCount membros';
+        }
+
+        return MoscaroLiquidButton(
+          iconName: 'sync',
+          label: label,
+          iconSize: 12,
+          fontSize: 11,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          borderRadius: 16,
+          tooltip: '${progress.summaryLabel} | $lanOnline LAN, $relaysOnline relays Nostr',
+          foregroundColor: MoscaroTokens.textPrimary,
+          accentColor: hasAnyTransport ? const Color(0xFF10B981) : accent,
+          onPressed: () => DevicePairingModal.show(context),
         );
       },
     );

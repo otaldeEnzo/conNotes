@@ -315,16 +315,27 @@ pub extern "C" fn connotes_sync_create_family(device_name_ptr: *const c_char) ->
 
         let identity = DeviceIdentity::generate(name_str.to_string());
         let passport = FamilyPassport::create_new(&identity);
+        let ed_hex = hex_encode(&identity.verifying_key().to_bytes());
+        let x_hex = hex_encode(identity.x25519_public().as_bytes());
 
         let json = serde_json::json!({
             "family_id": passport.family_id.to_string(),
             "family_epoch": passport.family_epoch,
             "family_secret_key_hex": hex_encode(&passport.family_secret_key),
+            "identity": {
+                "device_id": identity.device_id.to_string(),
+                "device_name": identity.device_name,
+                "signing_key_hex": hex_encode(&identity.signing_key_bytes),
+                "x25519_secret_hex": hex_encode(&identity.x25519_secret_bytes),
+                "ed25519_public_hex": ed_hex,
+                "x25519_public_hex": x_hex,
+            },
             "members": passport.members.iter().map(|m| {
                 serde_json::json!({
                     "device_id": m.device_id.to_string(),
                     "device_name": m.device_name,
                     "ed25519_public_hex": hex_encode(&m.ed25519_public),
+                    "x25519_public_hex": x_hex,
                     "added_at_epoch": m.added_at_epoch,
                 })
             }).collect::<Vec<_>>(),
@@ -580,6 +591,82 @@ pub extern "C" fn connotes_sync_nostr_sign_event(
         });
 
         Some(into_raw_cstring(json.to_string()))
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Encapsula uma chave simétrica de 32 bytes para um peer via X25519 DH + BLAKE3 + ChaCha20-Poly1305.
+#[no_mangle]
+pub extern "C" fn connotes_sync_wrap_key_for_peer(
+    sender_x25519_secret_hex_ptr: *const c_char,
+    recipient_x25519_public_hex_ptr: *const c_char,
+    key_to_wrap_hex_ptr: *const c_char,
+) -> *mut c_char {
+    if sender_x25519_secret_hex_ptr.is_null()
+        || recipient_x25519_public_hex_ptr.is_null()
+        || key_to_wrap_hex_ptr.is_null()
+    {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let sender_hex = unsafe { CStr::from_ptr(sender_x25519_secret_hex_ptr) }.to_str().ok()?;
+        let recipient_hex = unsafe { CStr::from_ptr(recipient_x25519_public_hex_ptr) }.to_str().ok()?;
+        let key_hex = unsafe { CStr::from_ptr(key_to_wrap_hex_ptr) }.to_str().ok()?;
+
+        let sender_vec = hex_decode(sender_hex)?;
+        let recipient_vec = hex_decode(recipient_hex)?;
+        let key_vec = hex_decode(key_hex)?;
+        if sender_vec.len() != 32 || recipient_vec.len() != 32 || key_vec.len() != 32 {
+            return None;
+        }
+
+        let mut sender_secret = [0u8; 32];
+        let mut recipient_public = [0u8; 32];
+        let mut key_bytes = [0u8; 32];
+        sender_secret.copy_from_slice(&sender_vec);
+        recipient_public.copy_from_slice(&recipient_vec);
+        key_bytes.copy_from_slice(&key_vec);
+
+        let wrapped = crate::sync::crypto::wrap_key_for_peer(&sender_secret, &recipient_public, &key_bytes).ok()?;
+        Some(into_raw_cstring(hex_encode(&wrapped)))
+    })
+    .unwrap_or(None)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Desencapsula uma chave simétrica de 32 bytes recebida de um peer via X25519 DH + BLAKE3 + ChaCha20-Poly1305.
+#[no_mangle]
+pub extern "C" fn connotes_sync_unwrap_key_from_peer(
+    recipient_x25519_secret_hex_ptr: *const c_char,
+    sender_x25519_public_hex_ptr: *const c_char,
+    wrapped_hex_ptr: *const c_char,
+) -> *mut c_char {
+    if recipient_x25519_secret_hex_ptr.is_null()
+        || sender_x25519_public_hex_ptr.is_null()
+        || wrapped_hex_ptr.is_null()
+    {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(|| {
+        let recipient_hex = unsafe { CStr::from_ptr(recipient_x25519_secret_hex_ptr) }.to_str().ok()?;
+        let sender_hex = unsafe { CStr::from_ptr(sender_x25519_public_hex_ptr) }.to_str().ok()?;
+        let wrapped_hex = unsafe { CStr::from_ptr(wrapped_hex_ptr) }.to_str().ok()?;
+
+        let recipient_vec = hex_decode(recipient_hex)?;
+        let sender_vec = hex_decode(sender_hex)?;
+        let wrapped_vec = hex_decode(wrapped_hex)?;
+        if recipient_vec.len() != 32 || sender_vec.len() != 32 {
+            return None;
+        }
+
+        let mut recipient_secret = [0u8; 32];
+        let mut sender_public = [0u8; 32];
+        recipient_secret.copy_from_slice(&recipient_vec);
+        sender_public.copy_from_slice(&sender_vec);
+
+        let unwrapped = crate::sync::crypto::unwrap_key_from_peer(&recipient_secret, &sender_public, &wrapped_vec).ok()?;
+        Some(into_raw_cstring(hex_encode(&unwrapped)))
     })
     .unwrap_or(None)
     .unwrap_or(std::ptr::null_mut())

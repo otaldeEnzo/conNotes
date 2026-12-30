@@ -98,6 +98,28 @@ typedef ConnotesSyncDeriveBeaconDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Ut
 typedef ConnotesSyncNostrSignEventNative = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> seedHex, ffi.Pointer<Utf8> eventIdHex);
 typedef ConnotesSyncNostrSignEventDart = ffi.Pointer<Utf8> Function(ffi.Pointer<Utf8> seedHex, ffi.Pointer<Utf8> eventIdHex);
 
+typedef ConnotesSyncWrapKeyForPeerNative = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> senderX25519SecretHex,
+  ffi.Pointer<Utf8> recipientX25519PublicHex,
+  ffi.Pointer<Utf8> keyToWrapHex,
+);
+typedef ConnotesSyncWrapKeyForPeerDart = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> senderX25519SecretHex,
+  ffi.Pointer<Utf8> recipientX25519PublicHex,
+  ffi.Pointer<Utf8> keyToWrapHex,
+);
+
+typedef ConnotesSyncUnwrapKeyFromPeerNative = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> recipientX25519SecretHex,
+  ffi.Pointer<Utf8> senderX25519PublicHex,
+  ffi.Pointer<Utf8> wrappedHex,
+);
+typedef ConnotesSyncUnwrapKeyFromPeerDart = ffi.Pointer<Utf8> Function(
+  ffi.Pointer<Utf8> recipientX25519SecretHex,
+  ffi.Pointer<Utf8> senderX25519PublicHex,
+  ffi.Pointer<Utf8> wrappedHex,
+);
+
 typedef ConnotesSyncSliceBlobNative = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, ffi.Size len);
 typedef ConnotesSyncSliceBlobDart = ffi.Pointer<Utf8> Function(ffi.Pointer<ffi.Uint8> bytes, int len);
 
@@ -167,7 +189,8 @@ class ConnotesNativeBridge {
   late final ffi.DynamicLibrary _processLib;
   bool _isAvailable = false;
   bool get isAvailable => _isAvailable;
-  bool get isSyncSymbolsAvailable => _syncInitDevice != null || !_isAvailable;
+  bool get isSyncSymbolsAvailable => _syncInitDevice != null && _syncSealPacket != null;
+  bool get isSyncKeyWrapAvailable => _syncWrapKeyForPeer != null && _syncUnwrapKeyFromPeer != null;
   bool get isCasSymbolsAvailable => _casSolve != null;
 
   late final ConnotesCreateDocumentDart _createDocument;
@@ -186,10 +209,10 @@ class ConnotesNativeBridge {
   ConnotesSyncDerivePinKeyDart? _syncDerivePinKey;
   ConnotesSyncSealPacketDart? _syncSealPacket;
   ConnotesSyncOpenPacketDart? _syncOpenPacket;
-  ConnotesSyncDeriveChannelDart? _syncDeriveChannel;
-  ConnotesSyncDeriveBeaconDart? _syncDeriveBeacon;
   ConnotesSyncSliceBlobDart? _syncSliceBlob;
   ConnotesSyncNostrSignEventDart? _syncNostrSignEvent;
+  ConnotesSyncWrapKeyForPeerDart? _syncWrapKeyForPeer;
+  ConnotesSyncUnwrapKeyFromPeerDart? _syncUnwrapKeyFromPeer;
   ConnotesCasSolveDart? _casSolve;
   ConnotesHwrRecognizeStrokesDart? _hwrRecognizeStrokes;
   ConnotesHwrHasWindowsInkDart? _hwrHasWindowsInk;
@@ -290,8 +313,8 @@ class ConnotesNativeBridge {
         try {
           _dylib = ffi.DynamicLibrary.open('libconnotes_core.so');
           _processLib = ffi.DynamicLibrary.process();
-        } catch (_) {
-          debugPrint('[ConnotesNativeBridge] libconnotes_core.so não encontrado no Android. Operando em modo Dart puro.');
+        } catch (e) {
+          debugPrint('[ConnotesNativeBridge] Falha ao carregar libconnotes_core.so no Android ($e). Operando em modo Dart puro.');
           _isAvailable = false;
           return;
         }
@@ -360,12 +383,6 @@ class ConnotesNativeBridge {
         _syncOpenPacket = _dylib
             .lookup<ffi.NativeFunction<ConnotesSyncOpenPacketNative>>('connotes_sync_open_packet')
             .asFunction();
-        _syncDeriveChannel = _dylib
-            .lookup<ffi.NativeFunction<ConnotesSyncDeriveChannelNative>>('connotes_sync_derive_channel')
-            .asFunction();
-        _syncDeriveBeacon = _dylib
-            .lookup<ffi.NativeFunction<ConnotesSyncDeriveBeaconNative>>('connotes_sync_derive_beacon')
-            .asFunction();
         _syncSliceBlob = _dylib
             .lookup<ffi.NativeFunction<ConnotesSyncSliceBlobNative>>('connotes_sync_slice_blob')
             .asFunction();
@@ -374,6 +391,17 @@ class ConnotesNativeBridge {
             .asFunction();
       } catch (e) {
         debugPrint('[ConnotesNativeBridge] Sync C-ABI symbols lookup: $e');
+      }
+
+      try {
+        _syncWrapKeyForPeer = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncWrapKeyForPeerNative>>('connotes_sync_wrap_key_for_peer')
+            .asFunction();
+        _syncUnwrapKeyFromPeer = _dylib
+            .lookup<ffi.NativeFunction<ConnotesSyncUnwrapKeyFromPeerNative>>('connotes_sync_unwrap_key_from_peer')
+            .asFunction();
+      } catch (_) {
+        // Símbolos opcionais em DLLs antigas ainda não recompiladas
       }
 
       try {
@@ -578,16 +606,25 @@ class ConnotesNativeBridge {
       final famKeyHex = famKeyBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       final devIdBytes = List<int>.generate(16, (_) => rand.nextInt(256));
       final devIdHex = devIdBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final pubBytes = List<int>.generate(32, (_) => rand.nextInt(256));
+      final pubHex = pubBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final formFactor = Platform.isAndroid ? 'smartphone' : (Platform.isWindows ? 'desktop' : 'laptop');
       return {
         'family_id': 'swarm_${devIdHex.substring(0, 8)}',
         'family_secret_key_hex': famKeyHex,
         'family_epoch': 1,
+        'identity': {
+          'device_id': devIdHex,
+          'device_name': deviceName,
+          'ed25519_public_hex': pubHex,
+        },
         'members': [
           {
             'device_id': devIdHex,
             'device_name': deviceName,
-            'joined_at_epoch': 1,
-            'device_type': Platform.isAndroid ? 'smartphone' : (Platform.isWindows ? 'desktop' : 'laptop'),
+            'added_at_epoch': 1,
+            'form_factor': formFactor,
+            'ed25519_public_hex': pubHex,
           }
         ],
       };
@@ -629,19 +666,103 @@ class ConnotesNativeBridge {
     }
   }
 
-  static List<int> _hexDecode(String hex) {
-    final clean = hex.replaceAll(' ', '');
+  static List<int>? _hexDecode(String hex) {
+    final clean = hex.trim().replaceAll(' ', '');
+    if (clean.isEmpty || clean.length.isOdd) return null;
     final bytes = <int>[];
     for (int i = 0; i < clean.length; i += 2) {
-      if (i + 1 < clean.length) {
-        bytes.add(int.parse(clean.substring(i, i + 2), radix: 16));
-      }
+      final value = int.tryParse(clean.substring(i, i + 2), radix: 16);
+      if (value == null) return null;
+      bytes.add(value);
     }
     return bytes;
   }
 
-  String? syncSealPacket(String familyKeyHex, String plaintextJson) {
-    if (_syncSealPacket != null) {
+  /// Comparação em tempo constante para evitar ataques de temporização em MACs
+  static bool constantTimeEquals(String a, String b) {
+    final bytesA = utf8.encode(a);
+    final bytesB = utf8.encode(b);
+    if (bytesA.length != bytesB.length) return false;
+    int diff = 0;
+    for (int i = 0; i < bytesA.length; i++) {
+      diff |= bytesA[i] ^ bytesB[i];
+    }
+    return diff == 0;
+  }
+
+  /// Derivação PBKDF2-HMAC-SHA256 (RFC 2898) interoperável entre Windows/Android/iOS/macOS
+  /// com ou sem biblioteca Rust FFI carregada.
+  String derivePinKeyPbkdf2(String pin, String saltHex, {int iterations = 60000}) {
+    final passwordBytes = utf8.encode(pin);
+    final saltBytes = _hexDecode(saltHex) ?? utf8.encode(saltHex);
+    final hmac = Hmac(sha256, passwordBytes);
+    final blockInput = Uint8List(saltBytes.length + 4);
+    blockInput.setRange(0, saltBytes.length, saltBytes);
+    blockInput[saltBytes.length] = 0;
+    blockInput[saltBytes.length + 1] = 0;
+    blockInput[saltBytes.length + 2] = 0;
+    blockInput[saltBytes.length + 3] = 1;
+
+    var u = Uint8List.fromList(hmac.convert(blockInput).bytes);
+    final t = Uint8List.fromList(u);
+    for (int i = 1; i < iterations; i++) {
+      u = Uint8List.fromList(hmac.convert(u).bytes);
+      for (int j = 0; j < t.length; j++) {
+        t[j] ^= u[j];
+      }
+    }
+    return t.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  List<int> _deriveCn1Subkey(List<int> masterKey, String domainLabel) {
+    return Hmac(sha256, masterKey).convert(utf8.encode(domainLabel)).bytes;
+  }
+
+  List<int> _xorCtrHmacSha256(List<int> encKey, List<int> nonce, List<int> input) {
+    final out = List<int>.filled(input.length, 0);
+    final blockInput = Uint8List(nonce.length + 4);
+    blockInput.setRange(0, nonce.length, nonce);
+    final counterView = ByteData.sublistView(blockInput, nonce.length, nonce.length + 4);
+    final hmac = Hmac(sha256, encKey);
+
+    for (int i = 0; i < input.length; i += 32) {
+      counterView.setUint32(0, i ~/ 32, Endian.big);
+      final blockKey = hmac.convert(blockInput).bytes;
+      final chunkSize = (i + 32 <= input.length) ? 32 : input.length - i;
+      for (int j = 0; j < chunkSize; j++) {
+        out[i + j] = input[i + j] ^ blockKey[j];
+      }
+    }
+    return out;
+  }
+
+  /// Selagem CN1 endurecida (Encrypt-then-MAC com subchaves separadas por domínio)
+  /// 100% interoperável entre dispositivos com Rust FFI e sem FFI.
+  String? syncSealPacketCn1(String familyKeyHex, String plaintextJson) {
+    try {
+      final masterKey = _hexDecode(familyKeyHex);
+      if (masterKey == null || masterKey.isEmpty) return null;
+
+      final encKey = _deriveCn1Subkey(masterKey, 'connotes-cn1-enc-v1');
+      final macKey = _deriveCn1Subkey(masterKey, 'connotes-cn1-mac-v1');
+
+      final rawBytes = utf8.encode(plaintextJson);
+      final rand = Random.secure();
+      final nonce = List<int>.generate(12, (_) => rand.nextInt(256));
+      final cipherBytes = _xorCtrHmacSha256(encKey, nonce, rawBytes);
+
+      final payload = <int>[...nonce, ...cipherBytes];
+      final base64Payload = base64Encode(payload);
+      final sig = Hmac(sha256, macKey).convert(utf8.encode('CN1:$base64Payload')).toString();
+      return 'CN1:$sig:$base64Payload';
+    } catch (e) {
+      debugPrint('[syncSealPacketCn1] Erro: $e');
+      return null;
+    }
+  }
+
+  String? syncSealPacket(String familyKeyHex, String plaintextJson, {bool forceCn1 = false}) {
+    if (!forceCn1 && _syncSealPacket != null) {
       final keyPtr = familyKeyHex.toNativeUtf8();
       final plaintextPtr = plaintextJson.toNativeUtf8();
       ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
@@ -659,34 +780,7 @@ class ConnotesNativeBridge {
       }
     }
 
-    try {
-      // Fallback puro Dart: Cifra de fluxo derivada da chave da família + HMAC-SHA256 (Envelope CN1 autenticado e protegido)
-      final keyBytes = _hexDecode(familyKeyHex);
-      final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
-      final rawBytes = utf8.encode(plaintextJson);
-      final rand = Random.secure();
-      final nonce = List<int>.generate(12, (_) => rand.nextInt(256));
-
-      // Deriva stream de cifras usando HMAC-SHA256 em blocos tipo counter
-      final cipherBytes = <int>[];
-      for (int i = 0; i < rawBytes.length; i += 32) {
-        final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
-        final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
-        final chunkSize = (i + 32 <= rawBytes.length) ? 32 : rawBytes.length - i;
-        for (int j = 0; j < chunkSize; j++) {
-          cipherBytes.add(rawBytes[i + j] ^ blockKey[j]);
-        }
-      }
-
-      final payload = <int>[...nonce, ...cipherBytes];
-      final base64Payload = base64Encode(payload);
-      final hmac = Hmac(sha256, derivedKey);
-      final sig = hmac.convert(utf8.encode(base64Payload)).toString();
-      return 'CN1:$sig:$base64Payload';
-    } catch (e) {
-      debugPrint('[syncSealPacket] Erro: $e');
-      return null;
-    }
+    return syncSealPacketCn1(familyKeyHex, plaintextJson);
   }
 
   String? syncOpenPacket(String familyKeyHex, String sealedHex) {
@@ -695,69 +789,32 @@ class ConnotesNativeBridge {
       if (parts.length != 2) return null;
       final sig = parts[0];
       final base64Payload = parts[1];
-      final keyBytes = _hexDecode(familyKeyHex);
-      final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
-      final hmac = Hmac(sha256, derivedKey);
-      final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
-      if (sig != expectedSig) return null;
+      final masterKey = _hexDecode(familyKeyHex);
+      if (masterKey == null || masterKey.isEmpty) return null;
+
+      // 1. Verifica MAC endurecido com separação de domínio em tempo constante
+      final encKey = _deriveCn1Subkey(masterKey, 'connotes-cn1-enc-v1');
+      final macKey = _deriveCn1Subkey(masterKey, 'connotes-cn1-mac-v1');
+      final expectedHardenedSig = Hmac(sha256, macKey).convert(utf8.encode('CN1:$base64Payload')).toString();
+      final bool isHardened = constantTimeEquals(sig, expectedHardenedSig);
+
+      // 2. Compatibilidade de leitura com CN1 legado (somente se MAC bater em tempo constante e decifrar com sucesso)
+      bool isLegacy = false;
+      if (!isHardened) {
+        final expectedLegacySig = Hmac(sha256, masterKey).convert(utf8.encode(base64Payload)).toString();
+        isLegacy = constantTimeEquals(sig, expectedLegacySig);
+      }
+      if (!isHardened && !isLegacy) return null;
+
       try {
         final decodedBytes = base64Decode(base64Payload);
-        if (decodedBytes.length >= 12) {
-          // Tenta decifrar com a stream cipher
-          final nonce = decodedBytes.sublist(0, 12);
-          final cipherBytes = decodedBytes.sublist(12);
-          final plainBytes = <int>[];
-          for (int i = 0; i < cipherBytes.length; i += 32) {
-            final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
-            final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
-            final chunkSize = (i + 32 <= cipherBytes.length) ? 32 : cipherBytes.length - i;
-            for (int j = 0; j < chunkSize; j++) {
-              plainBytes.add(cipherBytes[i + j] ^ blockKey[j]);
-            }
-          }
-          try {
-            return utf8.decode(plainBytes);
-          } catch (_) {}
-        }
-        return utf8.decode(decodedBytes);
+        if (decodedBytes.length < 12) return null;
+        final nonce = decodedBytes.sublist(0, 12);
+        final cipherBytes = decodedBytes.sublist(12);
+        final plainBytes = _xorCtrHmacSha256(isHardened ? encKey : masterKey, nonce, cipherBytes);
+        return utf8.decode(plainBytes);
       } catch (_) {
         return null;
-      }
-    }
-
-    if (sealedHex.contains(':')) {
-      final parts = sealedHex.split(':');
-      if (parts.length == 2) {
-        final sig = parts[0];
-        final base64Payload = parts[1];
-        final keyBytes = _hexDecode(familyKeyHex);
-        final derivedKey = keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex);
-        final hmac = Hmac(sha256, derivedKey);
-        final expectedSig = hmac.convert(utf8.encode(base64Payload)).toString();
-        if (sig == expectedSig) {
-          try {
-            final decodedBytes = base64Decode(base64Payload);
-            if (decodedBytes.length >= 12) {
-              final nonce = decodedBytes.sublist(0, 12);
-              final cipherBytes = decodedBytes.sublist(12);
-              final plainBytes = <int>[];
-              for (int i = 0; i < cipherBytes.length; i += 32) {
-                final counter = ByteData(4)..setUint32(0, i ~/ 32, Endian.big);
-                final blockKey = Hmac(sha256, derivedKey).convert([...nonce, ...counter.buffer.asUint8List()]).bytes;
-                final chunkSize = (i + 32 <= cipherBytes.length) ? 32 : cipherBytes.length - i;
-                for (int j = 0; j < chunkSize; j++) {
-                  plainBytes.add(cipherBytes[i + j] ^ blockKey[j]);
-                }
-              }
-              try {
-                return utf8.decode(plainBytes);
-              } catch (_) {}
-            }
-            return utf8.decode(decodedBytes);
-          } catch (_) {
-            return null;
-          }
-        }
       }
     }
 
@@ -784,7 +841,8 @@ class ConnotesNativeBridge {
 
   String? syncDeriveChannel(String familyKeyHex, String dateUtc) {
     final keyBytes = _hexDecode(familyKeyHex);
-    final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+    if (keyBytes == null || keyBytes.isEmpty) return null;
+    final hmac = Hmac(sha256, keyBytes);
     final input = <int>[
       ...utf8.encode('connotes-nostr-v1:'),
       ...utf8.encode(dateUtc),
@@ -794,7 +852,8 @@ class ConnotesNativeBridge {
 
   String? syncDeriveBeacon(String familyKeyHex, int hourTimestamp) {
     final keyBytes = _hexDecode(familyKeyHex);
-    final hmac = Hmac(sha256, keyBytes.isNotEmpty ? keyBytes : utf8.encode(familyKeyHex));
+    if (keyBytes == null || keyBytes.isEmpty) return null;
+    final hmac = Hmac(sha256, keyBytes);
     final tsBytes = ByteData(8)..setUint64(0, hourTimestamp, Endian.big);
     final input = <int>[
       ...utf8.encode('connotes-lan-beacon-v1:'),
@@ -806,11 +865,13 @@ class ConnotesNativeBridge {
   Map<String, dynamic>? syncSliceBlob(Uint8List bytes) {
     if (_syncSliceBlob == null || bytes.isEmpty) {
       final hash = sha256.convert(bytes).toString();
+      final chunkCount = bytes.isEmpty ? 0 : (bytes.length / (64 * 1024)).ceil();
       return {
-        'hash': hash,
-        'size': bytes.length,
-        'chunk_count': 1,
-        'mime_type': 'application/octet-stream',
+        'blob_hash': hash,
+        'size_bytes': bytes.length,
+        'chunk_count': chunkCount,
+        'chunk_hashes': const <String>[],
+        'hash_alg': 'sha256',
       };
     }
     ffi.Pointer<ffi.Uint8>? buffer;
@@ -822,12 +883,68 @@ class ConnotesNativeBridge {
 
       resultPtr = _syncSliceBlob!(buffer, bytes.length);
       if (resultPtr == ffi.nullptr) return null;
-      return jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+      final parsed = jsonDecode(resultPtr.toDartString()) as Map<String, dynamic>?;
+      if (parsed != null) {
+        parsed['hash_alg'] = 'blake3';
+      }
+      return parsed;
     } catch (e) {
       debugPrint('[syncSliceBlob] Erro: $e');
       return null;
     } finally {
       if (buffer != null) calloc.free(buffer);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  /// Encapsula a nova chave da família para um peer específico usando X25519 DH + ChaCha20-Poly1305.
+  String? syncWrapKeyForPeer(
+    String senderX25519SecretHex,
+    String recipientX25519PublicHex,
+    String keyToWrapHex,
+  ) {
+    if (_syncWrapKeyForPeer == null) return null;
+    final senderPtr = senderX25519SecretHex.toNativeUtf8();
+    final recipientPtr = recipientX25519PublicHex.toNativeUtf8();
+    final keyPtr = keyToWrapHex.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncWrapKeyForPeer!(senderPtr, recipientPtr, keyPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncWrapKeyForPeer] Erro FFI: $e');
+      return null;
+    } finally {
+      calloc.free(senderPtr);
+      calloc.free(recipientPtr);
+      calloc.free(keyPtr);
+      if (resultPtr != ffi.nullptr) _freeString(resultPtr);
+    }
+  }
+
+  /// Desencapsula a nova chave da família recebida de um peer via X25519 DH + ChaCha20-Poly1305.
+  String? syncUnwrapKeyFromPeer(
+    String recipientX25519SecretHex,
+    String senderX25519PublicHex,
+    String wrappedHex,
+  ) {
+    if (_syncUnwrapKeyFromPeer == null) return null;
+    final recipientPtr = recipientX25519SecretHex.toNativeUtf8();
+    final senderPtr = senderX25519PublicHex.toNativeUtf8();
+    final wrappedPtr = wrappedHex.toNativeUtf8();
+    ffi.Pointer<Utf8> resultPtr = ffi.nullptr;
+    try {
+      resultPtr = _syncUnwrapKeyFromPeer!(recipientPtr, senderPtr, wrappedPtr);
+      if (resultPtr == ffi.nullptr) return null;
+      return resultPtr.toDartString();
+    } catch (e) {
+      debugPrint('[syncUnwrapKeyFromPeer] Erro FFI: $e');
+      return null;
+    } finally {
+      calloc.free(recipientPtr);
+      calloc.free(senderPtr);
+      calloc.free(wrappedPtr);
       if (resultPtr != ffi.nullptr) _freeString(resultPtr);
     }
   }

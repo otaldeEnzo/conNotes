@@ -3,6 +3,7 @@ import '../widgets/settings_models.dart';
 import '../widgets/ink_models.dart';
 import '../theme/moscaro_v2_tokens.dart';
 import '../services/settings_service.dart';
+import '../services/sync/family_sync_controller.dart';
 
 /// Controller dedicado para gerenciar os Slots de Caneta do Usuário.
 /// Carrega e persiste automaticamente qualquer adição, edição, reordenação ou remoção.
@@ -12,6 +13,7 @@ class PenSlotsController extends ChangeNotifier {
 
   List<PenSlotPreset> _slots = List.of(AppSettingsState.defaultPenSlots);
   String _activeSlotId = AppSettingsState.defaultPenSlots.first.id;
+  bool _isApplyingRemoteSlots = false;
 
   List<PenSlotPreset> get slots => List.unmodifiable(_slots);
   String get activeSlotId => _activeSlotId;
@@ -31,7 +33,32 @@ class PenSlotsController extends ChangeNotifier {
         _activeSlotId = _slots.first.id;
       }
     }
+    FamilySyncController.instance.onRemotePenSlotsUpdated = _applyRemoteSlots;
     notifyListeners();
+  }
+
+  Future<void> _applyRemoteSlots(List<Map<String, dynamic>> rawSlots) async {
+    if (rawSlots.isEmpty) return;
+    try {
+      final parsed = rawSlots
+          .map((m) => PenSlotPreset.fromJson(m))
+          .toList();
+      if (parsed.isEmpty) return;
+      _isApplyingRemoteSlots = true;
+      _slots = parsed;
+      if (!_slots.any((s) => s.id == _activeSlotId)) {
+        _activeSlotId = _slots.first.id;
+      }
+      notifyListeners();
+      final current = SettingsService.instance.currentSettings;
+      await SettingsService.instance.saveSettings(
+        current.copyWith(penSlots: _slots),
+        broadcastToFamily: false,
+      );
+    } catch (_) {
+    } finally {
+      _isApplyingRemoteSlots = false;
+    }
   }
 
   void selectSlot(String slotId) {
@@ -95,5 +122,10 @@ class PenSlotsController extends ChangeNotifier {
     final current = SettingsService.instance.currentSettings;
     final updated = current.copyWith(penSlots: _slots);
     await SettingsService.instance.saveSettings(updated);
+    if (!_isApplyingRemoteSlots) {
+      FamilySyncController.instance.broadcastPenSlotsIfAllowed(
+        _slots.map((s) => s.toJson()).toList(),
+      );
+    }
   }
 }

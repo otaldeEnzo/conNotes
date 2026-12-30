@@ -176,6 +176,29 @@ pub fn merge_text_lines(base: &str, local: &str, remote: &str) -> String {
     let local_lines: Vec<&str> = local.lines().collect();
     let remote_lines: Vec<&str> = remote.lines().collect();
 
+    const MAX_LCS_CELLS: u64 = 4_000_000;
+    let local_cells = (base_lines.len() as u64).saturating_mul(local_lines.len() as u64);
+    let remote_cells = (base_lines.len() as u64).saturating_mul(remote_lines.len() as u64);
+    if local_cells > MAX_LCS_CELLS || remote_cells > MAX_LCS_CELLS {
+        let mut combined: Vec<&str> = Vec::with_capacity(local_lines.len() + remote_lines.len());
+        if local_lines.as_slice() <= remote_lines.as_slice() {
+            combined.extend_from_slice(&local_lines);
+            for line in &remote_lines {
+                if !combined.contains(line) {
+                    combined.push(*line);
+                }
+            }
+        } else {
+            combined.extend_from_slice(&remote_lines);
+            for line in &local_lines {
+                if !combined.contains(line) {
+                    combined.push(*line);
+                }
+            }
+        }
+        return combined.join("\n");
+    }
+
     let local_matches = lcs_match_indices(&base_lines, &local_lines);
     let remote_matches = lcs_match_indices(&base_lines, &remote_lines);
 
@@ -203,9 +226,12 @@ pub fn merge_text_lines(base: &str, local: &str, remote: &str) -> String {
             result.extend_from_slice(r_gap);
         } else if r_gap == b_gap {
             result.extend_from_slice(l_gap);
-        } else {
+        } else if l_gap <= r_gap {
             result.extend_from_slice(l_gap);
             result.extend_from_slice(r_gap);
+        } else {
+            result.extend_from_slice(r_gap);
+            result.extend_from_slice(l_gap);
         }
 
         if b_idx < base_lines.len() {
@@ -312,5 +338,18 @@ mod tests {
             merged,
             "Nova Linha 0\nLinha A\nLinha B\nLinha C (editada)"
         );
+    }
+
+    #[test]
+    fn test_3_way_text_line_merge_is_commutative() {
+        let base = "Intro\nEq: x\nFim";
+        let local = "Intro\nEq: x + y\nFim";
+        let remote = "Intro\nEq: x + z\nFim";
+
+        let lr = merge_text_lines(base, local, remote);
+        let rl = merge_text_lines(base, remote, local);
+        assert_eq!(lr, rl);
+        assert!(lr.contains("Eq: x + y"));
+        assert!(lr.contains("Eq: x + z"));
     }
 }

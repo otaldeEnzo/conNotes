@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../../controllers/canvas_history_controller.dart';
 import '../../ffi/native_bridge.dart';
+import '../../models/ai_message_model.dart';
 import '../../models/canvas_card_model.dart';
+import '../../models/split_media_canvas_binding_model.dart';
 import '../../models/sync/sync_device_model.dart';
 import '../../models/sync/sync_operation_model.dart';
+import '../../widgets/canvas_dot_grid_painter.dart';
 import '../../widgets/ink_models.dart';
 import '../../widgets/note_models.dart';
 import '../../widgets/undo_commands.dart';
@@ -15,19 +20,164 @@ import '../settings_service.dart';
 import '../workspace_storage_service.dart';
 import 'blob_cas_service.dart';
 import 'lan_transport_service.dart';
+import 'sync_outbox_service.dart';
+import 'sync_progress_state.dart';
 import 'sync_transport_coordinator.dart';
+
+/// Preferências persistentes de sincronização multi-dispositivo
+class SyncPreferences {
+  final bool syncAiKeys;
+  final bool syncPenSlots;
+  final bool syncAiHistory;
+  final bool downloadLargeBlobsMobile;
+
+  const SyncPreferences({
+    this.syncAiKeys = false, // Opt-in explícito por segurança (SEC-06)
+    this.syncPenSlots = true,
+    this.syncAiHistory = true,
+    this.downloadLargeBlobsMobile = false,
+  });
+
+  factory SyncPreferences.fromJson(Map<String, dynamic> json) {
+    return SyncPreferences(
+      syncAiKeys: json['sync_ai_keys'] as bool? ?? false,
+      syncPenSlots: json['sync_pen_slots'] as bool? ?? true,
+      syncAiHistory: json['sync_ai_history'] as bool? ?? true,
+      downloadLargeBlobsMobile: json['download_large_blobs_mobile'] as bool? ?? false,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'sync_ai_keys': syncAiKeys,
+        'sync_pen_slots': syncPenSlots,
+        'sync_ai_history': syncAiHistory,
+        'download_large_blobs_mobile': downloadLargeBlobsMobile,
+      };
+
+  SyncPreferences copyWith({
+    bool? syncAiKeys,
+    bool? syncPenSlots,
+    bool? syncAiHistory,
+    bool? downloadLargeBlobsMobile,
+  }) {
+    return SyncPreferences(
+      syncAiKeys: syncAiKeys ?? this.syncAiKeys,
+      syncPenSlots: syncPenSlots ?? this.syncPenSlots,
+      syncAiHistory: syncAiHistory ?? this.syncAiHistory,
+      downloadLargeBlobsMobile: downloadLargeBlobsMobile ?? this.downloadLargeBlobsMobile,
+    );
+  }
+}
 
 /// Controlador central da sincronização multi-dispositivo da Família no conNotes
 class FamilySyncController extends ChangeNotifier {
   static final FamilySyncController instance = FamilySyncController._internal();
   FamilySyncController._internal();
   final Set<String> _deletedStrokeIds = {};
+  final Map<String, int> _deletedNotes = {}; // noteId -> deletedAtMs tombstone
+  final SyncOutboxService outbox = SyncOutboxService();
+  SyncProgressState _syncProgress = const SyncProgressState();
+  SyncProgressState get syncProgress => _syncProgress;
 
   void _persistDeletedStrokeIds() {
     final wp = _workspacePath;
     if (wp == null) return;
     final file = File(p.join(wp, '.sync', 'deleted_strokes.json'));
     file.writeAsString(jsonEncode(_deletedStrokeIds.toList())).catchError((_) => file);
+  }
+
+  void _persistDeletedNotes() {
+    final wp = _workspacePath;
+    if (wp == null) return;
+    final file = File(p.join(wp, '.sync', 'deleted_notes.json'));
+    file.writeAsString(jsonEncode(_deletedNotes)).catchError((_) => file);
+  }
+
+  void _updateProgress(SyncProgressState next) {
+    _syncProgress = next.copyWith(pendingOutboxCount: outbox.pendingCount);
+    notifyListeners();
+  }
+
+  Future<bool> _broadcastReliable(SyncOperationModel op) async {
+    final ok = await transport.broadcastOperation(op);
+    if (ok) {
+      await outbox.markDelivered(op.hlc.toCanonicalString());
+    } else if (op.type != 'noteUpserted') {
+      // Snapshots completos `noteUpserted` não vão para a outbox em RAM/disco (evita OOM);
+      // eles são reconciliados automaticamente via `syncSummary`.
+      await outbox.enqueue(op);
+      _updateProgress(_syncProgress.copyWith(
+        lastError: 'Sem conexão ativa. Operação salva na fila offline.',
+      ));
+    }
+    return ok;
+  }
+
+  // Fila sequencial para envio de snapshots `noteUpserted` (evita enxame paralelo e OOM)
+  final List<String> _noteSyncQueue = [];
+  final Set<String> _queuedNoteIds = {};
+  bool _isDrainingNoteSyncQueue = false;
+
+  // Fila sequencial para recebimento de snapshots `noteUpserted` (protege RAM/UI no mobile)
+  final List<SyncOperationModel> _incomingNoteQueue = [];
+  bool _isDrainingIncomingNotes = false;
+
+  void _enqueueIncomingNote(SyncOperationModel op) {
+    _incomingNoteQueue.add(op);
+    if (!_isDrainingIncomingNotes) {
+      unawaited(_drainIncomingNotes());
+    }
+  }
+
+  Future<void> _drainIncomingNotes() async {
+    if (_isDrainingIncomingNotes) return;
+    _isDrainingIncomingNotes = true;
+    try {
+      while (_incomingNoteQueue.isNotEmpty) {
+        final op = _incomingNoteQueue.removeAt(0);
+        try {
+          await _applyRemoteNoteUpserted(op);
+        } catch (e) {
+          debugPrint('[FamilySyncController] Erro na fila de entrada de notas (${op.noteId}): $e');
+        }
+        // Dá tempo ao GC e à UI thread (especialmente no Android) entre notas
+        final delayMs = (Platform.isAndroid || Platform.isIOS) ? 40 : 15;
+        await Future<void>.delayed(Duration(milliseconds: delayMs));
+      }
+    } finally {
+      _isDrainingIncomingNotes = false;
+      notifyListeners();
+    }
+  }
+
+  void _enqueueNoteSync(String noteId) {
+    if (!_isSyncEnabled || !_queuedNoteIds.add(noteId)) return;
+    _noteSyncQueue.add(noteId);
+    if (!_isDrainingNoteSyncQueue) {
+      unawaited(_drainNoteSyncQueue());
+    }
+  }
+
+  Future<void> _drainNoteSyncQueue() async {
+    if (_isDrainingNoteSyncQueue) return;
+    _isDrainingNoteSyncQueue = true;
+    try {
+      while (_noteSyncQueue.isNotEmpty && _isSyncEnabled) {
+        final noteId = _noteSyncQueue.removeAt(0);
+        _queuedNoteIds.remove(noteId);
+        final note = _findNoteById(noteId);
+        if (note == null) continue;
+        try {
+          await broadcastNoteUpserted(note);
+        } catch (e) {
+          debugPrint('[FamilySyncController] Erro ao enviar nota $noteId na fila: $e');
+        }
+        // Cede tempo ao event loop da UI entre notas para evitar congelamento e pico de RAM
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    } finally {
+      _isDrainingNoteSyncQueue = false;
+    }
   }
 
   final ConnotesNativeBridge bridge = ConnotesNativeBridge.instance;
@@ -85,10 +235,86 @@ class FamilySyncController extends ChangeNotifier {
   List<SyncDeviceModel> get familyMembers => _familyMembers;
 
   Set<String> _currentlyOnlinePeerIds = {};
+  Set<String> get onlineLanPeerIds => Set.unmodifiable(_currentlyOnlinePeerIds);
   DateTime? _lastSyncAllNotesTime;
+  DateTime? _lastSyncedAt;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
   final Map<String, DateTime> _lastPeerSyncTrigger = {};
 
-  int _localLogicalCounter = 0;
+  SyncPreferences _preferences = const SyncPreferences();
+  SyncPreferences get preferences => _preferences;
+
+  SyncHlcClock? _hlcClock;
+
+  void _syncTransportCryptoMode() {
+    final bool needsInterop = !bridge.isSyncSymbolsAvailable ||
+        (_passportData?['members'] as List<dynamic>? ?? []).any((m) =>
+            m is Map && m['crypto_mode'] == 'cn1');
+    transport.preferInteroperableEnvelope = needsInterop;
+  }
+
+  String get activeCryptoModeLabel =>
+      transport.preferInteroperableEnvelope ? 'CN1 Interop (HMAC-SHA256)' : 'ChaCha20-Poly1305 + LZ4';
+
+  /// Atualiza e persiste as preferências de sincronização
+  Future<void> updatePreferences(SyncPreferences updated) async {
+    _preferences = updated;
+    await _savePreferences();
+    notifyListeners();
+  }
+
+  Future<void> _savePreferences() async {
+    final wsPath = _workspacePath ?? WorkspaceStorageService.instance.workspacePath;
+    final syncDir = Directory(p.join(wsPath, '.sync'));
+    if (!syncDir.existsSync()) {
+      await syncDir.create(recursive: true);
+    }
+    final prefsFile = File(p.join(syncDir.path, 'sync_prefs.json'));
+    await prefsFile.writeAsString(jsonEncode(_preferences.toJson()), flush: true);
+  }
+
+  /// Dispara sincronização manual imediata e atualiza telemetria
+  Future<void> triggerManualSync() async {
+    if (!_isSyncEnabled) return;
+    _updateProgress(_syncProgress.copyWith(clearError: true));
+    await transport.nostrTransport.refreshSubscriptions();
+    await outbox.flush((op) => transport.broadcastOperation(op));
+    broadcastPresence();
+    requestSyncCatchUp();
+    await syncAllNotesWithFamily();
+    _lastSyncedAt = DateTime.now();
+    _updateProgress(_syncProgress.copyWith(isSyncing: false, clearError: true));
+  }
+
+  /// Renomeia o dispositivo local e propaga a alteração na família
+  Future<void> renameCurrentDevice(String newName) async {
+    final clean = newName.trim();
+    if (clean.isEmpty || _identityData == null) return;
+    _identityData = {
+      ..._identityData!,
+      'device_name': clean,
+    };
+    if (_passportData != null && deviceId != null) {
+      final members = List<Map<String, dynamic>>.from(
+        (_passportData!['members'] as List<dynamic>? ?? [])
+            .map((m) => Map<String, dynamic>.from(m as Map)),
+      );
+      final idx = members.indexWhere((m) => m['device_id'] == deviceId);
+      if (idx >= 0) {
+        members[idx] = {...members[idx], 'device_name': clean};
+      }
+      _passportData = {
+        ..._passportData!,
+        'members': members,
+      };
+    }
+    await _saveSyncState();
+    _parseFamilyMembers();
+    if (_isSyncEnabled) {
+      broadcastPresence();
+    }
+    notifyListeners();
+  }
 
   // Batching de traços para reduzir tráfego em relays Nostr
   final Map<String, List<Map<String, dynamic>>> _pendingStrokeBatchByNote = {};
@@ -193,6 +419,35 @@ class FamilySyncController extends ChangeNotifier {
       } catch (_) {}
     }
 
+    final deletedNotesFile = File(p.join(syncDir.path, 'deleted_notes.json'));
+    if (deletedNotesFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(await deletedNotesFile.readAsString());
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            if (v is num) _deletedNotes[k.toString()] = v.toInt();
+          });
+        }
+      } catch (_) {}
+    }
+
+    await outbox.init(workspacePath);
+
+    final prefsFile = File(p.join(syncDir.path, 'sync_prefs.json'));
+    if (prefsFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(await prefsFile.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          _preferences = SyncPreferences.fromJson(decoded);
+        }
+      } catch (_) {}
+    }
+
+    if (deviceId != null) {
+      _hlcClock = SyncHlcClock(nodeId: deriveStableNodeId(deviceId!));
+    }
+    _syncTransportCryptoMode();
+
     // Escuta operações recebidas da rede antes de iniciar os sockets
     transport.addOperationListener(_handleIncomingOperation);
     transport.addPeersListener((peers) {
@@ -221,25 +476,53 @@ class FamilySyncController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Cria uma nova família de dispositivos tendo este nó como fundador
+  /// Cria uma nova família de dispositivos tendo este nó como fundador (mesma identidade!)
   Future<bool> createNewFamily({required String deviceName}) async {
     debugPrint('[FamilySyncController] createNewFamily iniciado para: $deviceName');
-    final identity = bridge.syncInitDevice(deviceName);
-    if (identity == null) {
-      debugPrint('[FamilySyncController] Erro: bridge.syncInitDevice retornou null. Símbolos nativos disponíveis: ${bridge.isSyncSymbolsAvailable}');
-      return false;
-    }
-    _identityData = identity;
-
     final passport = bridge.syncCreateFamily(deviceName);
     if (passport == null) {
       debugPrint('[FamilySyncController] Erro: bridge.syncCreateFamily retornou null.');
       return false;
     }
-    _passportData = passport;
+
+    // Reutiliza a mesma DeviceIdentity criada junto com o FamilyPassport (corrige SEC-07)
+    Map<String, dynamic>? identity;
+    if (passport['identity'] is Map) {
+      identity = Map<String, dynamic>.from(passport['identity'] as Map);
+    } else {
+      identity = bridge.syncInitDevice(deviceName);
+    }
+    if (identity == null) {
+      debugPrint('[FamilySyncController] Erro: identidade do dispositivo nula.');
+      return false;
+    }
+    _identityData = identity;
+    _hlcClock = SyncHlcClock(nodeId: deriveStableNodeId(identity['device_id'] as String));
+
+    final cleanPassport = Map<String, dynamic>.from(passport)..remove('identity');
+    final members = List<Map<String, dynamic>>.from(
+      (cleanPassport['members'] as List<dynamic>? ?? [])
+          .map((m) => Map<String, dynamic>.from(m as Map)),
+    );
+    final cryptoMode = bridge.isSyncSymbolsAvailable ? 'chacha20' : 'cn1';
+    if (members.isNotEmpty) {
+      members[0] = {
+        ...members[0],
+        'device_id': identity['device_id'],
+        'device_name': deviceName,
+        'ed25519_public_hex': identity['ed25519_public_hex'] ?? members[0]['ed25519_public_hex'] ?? '',
+        if (identity['x25519_public_hex'] != null) 'x25519_public_hex': identity['x25519_public_hex'],
+        'crypto_mode': cryptoMode,
+      };
+    }
+    _passportData = {
+      ...cleanPassport,
+      'members': members,
+    };
 
     await _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
 
     _isSyncEnabled = true;
     try {
@@ -247,6 +530,7 @@ class FamilySyncController extends ChangeNotifier {
     } catch (e) {
       debugPrint('[FamilySyncController] Aviso ao iniciar transporte em createNewFamily: $e');
     }
+    _lastSyncedAt = DateTime.now();
     notifyListeners();
     debugPrint('[FamilySyncController] Família criada com sucesso! FamilyId: $familyId');
     return true;
@@ -260,6 +544,7 @@ class FamilySyncController extends ChangeNotifier {
     final identity = bridge.syncInitDevice(deviceName);
     if (identity == null) return false;
     _identityData = identity;
+    _hlcClock = SyncHlcClock(nodeId: deriveStableNodeId(identity['device_id'] as String));
 
     final formFactor = Platform.isAndroid
         ? 'smartphone'
@@ -272,6 +557,8 @@ class FamilySyncController extends ChangeNotifier {
       'transport_type': 'lan',
       'added_at_epoch': (passportJson['family_epoch'] as num?)?.toInt() ?? 1,
       'ed25519_public_hex': identity['ed25519_public_hex'] ?? '',
+      if (identity['x25519_public_hex'] != null) 'x25519_public_hex': identity['x25519_public_hex'],
+      'crypto_mode': bridge.isSyncSymbolsAvailable ? 'chacha20' : 'cn1',
     };
 
     final members = List<Map<String, dynamic>>.from(
@@ -292,6 +579,7 @@ class FamilySyncController extends ChangeNotifier {
 
     await _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
 
     _isSyncEnabled = true;
     try {
@@ -332,6 +620,9 @@ class FamilySyncController extends ChangeNotifier {
       'transport_type': 'lan',
       'added_at_epoch': familyEpoch,
       'ed25519_public_hex': _identityData!['ed25519_public_hex'] ?? '',
+      if (_identityData!['x25519_public_hex'] != null)
+        'x25519_public_hex': _identityData!['x25519_public_hex'],
+      'crypto_mode': bridge.isSyncSymbolsAvailable ? 'chacha20' : 'cn1',
       'tcp_port': transport.lanTransport.tcpPort,
     };
   }
@@ -364,6 +655,7 @@ class FamilySyncController extends ChangeNotifier {
 
     await _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
 
     if (peerAddress != null) {
       final tcpPort = (memberMap['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
@@ -397,9 +689,9 @@ class FamilySyncController extends ChangeNotifier {
     ));
   }
 
-  /// Transmite chaves de API de IA configuradas para outros membros da família
+  /// Transmite chaves de API de IA configuradas somente se o usuário ativou o opt-in `syncAiKeys`
   void broadcastAiKeys() {
-    if (!_isSyncEnabled) return;
+    if (!_isSyncEnabled || !_preferences.syncAiKeys) return;
     final s = SettingsService.instance.currentSettings;
     final hasAnyKey = s.geminiApiKey.isNotEmpty ||
         s.openAiApiKey.isNotEmpty ||
@@ -425,16 +717,252 @@ class FamilySyncController extends ChangeNotifier {
     ));
   }
 
-  /// Transmite todas as notas locais completas para os membros da família de forma assíncrona não-bloqueante
+  /// Transmite a criação ou atualização de metadados de um caderno (cor, ícone, fixado, caminho relativo)
+  void broadcastNotebookUpserted(NotebookFolder folder) {
+    if (!_isSyncEnabled) return;
+    final relativeFolder = WorkspaceStorageService.instance
+        .getRelativeNotebookFolder('${folder.folderPath}/.placeholder');
+    if (relativeFolder == null || relativeFolder.isEmpty) return;
+
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'notebookUpserted',
+      noteId: '__notebook__',
+      payload: {
+        'relative_folder': relativeFolder,
+        'name': folder.name,
+        'color': folder.color.toARGB32(),
+        'icon': folder.iconKey,
+        'is_pinned': folder.isPinned,
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Transmite a exclusão de um caderno para os demais dispositivos da família
+  void broadcastNotebookDeleted(String relativeFolder) {
+    if (!_isSyncEnabled || relativeFolder.trim().isEmpty) return;
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'notebookRemoved',
+      noteId: '__notebook__',
+      payload: {
+        'relative_folder': relativeFolder.trim(),
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Transmite toda a árvore de cadernos locais (incluindo subcadernos)
+  Future<void> broadcastAllNotebooks() async {
+    if (!_isSyncEnabled) return;
+    void walk(List<NotebookFolder> folders) {
+      for (final f in folders) {
+        broadcastNotebookUpserted(f);
+        if (f.subFolders.isNotEmpty) {
+          walk(f.subFolders);
+        }
+      }
+    }
+
+    walk(WorkspaceStorageService.instance.notebooks);
+  }
+
+  /// Transmite a exclusão de uma nota (tombstone persistente) para impedir ressurreição em syncSummary
+  void broadcastNoteDeleted(String noteId) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _deletedNotes[noteId] = nowMs;
+    _persistDeletedNotes();
+    if (!_isSyncEnabled) return;
+    unawaited(_broadcastReliable(SyncOperationModel(
+      type: 'noteDeleted',
+      noteId: noteId,
+      payload: {
+        'note_id': noteId,
+        'deleted_at_ms': nowMs,
+      },
+      hlc: _generateLocalHlc(),
+    )));
+  }
+
+  /// Transmite a movimentação de uma nota entre cadernos (ou para a raiz se [targetRelativeFolder] for null)
+  void broadcastNoteMoved(NoteDocument note, String? targetRelativeFolder) {
+    if (!_isSyncEnabled) return;
+    unawaited(_broadcastReliable(SyncOperationModel(
+      type: 'noteMoved',
+      noteId: note.id,
+      payload: {
+        'note_id': note.id,
+        'title': note.title,
+        if (targetRelativeFolder != null && targetRelativeFolder.isNotEmpty)
+          'relative_folder': targetRelativeFolder,
+      },
+      hlc: _generateLocalHlc(),
+    )));
+  }
+
+  /// Transmite os slots de caneta se `syncPenSlots` estiver habilitado
+  void broadcastPenSlotsIfAllowed(List<Map<String, dynamic>> slots) {
+    if (!_isSyncEnabled || !_preferences.syncPenSlots) return;
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'penSlotsUpdated',
+      noteId: '__prefs__',
+      payload: {'slots': slots},
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Transmite o histórico de IA de uma nota se `syncAiHistory` estiver habilitado
+  void broadcastAiHistoryIfAllowed(NoteDocument note) {
+    if (!_isSyncEnabled || !_preferences.syncAiHistory) return;
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'aiHistoryUpdated',
+      noteId: note.id,
+      payload: {
+        'note_id': note.id,
+        'messages': note.aiChatHistory.map((m) => m.toJson()).toList(),
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  /// Callback opcional para aplicar slots de caneta recebidos remotamente
+  void Function(List<Map<String, dynamic>> slots)? onRemotePenSlotsUpdated;
+
+  /// Callback opcional para atualizar a UI aberta quando metadados (pauta/gridSpacing/título) chegam remotamente
+  void Function(NoteDocument note)? onRemoteNoteMetaUpdated;
+
+  final Map<String, Timer> _pendingMetaUpdateTimers = {};
+
+  /// Transmite metadados leves da nota (pauta, gridSpacing, título, favorita, tags, tema, resumo IA)
+  /// sem precisar reenviar todos os traços.
+  void broadcastNoteMetaUpdated(NoteDocument note) {
+    if (!_isSyncEnabled) return;
+    _pendingMetaUpdateTimers[note.id]?.cancel();
+    _pendingMetaUpdateTimers[note.id] = Timer(const Duration(milliseconds: 150), () {
+      _pendingMetaUpdateTimers.remove(note.id);
+      if (!_isSyncEnabled) return;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final effectiveMs = note.updatedAt.millisecondsSinceEpoch > nowMs
+          ? note.updatedAt.millisecondsSinceEpoch
+          : nowMs;
+      note.updatedAt = DateTime.fromMillisecondsSinceEpoch(effectiveMs);
+      unawaited(_broadcastReliable(SyncOperationModel(
+        type: 'noteMetaUpdated',
+        noteId: note.id,
+        payload: {
+          'note_id': note.id,
+          'title': note.title,
+          'background_type': note.backgroundType.name,
+          'grid_spacing': note.gridSpacing,
+          'is_favorite': note.isFavorite,
+          'tags': note.tags,
+          'theme_id': note.themeId,
+          'ai_summary': note.aiSummary,
+          'summary_updated_at': note.summaryUpdatedAt?.toIso8601String(),
+          if (note.splitMediaState != null)
+            'split_media_state': note.splitMediaState!.toJson(),
+          'updated_at_ms': effectiveMs,
+        },
+        hlc: _generateLocalHlc(),
+      )));
+    });
+  }
+
+  /// Transmite a restauração de uma nota da Lixeira (limpando tombstone nos demais dispositivos)
+  void broadcastNoteRestored(NoteDocument note, String? relativeFolder) {
+    _deletedNotes.remove(note.id);
+    _persistDeletedNotes();
+    if (!_isSyncEnabled) return;
+    unawaited(_broadcastReliable(SyncOperationModel(
+      type: 'noteRestored',
+      noteId: note.id,
+      payload: {
+        'note_id': note.id,
+        'title': note.title,
+        if (relativeFolder != null && relativeFolder.isNotEmpty)
+          'relative_folder': relativeFolder,
+        'restored_at_ms': DateTime.now().millisecondsSinceEpoch,
+      },
+      hlc: _generateLocalHlc(),
+    )));
+  }
+
+  /// Transmite o aninhamento de uma subnota sob uma nota pai
+  void broadcastSubnoteNested(String childNoteId, String parentNoteId) {
+    if (!_isSyncEnabled) return;
+    unawaited(_broadcastReliable(SyncOperationModel(
+      type: 'subnoteNested',
+      noteId: childNoteId,
+      payload: {
+        'child_note_id': childNoteId,
+        'parent_note_id': parentNoteId,
+      },
+      hlc: _generateLocalHlc(),
+    )));
+  }
+
+  /// Transmite a promoção de uma subnota para nota autônoma
+  void broadcastSubnotePromoted(String subnoteId, String? relativeFolder) {
+    if (!_isSyncEnabled) return;
+    unawaited(_broadcastReliable(SyncOperationModel(
+      type: 'subnotePromoted',
+      noteId: subnoteId,
+      payload: {
+        'subnote_id': subnoteId,
+        if (relativeFolder != null && relativeFolder.isNotEmpty)
+          'relative_folder': relativeFolder,
+      },
+      hlc: _generateLocalHlc(),
+    )));
+  }
+
+  /// Transmite todas as notas locais completas (e cadernos) para os membros da família
   Future<void> syncAllNotesWithFamily() async {
     if (!_isSyncEnabled || _isSyncingAllNotes) return;
     _isSyncingAllNotes = true;
     try {
+      final allNotebooks = <NotebookFolder>[];
+      void collectNb(List<NotebookFolder> folders) {
+        for (final f in folders) {
+          allNotebooks.add(f);
+          if (f.subFolders.isNotEmpty) collectNb(f.subFolders);
+        }
+      }
+
+      collectNb(WorkspaceStorageService.instance.notebooks);
       final allNotes = List<NoteDocument>.from(WorkspaceStorageService.instance.allNotes);
+
+      _updateProgress(SyncProgressState(
+        isSyncing: true,
+        sentNotes: 0,
+        totalNotes: allNotes.length,
+        sentNotebooks: 0,
+        totalNotebooks: allNotebooks.length,
+        pendingOutboxCount: outbox.pendingCount,
+      ));
+
+      int sentNb = 0;
+      for (final nb in allNotebooks) {
+        broadcastNotebookUpserted(nb);
+        sentNb++;
+        _updateProgress(_syncProgress.copyWith(sentNotebooks: sentNb));
+      }
+
+      int sentN = 0;
+      final noteDelayMs = (Platform.isAndroid || Platform.isIOS) ? 120 : 60;
       for (final note in allNotes) {
         await broadcastNoteUpserted(note);
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        sentN++;
+        _updateProgress(_syncProgress.copyWith(sentNotes: sentN));
+        await Future<void>.delayed(Duration(milliseconds: noteDelayMs));
       }
+
+      _lastSyncedAt = DateTime.now();
+      _updateProgress(_syncProgress.copyWith(
+        isSyncing: false,
+        sentNotes: sentN,
+        sentNotebooks: sentNb,
+        clearError: true,
+      ));
     } finally {
       _isSyncingAllNotes = false;
     }
@@ -449,6 +977,29 @@ class FamilySyncController extends ChangeNotifier {
     return map;
   }
 
+  /// Retorna hashes estruturais leves por nota para anti-entropy independente do relógio local
+  Map<String, String> getNotesContentHashes() {
+    final map = <String, String>{};
+    for (final note in WorkspaceStorageService.instance.allNotes) {
+      if (note.isContentLoaded) {
+        map[note.id] = note.computeSyncContentHash();
+      }
+    }
+    return map;
+  }
+
+  /// Retorna o mapa de {noteId: relativeFolder} das notas que pertencem a cadernos
+  Map<String, String> getNotesFolders() {
+    final map = <String, String>{};
+    for (final note in WorkspaceStorageService.instance.allNotes) {
+      final rel = WorkspaceStorageService.instance.getRelativeNotebookFolder(note.filePath);
+      if (rel != null && rel.isNotEmpty) {
+        map[note.id] = rel;
+      }
+    }
+    return map;
+  }
+
   /// Dispara uma solicitação broadcast na família com o sumário leve de notas locais
   void requestSyncCatchUp() {
     if (!_isSyncEnabled || deviceId == null) return;
@@ -459,6 +1010,9 @@ class FamilySyncController extends ChangeNotifier {
         'requesting_device_id': deviceId!,
         'requesting_device_name': deviceName ?? 'Dispositivo',
         'notes': getNotesSummary(),
+        'note_hashes': getNotesContentHashes(),
+        'note_folders': getNotesFolders(),
+        'deleted_notes': _deletedNotes,
         'timestamp': DateTime.now().millisecondsSinceEpoch,
       },
       hlc: _generateLocalHlc(),
@@ -518,35 +1072,58 @@ class FamilySyncController extends ChangeNotifier {
     requestSyncCatchUp();
   }
 
-  /// Revoga o acesso de um dispositivo da família, propaga na rede e incrementa a época criptográfica
+  /// Revoga o acesso de um dispositivo da família com rotação REAL de chave (CSPRNG 256-bit)
+  /// e encapsulamento X25519 para os membros restantes.
   Future<void> revokeMember(String targetDeviceId) async {
     if (_passportData == null || targetDeviceId == deviceId) return;
 
     final nextEpoch = familyEpoch + 1;
+    final rng = Random.secure();
+    final newKeyBytes = List<int>.generate(32, (_) => rng.nextInt(256));
+    final newFamilyKeyHex = newKeyBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
-    // 1. Notifica os demais membros (e o próprio alvo) antes de desconectá-lo
-    if (_isSyncEnabled) {
-      transport.broadcastOperation(SyncOperationModel(
-        type: 'memberRevoked',
-        noteId: '__family__',
-        payload: {
-          'revoked_device_id': targetDeviceId,
-          'family_epoch': nextEpoch,
-        },
-        hlc: _generateLocalHlc(),
-      ));
-    }
-
-    // 2. Remove da lista do passaporte e da tabela de roteamento LAN
     final members = List<Map<String, dynamic>>.from(
       (_passportData!['members'] as List<dynamic>? ?? [])
           .map((m) => Map<String, dynamic>.from(m as Map)),
     );
     members.removeWhere((m) => m['device_id'] == targetDeviceId);
 
+    final myX25519Secret = _identityData?['x25519_secret_hex'] as String?;
+    final myX25519Public = _identityData?['x25519_public_hex'] as String?;
+    final wrappedKeys = <String, String>{};
+    if (myX25519Secret != null && myX25519Secret.isNotEmpty) {
+      for (final m in members) {
+        final mId = m['device_id'] as String?;
+        final mPub = m['x25519_public_hex'] as String?;
+        if (mId == null || mId == deviceId || mPub == null || mPub.isEmpty) continue;
+        final wrapped = bridge.syncWrapKeyForPeer(myX25519Secret, mPub, newFamilyKeyHex);
+        if (wrapped != null && wrapped.isNotEmpty) {
+          wrappedKeys[mId] = wrapped;
+        }
+      }
+    }
+
+    // 1. Notifica os demais membros (e o próprio alvo) na chave antiga antes de rotacionar
+    if (_isSyncEnabled) {
+      await transport.broadcastOperation(SyncOperationModel(
+        type: 'memberRevoked',
+        noteId: '__family__',
+        payload: {
+          'revoked_device_id': targetDeviceId,
+          'family_epoch': nextEpoch,
+          if (myX25519Public != null) 'sender_x25519_public_hex': myX25519Public,
+          if (wrappedKeys.isNotEmpty) 'wrapped_keys': wrappedKeys,
+        },
+        hlc: _generateLocalHlc(),
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+
+    // 2. Rotaciona localmente a chave mestra, remove o membro e reinicia o transporte na NOVA chave
     _passportData = {
       ..._passportData!,
       'family_epoch': nextEpoch,
+      'family_secret_key_hex': newFamilyKeyHex,
       'members': members,
     };
 
@@ -554,6 +1131,10 @@ class FamilySyncController extends ChangeNotifier {
 
     await _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
+    if (_isSyncEnabled) {
+      await _startTransport();
+    }
     notifyListeners();
   }
 
@@ -579,17 +1160,11 @@ class FamilySyncController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Gera um carimbo HLC para uma nova operação local
+  /// Gera um carimbo HLC causal monotônico para uma nova operação local
   SyncHlcModel _generateLocalHlc() {
-    final physicalMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    _localLogicalCounter++;
-    final nodeNumeric = (deviceId?.hashCode ?? 1).abs();
-
-    return SyncHlcModel(
-      physicalMs: physicalMs,
-      logicalCounter: _localLogicalCounter,
-      nodeId: nodeNumeric,
-    );
+    final nodeNumeric = deriveStableNodeId(deviceId ?? 'local');
+    _hlcClock ??= SyncHlcClock(nodeId: nodeNumeric);
+    return _hlcClock!.send();
   }
 
   /// Intercepta a conclusão de comandos na UI e transmite como diff CRDT
@@ -676,7 +1251,7 @@ class FamilySyncController extends ChangeNotifier {
           noteId: note.id,
           payload: {
             'note_title': note.title,
-            'stroke': s.toJson(),
+            'stroke': s.toSyncJson(),
           },
           hlc: _generateLocalHlc(),
         ));
@@ -804,8 +1379,14 @@ class FamilySyncController extends ChangeNotifier {
   /// Transmite a criação ou atualização de metadados e conteúdo completo de uma nota, ingerindo anexos no CAS
   Future<void> broadcastNoteUpserted(NoteDocument note) async {
     if (!_isSyncEnabled) return;
-    if (transport.activeLanPeers.isEmpty && note.strokes.length > 150) {
-      return;
+
+    // Garante que notas carregadas apenas como stub do índice tenham seu conteúdo completo hidratado antes do envio
+    if (!note.isContentLoaded) {
+      try {
+        await WorkspaceStorageService.instance.ensureNoteLoaded(note);
+      } catch (e) {
+        debugPrint('[FamilySyncController] Aviso ao hidratar nota ${note.id} antes de broadcast: $e');
+      }
     }
 
     bool updatedCards = false;
@@ -849,6 +1430,7 @@ class FamilySyncController extends ChangeNotifier {
       WorkspaceStorageService.instance.scheduleAutoSave(note);
     }
 
+    final relativeFolder = WorkspaceStorageService.instance.getRelativeNotebookFolder(note.filePath);
     final hlc = _generateLocalHlc();
     final op = SyncOperationModel(
       type: 'noteUpserted',
@@ -856,11 +1438,15 @@ class FamilySyncController extends ChangeNotifier {
       payload: {
         'id': note.id,
         'title': note.title,
-        'doc': note.toCnCanvasMap(),
+        if (relativeFolder != null && relativeFolder.isNotEmpty) 'relative_folder': relativeFolder,
+        'doc': note.toCnCanvasMap(includeHistory: false),
       },
       hlc: hlc,
     );
-    transport.broadcastOperation(op);
+    final ok = await _broadcastReliable(op);
+    if (ok) {
+      await outbox.pruneForNote(note.id);
+    }
 
     for (final manifestPayload in manifestsToBroadcast) {
       transport.broadcastOperation(SyncOperationModel(
@@ -872,10 +1458,20 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
-  /// Solicita a outros dispositivos da família os bytes de um anexo CAS ausente localmente
-  Future<void> requestMissingBlob(String blobHash, String cardId) async {
-    if (!_isSyncEnabled || blobHash.isEmpty) return;
+  /// Solicita a outros dispositivos da família os bytes de um anexo CAS ausente localmente.
+  /// Use [force] = true quando o usuário acionar o download manualmente no mobile.
+  Future<void> requestMissingBlob(String blobHash, String cardId, {int sizeBytes = 0, bool force = false}) async {
+    if (!_isSyncEnabled || !BlobCasService.isValidBlobHash(blobHash)) return;
     if (BlobCasService.instance.hasBlob(blobHash)) return;
+
+    final isMobile = Platform.isAndroid || Platform.isIOS;
+    if (!force &&
+        isMobile &&
+        !_preferences.downloadLargeBlobsMobile &&
+        sizeBytes > 2 * 1024 * 1024) {
+      debugPrint('[FamilySyncController] Download automático de anexo grande ($sizeBytes B) adiado pela política mobile.');
+      return;
+    }
 
     transport.broadcastOperation(SyncOperationModel(
       type: 'blobRequest',
@@ -923,6 +1519,11 @@ class FamilySyncController extends ChangeNotifier {
 
   /// Trata operações recebidas de outros dispositivos da família
   void _handleIncomingOperation(SyncOperationModel op) {
+    final nodeNumeric = deriveStableNodeId(deviceId ?? 'local');
+    _hlcClock ??= SyncHlcClock(nodeId: nodeNumeric);
+    _hlcClock!.recv(op.hlc);
+    _lastSyncedAt = DateTime.now();
+
     switch (op.type) {
       case 'memberJoined':
       case 'presence':
@@ -944,7 +1545,46 @@ class FamilySyncController extends ChangeNotifier {
         _applyRemoteBlobChunk(op);
         break;
       case 'noteUpserted':
-        _applyRemoteNoteUpserted(op);
+        _enqueueIncomingNote(op);
+        break;
+      case 'noteMetaUpdated':
+        _applyRemoteNoteMetaUpdated(op);
+        break;
+      case 'noteRestored':
+        _applyRemoteNoteRestored(op);
+        break;
+      case 'subnoteNested':
+        _applyRemoteSubnoteNested(op);
+        break;
+      case 'subnotePromoted':
+        _applyRemoteSubnotePromoted(op);
+        break;
+      case 'noteDeleted':
+        _applyRemoteNoteDeleted(op);
+        break;
+      case 'noteMoved':
+        _applyRemoteNoteMoved(op);
+        break;
+      case 'notebookUpserted':
+        _applyRemoteNotebookUpserted(op);
+        break;
+      case 'notebookRemoved':
+        _applyRemoteNotebookRemoved(op);
+        break;
+      case 'penSlotsUpdated':
+        if (_preferences.syncPenSlots) {
+          final rawSlots = op.payload['slots'];
+          if (rawSlots is List && onRemotePenSlotsUpdated != null) {
+            onRemotePenSlotsUpdated!(
+              rawSlots.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList(),
+            );
+          }
+        }
+        break;
+      case 'aiHistoryUpdated':
+        if (_preferences.syncAiHistory) {
+          _applyRemoteAiHistoryUpdated(op);
+        }
         break;
       case 'strokeAdded':
         final addedId = op.payload['stroke'] is Map
@@ -1011,25 +1651,78 @@ class FamilySyncController extends ChangeNotifier {
     final requestingId = op.payload['requesting_device_id'] as String?;
     if (requestingId == null || requestingId == deviceId) return;
 
+    // Garante que a estrutura de cadernos também seja replicada ao responder ao sumário
+    unawaited(broadcastAllNotebooks());
+
     final remoteNotes = (op.payload['notes'] as Map<String, dynamic>?) ?? {};
+    final remoteHashes = (op.payload['note_hashes'] as Map<String, dynamic>?) ?? {};
+    final remoteFolders = (op.payload['note_folders'] as Map<String, dynamic>?) ?? {};
+    final remoteDeleted = (op.payload['deleted_notes'] as Map<String, dynamic>?) ?? {};
+
+    // Reconcilia sequencialmente notas locais que estão na raiz mas pertencem a um caderno no par
+    final pendingMoves = <(NoteDocument, String)>[];
+    for (final entry in remoteFolders.entries) {
+      final targetRel = entry.value?.toString().trim() ?? '';
+      if (targetRel.isEmpty) continue;
+      final existing = _findNoteById(entry.key);
+      if (existing == null) continue;
+      final localRel = WorkspaceStorageService.instance.getRelativeNotebookFolder(existing.filePath);
+      if (localRel == null || localRel.isEmpty) {
+        pendingMoves.add((existing, targetRel));
+      }
+    }
+    if (pendingMoves.isNotEmpty) {
+      unawaited(() async {
+        for (final pair in pendingMoves) {
+          try {
+            await WorkspaceStorageService.instance.ensureSyncedNotebookExists(pair.$2);
+            await WorkspaceStorageService.instance.moveNoteToNotebook(
+              pair.$1,
+              pair.$2,
+              broadcastSync: false,
+            );
+            debugPrint('[FamilySyncController] Nota "${pair.$1.title}" realocada da raiz para "${pair.$2}" via syncSummary.');
+          } catch (_) {}
+        }
+      }());
+    }
+    for (final entry in remoteDeleted.entries) {
+      final delTs = (entry.value as num?)?.toInt() ?? 0;
+      if (delTs > (_deletedNotes[entry.key] ?? 0)) {
+        _deletedNotes[entry.key] = delTs;
+        final existing = _findNoteById(entry.key);
+        if (existing != null && existing.updatedAt.millisecondsSinceEpoch <= delTs) {
+          unawaited(WorkspaceStorageService.instance.moveToTrash(existing, broadcastSync: false));
+        }
+      }
+    }
+    _persistDeletedNotes();
+
     final localNotes = WorkspaceStorageService.instance.allNotes;
     final localSummary = <String, int>{};
 
-    // 1. Envia para o par apenas as notas locais que forem mais recentes do que o par possui
+    // 1. Envia para o par apenas as notas locais que forem mais recentes ou divergirem no content_hash
     for (final note in localNotes) {
-      localSummary[note.id] = note.updatedAt.millisecondsSinceEpoch;
+      final localTs = note.updatedAt.millisecondsSinceEpoch;
+      localSummary[note.id] = localTs;
+      final delTs = _deletedNotes[note.id];
+      if (delTs != null && localTs <= delTs) continue;
       final remoteTs = (remoteNotes[note.id] as num?)?.toInt();
-      if (remoteTs == null || note.updatedAt.millisecondsSinceEpoch > remoteTs) {
-        // O par está desatualizado nesta nota (ou não a possui). Envia a nota atualizada!
-        unawaited(broadcastNoteUpserted(note));
+      final remoteHash = remoteHashes[note.id] as String?;
+      final localHash = note.isContentLoaded ? note.computeSyncContentHash() : null;
+      final hashMismatch = remoteHash != null && localHash != null && remoteHash != localHash;
+      if (remoteTs == null || localTs > remoteTs || hashMismatch) {
+        _enqueueNoteSync(note.id);
       }
     }
 
-    // 2. Verifica se o par possui notas mais recentes que não temos ou que estão desatualizadas aqui
+    // 2. Verifica se o par possui notas mais recentes ou divergentes que não temos aqui
     final missingOrOutdatedNoteIds = <String>[];
     for (final entry in remoteNotes.entries) {
       final remoteNoteId = entry.key;
       final remoteTs = (entry.value as num?)?.toInt() ?? 0;
+      final delTs = _deletedNotes[remoteNoteId];
+      if (delTs != null && remoteTs <= delTs) continue;
       final localTs = localSummary[remoteNoteId];
       if (localTs == null || remoteTs > localTs) {
         missingOrOutdatedNoteIds.add(remoteNoteId);
@@ -1055,10 +1748,7 @@ class FamilySyncController extends ChangeNotifier {
 
     final requestedIds = (op.payload['note_ids'] as List<dynamic>?)?.cast<String>() ?? [];
     for (final id in requestedIds) {
-      final note = _findNoteById(id);
-      if (note != null) {
-        unawaited(broadcastNoteUpserted(note));
-      }
+      _enqueueNoteSync(id);
     }
   }
 
@@ -1079,19 +1769,41 @@ class FamilySyncController extends ChangeNotifier {
     members.removeWhere((m) => m['device_id'] == revokedId);
 
     final remoteEpoch = (op.payload['family_epoch'] as num?)?.toInt() ?? (familyEpoch + 1);
+    String? rotatedKeyHex;
+    final wrappedKeys = op.payload['wrapped_keys'];
+    final senderPub = op.payload['sender_x25519_public_hex'] as String?;
+    final mySecret = _identityData?['x25519_secret_hex'] as String?;
+    if (wrappedKeys is Map &&
+        deviceId != null &&
+        senderPub != null &&
+        senderPub.isNotEmpty &&
+        mySecret != null &&
+        mySecret.isNotEmpty) {
+      final myWrapped = wrappedKeys[deviceId] as String?;
+      if (myWrapped != null && myWrapped.isNotEmpty) {
+        rotatedKeyHex = bridge.syncUnwrapKeyFromPeer(mySecret, senderPub, myWrapped);
+      }
+    }
+
     _passportData = {
       ..._passportData!,
       'family_epoch': remoteEpoch > familyEpoch ? remoteEpoch : familyEpoch,
+      if (rotatedKeyHex != null && rotatedKeyHex.isNotEmpty) 'family_secret_key_hex': rotatedKeyHex,
       'members': members,
     };
 
     transport.lanTransport.removePeer(revokedId);
     _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
+    if (rotatedKeyHex != null && rotatedKeyHex.isNotEmpty && _isSyncEnabled) {
+      unawaited(_startTransport());
+    }
     notifyListeners();
   }
 
   void _applyRemoteAiKeysShared(SyncOperationModel op) {
+    if (!_preferences.syncAiKeys) return;
     final current = SettingsService.instance.currentSettings;
     final remoteGemini = (op.payload['gemini_api_key'] as String?)?.trim() ?? '';
     final remoteOpenAi = (op.payload['openai_api_key'] as String?)?.trim() ?? '';
@@ -1147,23 +1859,26 @@ class FamilySyncController extends ChangeNotifier {
   void _applyRemoteBlobManifest(SyncOperationModel op) {
     final blobHash = op.payload['blob_hash'] as String?;
     final cardId = op.payload['card_id'] as String? ?? '';
-    if (blobHash == null || blobHash.isEmpty) return;
+    final sizeBytes = (op.payload['size_bytes'] as num?)?.toInt() ?? 0;
+    if (blobHash == null || !BlobCasService.isValidBlobHash(blobHash)) return;
 
     if (!BlobCasService.instance.hasBlob(blobHash)) {
-      requestMissingBlob(blobHash, cardId);
+      requestMissingBlob(blobHash, cardId, sizeBytes: sizeBytes);
     }
   }
 
   Future<void> _applyRemoteBlobRequest(SyncOperationModel op) async {
     final blobHash = op.payload['blob_hash'] as String?;
-    if (blobHash == null || blobHash.isEmpty) return;
+    if (blobHash == null || !BlobCasService.isValidBlobHash(blobHash)) return;
 
     final file = BlobCasService.instance.getBlobFile(blobHash);
     if (file == null || !file.existsSync()) return;
 
     try {
       final bytes = await file.readAsBytes();
-      const chunkSize = 48 * 1024;
+      final manifest = BlobCasService.instance.getManifest(blobHash, sizeBytes: bytes.length);
+      // 48 KB em LAN direta; 20 KB em relays Nostr para respeitar limite NIP-01 (64 KB após Base64 + selagem)
+      final chunkSize = transport.activeLanPeers.isNotEmpty ? 48 * 1024 : 20 * 1024;
       final totalChunks = (bytes.length / chunkSize).ceil();
       final effectiveChunks = totalChunks > 0 ? totalChunks : 1;
 
@@ -1177,6 +1892,7 @@ class FamilySyncController extends ChangeNotifier {
           noteId: '__blob__',
           payload: {
             'blob_hash': blobHash,
+            'hash_alg': manifest.hashAlg,
             'chunk_index': i,
             'total_chunks': effectiveChunks,
             'data_b64': base64Encode(slice),
@@ -1194,11 +1910,16 @@ class FamilySyncController extends ChangeNotifier {
 
   Future<void> _applyRemoteBlobChunk(SyncOperationModel op) async {
     final blobHash = op.payload['blob_hash'] as String?;
+    final hashAlg = op.payload['hash_alg'] as String? ?? 'blake3';
     final chunkIndex = (op.payload['chunk_index'] as num?)?.toInt();
     final totalChunks = (op.payload['total_chunks'] as num?)?.toInt();
     final dataB64 = op.payload['data_b64'] as String?;
 
-    if (blobHash == null || chunkIndex == null || totalChunks == null || dataB64 == null) {
+    if (blobHash == null ||
+        !BlobCasService.isValidBlobHash(blobHash) ||
+        chunkIndex == null ||
+        totalChunks == null ||
+        dataB64 == null) {
       return;
     }
 
@@ -1209,6 +1930,7 @@ class FamilySyncController extends ChangeNotifier {
         chunkIndex: chunkIndex,
         totalChunks: totalChunks,
         chunkData: Uint8List.fromList(chunkBytes),
+        hashAlg: hashAlg,
       );
 
       if (completed) {
@@ -1246,6 +1968,7 @@ class FamilySyncController extends ChangeNotifier {
     };
     _saveSyncState();
     _parseFamilyMembers();
+    _syncTransportCryptoMode();
 
     // Registra o membro no transporte LAN se tiver informações de rede
     final peerIp = op.payload['ip'] as String?;
@@ -1311,33 +2034,312 @@ class FamilySyncController extends ChangeNotifier {
     }
   }
 
+  Future<void> _applyRemoteNotebookUpserted(SyncOperationModel op) async {
+    final relativeFolder = op.payload['relative_folder'] as String?;
+    if (relativeFolder == null || relativeFolder.trim().isEmpty) return;
+
+    final name = op.payload['name'] as String?;
+    final colorValue = (op.payload['color'] as num?)?.toInt();
+    final iconKey = op.payload['icon'] as String?;
+    final isPinned = op.payload['is_pinned'] as bool?;
+
+    try {
+      await WorkspaceStorageService.instance.ensureSyncedNotebookExists(
+        relativeFolder.trim(),
+        name: name,
+        color: colorValue != null ? Color(colorValue) : null,
+        iconKey: iconKey,
+        isPinned: isPinned,
+      );
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[FamilySyncController] Erro ao aplicar notebookUpserted ($relativeFolder): $e');
+    }
+  }
+
+  Future<void> _applyRemoteNotebookRemoved(SyncOperationModel op) async {
+    final relativeFolder = op.payload['relative_folder'] as String?;
+    if (relativeFolder == null || relativeFolder.trim().isEmpty) return;
+
+    try {
+      await WorkspaceStorageService.instance.removeSyncedNotebookIfEmpty(relativeFolder.trim());
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _applyRemoteNoteMetaUpdated(SyncOperationModel op) {
+    final noteId = op.payload['note_id'] as String? ?? op.noteId;
+    final existing = _findNoteById(noteId);
+    if (existing == null) return;
+
+    final remoteUpdatedMs = (op.payload['updated_at_ms'] as num?)?.toInt() ?? 0;
+    if (remoteUpdatedMs > 0 && remoteUpdatedMs < existing.updatedAt.millisecondsSinceEpoch) {
+      return;
+    }
+
+    bool changed = false;
+    bool bgChanged = false;
+
+    final remoteTitle = op.payload['title'] as String?;
+    if (remoteTitle != null && remoteTitle.isNotEmpty && existing.title != remoteTitle) {
+      WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteTitle);
+      changed = true;
+    }
+
+    final bgName = op.payload['background_type'] as String?;
+    if (bgName != null) {
+      final parsedBg = CanvasBackgroundType.values.where((e) => e.name == bgName).firstOrNull;
+      if (parsedBg != null && existing.backgroundType != parsedBg) {
+        existing.backgroundType = parsedBg;
+        bgChanged = true;
+        changed = true;
+      }
+    }
+
+    if (op.payload.containsKey('grid_spacing')) {
+      final gs = (op.payload['grid_spacing'] as num?)?.toDouble();
+      if (existing.gridSpacing != gs) {
+        existing.gridSpacing = gs;
+        bgChanged = true;
+        changed = true;
+      }
+    }
+
+    if (op.payload.containsKey('is_favorite')) {
+      final fav = op.payload['is_favorite'] as bool?;
+      if (fav != null && existing.isFavorite != fav) {
+        existing.isFavorite = fav;
+        changed = true;
+      }
+    }
+
+    if (op.payload['tags'] is List) {
+      final newTags = (op.payload['tags'] as List).map((e) => e.toString()).toList();
+      if (!listEquals(existing.tags, newTags)) {
+        existing.tags = newTags;
+        changed = true;
+      }
+    }
+
+    if (op.payload.containsKey('theme_id')) {
+      final th = op.payload['theme_id'] as String?;
+      if (existing.themeId != th) {
+        existing.themeId = th;
+        changed = true;
+      }
+    }
+
+    if (op.payload.containsKey('ai_summary')) {
+      final sum = op.payload['ai_summary'] as String?;
+      if (existing.aiSummary != sum) {
+        existing.aiSummary = sum;
+        changed = true;
+      }
+    }
+
+    final sumDateRaw = op.payload['summary_updated_at'] as String?;
+    if (sumDateRaw != null) {
+      final parsed = DateTime.tryParse(sumDateRaw);
+      if (parsed != null && existing.summaryUpdatedAt != parsed) {
+        existing.summaryUpdatedAt = parsed;
+        changed = true;
+      }
+    }
+
+    final splitRaw = op.payload['split_media_state'];
+    if (splitRaw is Map) {
+      try {
+        existing.splitMediaState = SplitMediaNoteState.fromJson(Map<String, dynamic>.from(splitRaw));
+        changed = true;
+      } catch (_) {}
+    }
+
+    if (remoteUpdatedMs > 0) {
+      existing.updatedAt = DateTime.fromMillisecondsSinceEpoch(remoteUpdatedMs);
+    }
+
+    if (changed) {
+      if (bgChanged) {
+        existing.incrementStrokesVersion();
+        CanvasHistoryController.instance.incrementStrokesVersion();
+      }
+      WorkspaceStorageService.instance.scheduleAutoSave(existing);
+      WorkspaceStorageService.instance.notesListNotifier.notifyListeners();
+      onRemoteNoteMetaUpdated?.call(existing);
+      notifyListeners();
+      debugPrint('[FamilySyncController] Metadados atualizados via sync: "${existing.title}" (pauta=${existing.backgroundType.name})');
+    }
+  }
+
+  Future<void> _applyRemoteNoteRestored(SyncOperationModel op) async {
+    final noteId = op.payload['note_id'] as String? ?? op.noteId;
+    final relativeFolder = op.payload['relative_folder'] as String?;
+    _deletedNotes.remove(noteId);
+    _persistDeletedNotes();
+
+    final existing = _findNoteById(noteId);
+    if (existing != null) return;
+
+    final trashed = WorkspaceStorageService.instance.trashNotes
+        .where((n) => n.id == noteId)
+        .firstOrNull;
+    if (trashed != null) {
+      await WorkspaceStorageService.instance.restoreFromTrash(
+        trashed,
+        targetFolderName: relativeFolder,
+        broadcastSync: false,
+      );
+      notifyListeners();
+      return;
+    }
+
+    // Se não estiver na lixeira local, solicita o snapshot completo ao par
+    transport.broadcastOperation(SyncOperationModel(
+      type: 'notesRequest',
+      noteId: '__family__',
+      payload: {
+        'requesting_device_id': deviceId,
+        'note_ids': [noteId],
+      },
+      hlc: _generateLocalHlc(),
+    ));
+  }
+
+  Future<void> _applyRemoteSubnoteNested(SyncOperationModel op) async {
+    final childId = op.payload['child_note_id'] as String?;
+    final parentId = op.payload['parent_note_id'] as String?;
+    if (childId == null || parentId == null) return;
+    final child = _findNoteById(childId);
+    final parent = _findNoteById(parentId);
+    if (child == null || parent == null) return;
+    await WorkspaceStorageService.instance.nestNoteAsSubnote(
+      child,
+      parent,
+      broadcastSync: false,
+    );
+    notifyListeners();
+  }
+
+  Future<void> _applyRemoteSubnotePromoted(SyncOperationModel op) async {
+    final subnoteId = op.payload['subnote_id'] as String? ?? op.noteId;
+    final relativeFolder = op.payload['relative_folder'] as String?;
+    final subnote = _findNoteById(subnoteId);
+    if (subnote == null) return;
+    await WorkspaceStorageService.instance.promoteSubnote(
+      subnote,
+      targetFolderName: relativeFolder,
+      broadcastSync: false,
+    );
+    notifyListeners();
+  }
+
+  Future<void> _applyRemoteNoteDeleted(SyncOperationModel op) async {
+    final noteId = op.payload['note_id'] as String? ?? op.noteId;
+    final deletedAtMs = (op.payload['deleted_at_ms'] as num?)?.toInt() ??
+        DateTime.now().millisecondsSinceEpoch;
+    if (deletedAtMs > (_deletedNotes[noteId] ?? 0)) {
+      _deletedNotes[noteId] = deletedAtMs;
+      _persistDeletedNotes();
+    }
+    final existing = _findNoteById(noteId);
+    if (existing != null && existing.updatedAt.millisecondsSinceEpoch <= deletedAtMs) {
+      await WorkspaceStorageService.instance.moveToTrash(existing, broadcastSync: false);
+      notifyListeners();
+    }
+  }
+
+  Future<void> _applyRemoteNoteMoved(SyncOperationModel op) async {
+    final noteId = op.payload['note_id'] as String? ?? op.noteId;
+    final relativeFolder = op.payload['relative_folder'] as String?;
+    final existing = _findNoteById(noteId);
+    if (existing == null) return;
+    await WorkspaceStorageService.instance.moveNoteToNotebook(
+      existing,
+      relativeFolder,
+      broadcastSync: false,
+    );
+    notifyListeners();
+  }
+
+  void _applyRemoteAiHistoryUpdated(SyncOperationModel op) {
+    final noteId = op.payload['note_id'] as String? ?? op.noteId;
+    final existing = _findNoteById(noteId);
+    if (existing == null) return;
+    final messages = op.payload['messages'];
+    if (messages is! List) return;
+    final existingIds = existing.aiChatHistory.map((m) => m.id).toSet();
+    bool added = false;
+    for (final raw in messages) {
+      if (raw is Map) {
+        try {
+          final parsed = AiMessage.fromJson(Map<String, dynamic>.from(raw));
+          if (!existingIds.contains(parsed.id)) {
+            existing.aiChatHistory.add(parsed);
+            existingIds.add(parsed.id);
+            added = true;
+          }
+        } catch (_) {}
+      }
+    }
+    if (added) {
+      WorkspaceStorageService.instance.scheduleAutoSave(existing);
+      notifyListeners();
+    }
+  }
+
   /// Aplica a criação ou atualização completa de uma nota recebida via sync (CRDT Union)
   Future<void> _applyRemoteNoteUpserted(SyncOperationModel op) async {
     final noteId = op.noteId;
     final title = op.payload['title'] as String? ?? 'Nota Sincronizada';
+    final relativeFolder = op.payload['relative_folder'] as String?;
     final docMap = op.payload['doc'] as Map<String, dynamic>?;
 
     final existing = _findNoteById(noteId);
+    final tombstoneMs = _deletedNotes[noteId];
+    if (tombstoneMs != null && docMap != null) {
+      final header = docMap['connotesHeader'];
+      final remoteUpdatedAt = header is Map ? DateTime.tryParse(header['updatedAt']?.toString() ?? '') : null;
+      if (remoteUpdatedAt == null || remoteUpdatedAt.millisecondsSinceEpoch <= tombstoneMs) {
+        return;
+      }
+    }
     if (existing == null) {
-      NoteDocument newDoc;
-      if (docMap != null) {
-        newDoc = NoteDocument.fromCnCanvasMap(docMap);
-      } else {
-        newDoc = await WorkspaceStorageService.instance.ensureSyncedNoteExists(
-          id: noteId,
-          title: title,
-        );
-      }
-      for (final card in newDoc.cards) {
-        final hash = card.casBlobHash;
-        if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
-          unawaited(requestMissingBlob(hash, card.id));
+      try {
+        NoteDocument newDoc;
+        if (docMap != null) {
+          newDoc = NoteDocument.fromCnCanvasMap(docMap);
+        } else {
+          newDoc = await WorkspaceStorageService.instance.ensureSyncedNoteExists(
+            id: noteId,
+            title: title,
+            relativeFolder: relativeFolder,
+          );
+          CanvasHistoryController.instance.incrementStrokesVersion();
+          notifyListeners();
+          return;
         }
+        for (final card in newDoc.cards) {
+          final hash = card.casBlobHash;
+          if (hash != null && hash.isNotEmpty && !BlobCasService.instance.hasBlob(hash)) {
+            unawaited(requestMissingBlob(hash, card.id));
+          }
+        }
+        await WorkspaceStorageService.instance.upsertSyncedNote(
+          newDoc,
+          relativeFolder: relativeFolder,
+        );
+        debugPrint('[FamilySyncController] Nota criada via sync: "${newDoc.title}" -> ${relativeFolder ?? "raiz"} (${newDoc.strokes.length} traços, ${newDoc.cards.length} cards)');
+      } catch (e) {
+        debugPrint('[FamilySyncController] Erro ao criar nota remota "$title" ($noteId): $e');
       }
-      await WorkspaceStorageService.instance.saveNote(newDoc);
-      CanvasHistoryController.instance.incrementStrokesVersion();
-      notifyListeners();
       return;
+    }
+
+    // Se já existe localmente como stub leve, hidrata antes de mesclar para não perder traços/cards locais
+    if (!existing.isContentLoaded) {
+      try {
+        await WorkspaceStorageService.instance.ensureNoteLoaded(existing);
+      } catch (_) {}
     }
 
     // Se já existe localmente, faz o merge seguro sem perder traços ou cards locais (CRDT Union)
@@ -1349,12 +2351,55 @@ class FamilySyncController extends ChangeNotifier {
       if (remoteDoc.updatedAt.isAfter(existing.updatedAt)) {
         existing.updatedAt = remoteDoc.updatedAt;
         if (remoteDoc.title.isNotEmpty && existing.title != remoteDoc.title) {
-          existing.title = remoteDoc.title;
+          WorkspaceStorageService.instance.updateSyncedNoteTitle(existing, remoteDoc.title);
           changed = true;
         }
         if (existing.backgroundType != remoteDoc.backgroundType) {
           existing.backgroundType = remoteDoc.backgroundType;
           changed = true;
+        }
+        if (existing.gridSpacing != remoteDoc.gridSpacing) {
+          existing.gridSpacing = remoteDoc.gridSpacing;
+          changed = true;
+        }
+        if (existing.isFavorite != remoteDoc.isFavorite) {
+          existing.isFavorite = remoteDoc.isFavorite;
+          changed = true;
+        }
+        if (!listEquals(existing.tags, remoteDoc.tags)) {
+          existing.tags = List<String>.from(remoteDoc.tags);
+          changed = true;
+        }
+        if (existing.themeId != remoteDoc.themeId) {
+          existing.themeId = remoteDoc.themeId;
+          changed = true;
+        }
+        if (remoteDoc.aiSummary != null && existing.aiSummary != remoteDoc.aiSummary) {
+          existing.aiSummary = remoteDoc.aiSummary;
+          existing.summaryUpdatedAt = remoteDoc.summaryUpdatedAt;
+          changed = true;
+        }
+        if (remoteDoc.splitMediaState != null) {
+          existing.splitMediaState = remoteDoc.splitMediaState;
+          changed = true;
+        }
+      }
+
+      // 1b. Garante que a nota fique no caderno informado pelo par caso ainda esteja na raiz
+      if (relativeFolder != null && relativeFolder.trim().isNotEmpty) {
+        final currentRel = WorkspaceStorageService.instance.getRelativeNotebookFolder(existing.filePath);
+        if (currentRel == null || currentRel.isEmpty) {
+          try {
+            await WorkspaceStorageService.instance.ensureSyncedNotebookExists(relativeFolder.trim());
+            await WorkspaceStorageService.instance.moveNoteToNotebook(
+              existing,
+              relativeFolder.trim(),
+              broadcastSync: false,
+            );
+            debugPrint('[FamilySyncController] Nota "${existing.title}" movida para o caderno "$relativeFolder".');
+          } catch (e) {
+            debugPrint('[FamilySyncController] Erro ao mover nota "${existing.title}" para "$relativeFolder": $e');
+          }
         }
       }
 
@@ -1519,7 +2564,16 @@ class FamilySyncController extends ChangeNotifier {
 
       final index = note.cards.indexWhere((c) => c.id == card.id);
       if (index >= 0) {
-        note.cards[index] = card;
+        final localCard = note.cards[index];
+        if (card.updatedAt.millisecondsSinceEpoch >= localCard.updatedAt.millisecondsSinceEpoch) {
+          note.cards[index] = (card.casBlobHash == null && localCard.casBlobHash != null)
+              ? card.copyWith(casBlobHash: localCard.casBlobHash)
+              : card;
+        } else if (localCard.casBlobHash == null && card.casBlobHash != null) {
+          note.cards[index] = localCard.copyWith(casBlobHash: card.casBlobHash);
+        } else {
+          return;
+        }
       } else {
         note.cards.add(card);
       }
@@ -1653,6 +2707,7 @@ class FamilySyncController extends ChangeNotifier {
     }
 
     if (newPeerFound || newPeerOnline) {
+      unawaited(outbox.flush((op) => transport.broadcastOperation(op)));
       broadcastAiKeys();
       requestSyncCatchUp();
     }
@@ -1741,6 +2796,7 @@ class FamilySyncController extends ChangeNotifier {
       final sealedPresence = bridge.syncSealPacket(
         familySecretKeyHex!,
         jsonEncode(presenceOp.toJson()),
+        forceCn1: transport.preferInteroperableEnvelope,
       );
       if (sealedPresence == null) return;
       final sealedBytes = Uint8List.fromList(utf8.encode(sealedPresence));
@@ -1785,6 +2841,7 @@ class FamilySyncController extends ChangeNotifier {
       final sealed = bridge.syncSealPacket(
         familySecretKeyHex!,
         jsonEncode(presenceOp.toJson()),
+        forceCn1: transport.preferInteroperableEnvelope,
       );
       if (sealed == null) return;
       final sealedBytes = Uint8List.fromList(utf8.encode(sealed));

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:ui';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'ink_models.dart';
 import 'spatial_index.dart';
@@ -419,6 +421,24 @@ class NoteDocument {
     updateAllStrokes(updatedStrokes.toList());
   }
 
+  /// Gera um hash determinístico leve do conteúdo estrutural da nota para anti-entropy no sync.
+  String computeSyncContentHash() {
+    final strokeIds = _strokesList.map((s) => s.id).toList()..sort();
+    final cardIds = cards.map((c) => '${c.id}:${c.updatedAt.millisecondsSinceEpoch}').toList()..sort();
+    final sortedTags = List<String>.from(tags)..sort();
+    final raw = jsonEncode({
+      't': title,
+      'bg': backgroundType.name,
+      if (gridSpacing != null) 'gs': gridSpacing,
+      'fav': isFavorite,
+      if (sortedTags.isNotEmpty) 'tags': sortedTags,
+      if (themeId != null) 'th': themeId,
+      's': strokeIds,
+      'c': cardIds,
+    });
+    return sha256.convert(utf8.encode(raw)).toString().substring(0, 16);
+  }
+
   /// Limpa todos os traços do documento.
   void clearStrokes() {
     _strokesList.clear();
@@ -432,14 +452,14 @@ class NoteDocument {
   }
 
   /// Converte o documento para a estrutura JSON padronizada do formato .cncanvas
-  Map<String, dynamic> toCnCanvasMap() {
+  Map<String, dynamic> toCnCanvasMap({bool includeHistory = true}) {
     return {
       'connotesHeader': {
         'docType': noteType.name,
         'schemaVersion': 1,
         'generator': 'conNotes Desktop v1.0',
         'createdAt': createdAt.toIso8601String(),
-        'updatedAt': DateTime.now().toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
       },
       'metadata': {
         'noteId': id,
@@ -459,10 +479,10 @@ class NoteDocument {
         'strokes': _strokesList.map((s) => s.toJson()).toList(),
         'cards': cards.map((c) => c.toMap()).toList(),
         if (contextualBarStates.isNotEmpty) 'contextualBarStates': contextualBarStates,
-        'historyData': AppUndoManager.instance.serializeHistory(id, maxCommands: 50),
+        if (includeHistory) 'historyData': AppUndoManager.instance.serializeHistory(id, maxCommands: 50),
       },
       'aiChatHistory': aiChatHistory.map((m) => m.toJson()).toList(),
-      'childrenSubnotes': children.map((c) => c.toCnCanvasMap()).toList(),
+      'childrenSubnotes': children.map((c) => c.toCnCanvasMap(includeHistory: includeHistory)).toList(),
       if (splitMediaState != null) 'splitMediaData': splitMediaState!.toJson(),
     };
   }

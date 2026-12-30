@@ -4,9 +4,9 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../../ffi/native_bridge.dart';
 import '../../models/sync/sync_device_model.dart';
 import '../../services/sync/family_sync_controller.dart';
+import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
-import '../../theme/moscaro_theme_controller.dart';
 import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
 import 'device_pairing_modal.dart';
@@ -20,10 +20,125 @@ class SettingsSyncView extends StatefulWidget {
 }
 
 class _SettingsSyncViewState extends State<SettingsSyncView> {
-  bool _syncPenSlots = true;
-  bool _syncAiHistory = true;
-  bool _downloadLargeBlobsMobile = false;
   bool _isCreatingFamily = false;
+  bool _isSyncingNow = false;
+
+  String _formatLastSync(DateTime? dt) {
+    if (dt == null) return 'Ainda não sincronizado';
+    final diff = DateTime.now().difference(dt);
+    if (diff.inSeconds < 10) return 'Agora mesmo';
+    if (diff.inSeconds < 60) return 'Há ${diff.inSeconds}s';
+    if (diff.inMinutes < 60) return 'Há ${diff.inMinutes} min';
+    final h = dt.hour.toString().padLeft(2, '0');
+    final m = dt.minute.toString().padLeft(2, '0');
+    return 'Hoje às $h:$m';
+  }
+
+  Future<void> _showRenameDialog(FamilySyncController syncCtrl) async {
+    final controller = TextEditingController(text: syncCtrl.deviceName ?? '');
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Renomear Este Dispositivo'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Ex: Notebook Enzo'),
+        ),
+        actions: [
+          MoscaroLiquidButton(
+            label: 'Cancelar',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          MoscaroLiquidButton(
+            isPrimary: true,
+            label: 'Salvar',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName != null && newName.isNotEmpty) {
+      await syncCtrl.renameCurrentDevice(newName);
+    }
+  }
+
+  Future<void> _confirmRevoke(SyncDeviceModel member) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Revogar "${member.name}"?'),
+        content: const Text(
+          'O acesso deste dispositivo será encerrado e a chave secreta da Família '
+          'será rotacionada para uma nova época criptográfica.',
+        ),
+        actions: [
+          MoscaroLiquidButton(
+            label: 'Cancelar',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+          MoscaroLiquidButton(
+            isPrimary: true,
+            accentColor: const Color(0xFFEF4444),
+            label: 'Revogar e Rotacionar Chave',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await FamilySyncController.instance.revokeMember(member.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Acesso de "${member.name}" revogado e chave rotacionada (Época #${FamilySyncController.instance.familyEpoch}).',
+        ),
+        backgroundColor: const Color(0xFFEF4444),
+      ),
+    );
+  }
+
+  Future<void> _confirmLeaveFamily(FamilySyncController syncCtrl) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sair da Família?'),
+        content: const Text(
+          'Este dispositivo deixará de sincronizar com os outros aparelhos. '
+          'Suas notas locais NÃO serão apagadas.',
+        ),
+        actions: [
+          MoscaroLiquidButton(
+            label: 'Cancelar',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(false),
+          ),
+          MoscaroLiquidButton(
+            isPrimary: true,
+            accentColor: const Color(0xFFEF4444),
+            label: 'Sair da Família',
+            fontSize: 12,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await syncCtrl.leaveFamily();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Este dispositivo saiu da Família. Suas notas locais permanecem intactas.'),
+        backgroundColor: Color(0xFF6B7280),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +148,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
         final syncCtrl = FamilySyncController.instance;
         final members = syncCtrl.familyMembers;
         final isEnabled = syncCtrl.isSyncEnabled;
+        final prefs = syncCtrl.preferences;
         final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
         return Padding(
@@ -45,36 +161,37 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                 children: [
                   SvgIcon(name: 'network', size: 24, color: accent),
                   const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Família & Sincronização Descentralizada',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                          color: MoscaroTokens.textPrimary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Família & Sincronização Descentralizada',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w600,
+                            color: MoscaroTokens.textPrimary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Sincronização P2P sem servidores em nuvem (Local-First)',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: MoscaroTokens.textSecondary,
+                        const SizedBox(height: 2),
+                        Text(
+                          'Sincronização P2P sem servidores em nuvem (Local-First)',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: MoscaroTokens.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
 
-              // Card de Status da Família
+              // Card de Status da Família com telemetria real
               _buildFamilyStatusCard(syncCtrl, isEnabled),
               const SizedBox(height: 24),
 
-              // Lista de Dispositivos Conectados
               if (isEnabled) ...[
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -89,7 +206,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                     ),
                     MoscaroLiquidButton(
                       onPressed: () => DevicePairingModal.show(context),
-                      iconName: 'qr_code',
+                      iconName: 'add',
                       label: 'Adicionar Dispositivo',
                       iconSize: 14,
                       fontSize: 12,
@@ -101,10 +218,10 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                 if (members.isEmpty)
                   _buildEmptyDevicesCard()
                 else
-                  ...members.map((m) => _buildDeviceTile(m)),
+                  ...members.map((m) => _buildDeviceTile(syncCtrl, m)),
                 const SizedBox(height: 24),
 
-                // Políticas de Sincronização
+                // Políticas de Sincronização persistidas
                 Text(
                   'Políticas de Sincronização',
                   style: TextStyle(
@@ -115,24 +232,35 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                 ),
                 const SizedBox(height: 12),
                 _buildToggleCard(
+                  title: 'Sincronizar Chaves de API de IA (Opt-in)',
+                  subtitle: 'Compartilha suas chaves Gemini/OpenAI/Claude/Ollama entre seus dispositivos pareados.',
+                  value: prefs.syncAiKeys,
+                  onChanged: (v) async {
+                    await syncCtrl.updatePreferences(prefs.copyWith(syncAiKeys: v));
+                    if (v) syncCtrl.broadcastAiKeys();
+                  },
+                ),
+                const SizedBox(height: 8),
+                _buildToggleCard(
                   title: 'Sincronizar Slots de Caneta e Temas',
                   subtitle: 'Espelha paletas de cores, canetas marca-texto e temas entre todos os aparelhos.',
-                  value: _syncPenSlots,
-                  onChanged: (v) => setState(() => _syncPenSlots = v),
+                  value: prefs.syncPenSlots,
+                  onChanged: (v) => syncCtrl.updatePreferences(prefs.copyWith(syncPenSlots: v)),
                 ),
                 const SizedBox(height: 8),
                 _buildToggleCard(
                   title: 'Sincronizar Histórico de Chat da IA',
                   subtitle: 'Mantém as perguntas e resumos de cada nota disponíveis em qualquer dispositivo.',
-                  value: _syncAiHistory,
-                  onChanged: (v) => setState(() => _syncAiHistory = v),
+                  value: prefs.syncAiHistory,
+                  onChanged: (v) => syncCtrl.updatePreferences(prefs.copyWith(syncAiHistory: v)),
                 ),
                 const SizedBox(height: 8),
                 _buildToggleCard(
                   title: 'Baixar PDFs e Imagens Grandes na Rede Móvel (4G/5G)',
                   subtitle: 'Desative para economizar franquia de dados móveis no celular/tablet.',
-                  value: _downloadLargeBlobsMobile,
-                  onChanged: (v) => setState(() => _downloadLargeBlobsMobile = v),
+                  value: prefs.downloadLargeBlobsMobile,
+                  onChanged: (v) =>
+                      syncCtrl.updatePreferences(prefs.copyWith(downloadLargeBlobsMobile: v)),
                 ),
               ],
             ],
@@ -143,6 +271,9 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
   }
 
   Widget _buildFamilyStatusCard(FamilySyncController syncCtrl, bool isEnabled) {
+    final lanCount = syncCtrl.onlineLanPeerIds.length;
+    final relaysCount = syncCtrl.transport.activeNostrRelays;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -189,16 +320,75 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Text(
           isEnabled
-              ? 'Seus cadernos, traços e cards são cifrados ponta-a-ponta com ChaCha20-Poly1305. '
+              ? 'Seus cadernos, traços e cards são cifrados ponta-a-ponta com ${syncCtrl.activeCryptoModeLabel}. '
                   'Apenas seus dispositivos pareados conseguem decifrar.'
               : 'Crie uma nova Família para conectar celular, tablet, notebook e PC no mesmo caderno sem precisar de nuvem.',
           style: TextStyle(fontSize: 12, color: MoscaroTokens.textSecondary, height: 1.4),
         ),
-        if (!isEnabled) ...[
-          const SizedBox(height: 14),
+        if (isEnabled) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 14,
+            runSpacing: 6,
+            children: [
+              Text(
+                'LAN online: $lanCount',
+                style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
+              ),
+              Text(
+                'Relays Nostr: $relaysCount',
+                style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
+              ),
+              Text(
+                'Último sync: ${_formatLastSync(syncCtrl.lastSyncedAt)}',
+                style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
+              ),
+              if (syncCtrl.syncProgress.pendingOutboxCount > 0)
+                Text(
+                  'Fila offline: ${syncCtrl.syncProgress.pendingOutboxCount}',
+                  style: const TextStyle(fontSize: 11, color: Color(0xFFF59E0B)),
+                ),
+            ],
+          ),
+          if (syncCtrl.syncProgress.isSyncing) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: syncCtrl.syncProgress.fraction,
+                minHeight: 4,
+                backgroundColor: MoscaroTokens.textSecondary.withValues(alpha: 0.15),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  MoscaroThemeController.instance.currentTheme.accentPrimary,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              syncCtrl.syncProgress.summaryLabel,
+              style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
+            ),
+          ] else if (syncCtrl.syncProgress.lastError != null &&
+              syncCtrl.syncProgress.lastError!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              syncCtrl.syncProgress.lastError!,
+              style: const TextStyle(fontSize: 11, color: Color(0xFFF59E0B)),
+            ),
+          ],
+          if (lanCount == 0 && relaysCount == 0) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Nenhum peer LAN ou relay Nostr conectado. Verifique o Wi-Fi e se a porta TCP/UDP 49182 está liberada no firewall.',
+              style: TextStyle(fontSize: 11, color: Color(0xFFF59E0B)),
+            ),
+          ],
+        ],
+        const SizedBox(height: 14),
+        if (!isEnabled)
           Wrap(
             spacing: 10,
             runSpacing: 10,
@@ -265,17 +455,34 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               ),
             ],
-          ),
-        ] else ...[
-          const SizedBox(height: 14),
+          )
+        else
           Wrap(
             spacing: 10,
             runSpacing: 10,
             children: [
               MoscaroLiquidButton(
+                isPrimary: true,
+                iconName: _isSyncingNow ? null : 'sync',
+                label: _isSyncingNow ? 'Sincronizando...' : 'Sincronizar Agora',
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                onPressed: _isSyncingNow
+                    ? null
+                    : () async {
+                        setState(() => _isSyncingNow = true);
+                        try {
+                          await syncCtrl.triggerManualSync();
+                        } finally {
+                          if (mounted) setState(() => _isSyncingNow = false);
+                        }
+                      },
+              ),
+              MoscaroLiquidButton(
                 onPressed: () => DevicePairingModal.show(context),
-                iconName: 'qr_code',
-                label: 'Parear Novo Dispositivo (PIN / QR)',
+                iconName: 'shield_lock',
+                label: 'Parear Dispositivo (PIN)',
                 iconSize: 14,
                 fontSize: 12,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -287,21 +494,28 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                     Clipboard.setData(ClipboardData(text: token));
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Chave da Família copiada! Você pode colá-la no celular.'),
+                        content: Text('Chave da Família copiada! Você pode colá-la no outro dispositivo.'),
                         backgroundColor: Color(0xFF10B981),
                       ),
                     );
                   }
                 },
-                iconName: 'shield_lock',
-                label: 'Copiar Chave da Família',
+                iconName: 'duplicate',
+                label: 'Copiar Chave (CNF1)',
+                iconSize: 14,
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              ),
+              MoscaroLiquidButton(
+                onPressed: () => _confirmLeaveFamily(syncCtrl),
+                iconName: 'trash',
+                label: 'Sair da Família',
                 iconSize: 14,
                 fontSize: 12,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               ),
             ],
           ),
-        ],
       ],
     ).moscaroV2(
       borderRadius: 14,
@@ -332,15 +546,32 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
     );
   }
 
-  Widget _buildDeviceTile(SyncDeviceModel member) {
+  Widget _buildDeviceTile(FamilySyncController syncCtrl, SyncDeviceModel member) {
     String iconName = 'desktop';
     if (member.formFactor == 'tablet') iconName = 'tablet';
     if (member.formFactor == 'smartphone') iconName = 'smartphone';
     if (member.formFactor == 'laptop') iconName = 'laptop';
 
     final isCurrent = member.isCurrentDevice;
-    final isOnlineLan = member.transportType.contains(':');
+    final isOnlineLan = !isCurrent && syncCtrl.onlineLanPeerIds.contains(member.id);
+    final hasRelays = syncCtrl.transport.activeNostrRelays > 0;
     final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
+
+    final String statusLabel;
+    final Color statusColor;
+    if (isCurrent) {
+      statusLabel = 'Este dispositivo';
+      statusColor = const Color(0xFF10B981);
+    } else if (isOnlineLan) {
+      statusLabel = 'Online via LAN (< 1ms)';
+      statusColor = const Color(0xFF10B981);
+    } else if (hasRelays) {
+      statusLabel = 'Via Nostr Relay';
+      statusColor = accent;
+    } else {
+      statusLabel = 'Offline';
+      statusColor = MoscaroTokens.textSecondary.withValues(alpha: 0.5);
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -361,12 +592,15 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      member.name,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: MoscaroTokens.textPrimary,
+                    Flexible(
+                      child: Text(
+                        member.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: MoscaroTokens.textPrimary,
+                        ),
                       ),
                     ),
                     if (isCurrent) ...[
@@ -378,7 +612,7 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
-                          'Este dispositivo',
+                          'Local',
                           style: TextStyle(fontSize: 10, color: accent),
                         ),
                       ),
@@ -393,12 +627,12 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
                       height: 6,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: isOnlineLan ? const Color(0xFF10B981) : MoscaroTokens.textSecondary.withValues(alpha: 0.5),
+                        color: statusColor,
                       ),
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      isOnlineLan ? 'Online via LAN (< 1ms)' : 'Online via Nostr Relay',
+                      statusLabel,
                       style: TextStyle(fontSize: 11, color: MoscaroTokens.textSecondary),
                     ),
                   ],
@@ -406,23 +640,23 @@ class _SettingsSyncViewState extends State<SettingsSyncView> {
               ],
             ),
           ),
-          if (!isCurrent)
+          if (isCurrent)
+            MoscaroLiquidButton(
+              iconName: 'pen',
+              iconSize: 14,
+              tooltip: 'Renomear Dispositivo',
+              padding: const EdgeInsets.all(8),
+              borderRadius: 10,
+              onPressed: () => _showRenameDialog(syncCtrl),
+            )
+          else
             MoscaroLiquidButton(
               iconName: 'trash',
               iconSize: 15,
               tooltip: 'Revogar Acesso deste Dispositivo',
               padding: const EdgeInsets.all(8),
               borderRadius: 10,
-              onPressed: () async {
-                await FamilySyncController.instance.revokeMember(member.id);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Acesso de "${member.name}" revogado (Época #${FamilySyncController.instance.familyEpoch}).'),
-                    backgroundColor: const Color(0xFFEF4444),
-                  ),
-                );
-              },
+              onPressed: () => _confirmRevoke(member),
             ),
         ],
       ).moscaroV2(

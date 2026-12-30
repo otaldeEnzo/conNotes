@@ -7,6 +7,7 @@ import '../../models/sync/sync_device_model.dart';
 import '../../models/sync/sync_operation_model.dart';
 import 'lan_transport_service.dart';
 import 'nostr_relay_transport_service.dart';
+import 'sync_note_chunk_service.dart';
 
 /// Orquestrador unificado de transporte híbrido (LAN UDP prioritário + Nostr Relays global)
 class SyncTransportCoordinator {
@@ -23,6 +24,8 @@ class SyncTransportCoordinator {
   final List<void Function(List<SyncDeviceModel> peers)> _peersListeners = [];
 
   bool _isRunning = false;
+  bool preferInteroperableEnvelope = false;
+  final SyncNoteChunkService _noteChunkService = SyncNoteChunkService();
   Future<void> _envelopeQueue = Future<void>.value();
   bool get isRunning => _isRunning;
   List<SyncDeviceModel> get activeLanPeers => lanTransport.peers;
@@ -82,18 +85,6 @@ class SyncTransportCoordinator {
   Future<bool> broadcastOperation(SyncOperationModel op) async {
     if (!_isRunning || _familyKeyHex == null) return false;
 
-    // Notas grandes (> 150 traços) excedem o limite de 64KB dos relays Nostr e trafegam apenas via LAN
-    if (op.type == 'noteUpserted' && activeLanPeers.isEmpty) {
-      final doc = op.payload['doc'];
-      if (doc is Map) {
-        final canvasData = doc['canvasData'];
-        final strokes = canvasData is Map ? canvasData['strokes'] : null;
-        if (strokes is List && strokes.length > 150) {
-          return false;
-        }
-      }
-    }
-
     // Marca localmente para não reprocessar reflexos
     _processedHlcTimestamps.add(op.hlc.toCanonicalString());
 
@@ -105,30 +96,57 @@ class SyncTransportCoordinator {
       opJson = jsonEncode(op.toJson());
     }
     if (opJson.length > 512 * 1024 && activeLanPeers.isEmpty) return false;
-    // Criptografa com ChaCha20-Poly1305 + compressão LZ4 via Rust FFI (offload para Isolate se > 16 KB)
+    // Criptografa diretamente no isolate principal via Rust FFI (nunca chamar ConnotesNativeBridge
+    // dentro de Isolate.run, pois isso recarrega e tenta copiar a DLL em cada pacote).
     final familyKey = _familyKeyHex!;
-    final String? sealedHex;
-    if (opJson.length > 16384 && identical(bridge, ConnotesNativeBridge.instance)) {
-      sealedHex = await Isolate.run(
-        () => ConnotesNativeBridge.instance.syncSealPacket(familyKey, opJson),
-      );
-    } else {
-      sealedHex = bridge.syncSealPacket(familyKey, opJson);
-    }
+    final forceCn1 = preferInteroperableEnvelope;
+    final String? sealedHex = bridge.syncSealPacket(familyKey, opJson, forceCn1: forceCn1);
     if (sealedHex == null) return false;
 
-    bool sentLan = false;
     // 1. Transmite direto via LAN para todos os peers conhecidos (latência < 5ms)
     final sealedBytes = utf8.encode(sealedHex);
-    await lanTransport.broadcastPacket(sealedBytes);
-    sentLan = activeLanPeers.isNotEmpty;
+    final sentLanCount = await lanTransport.broadcastPacket(sealedBytes);
+    final sentLan = sentLanCount > 0;
 
     // 2. Publica no Nostr Relay para garantir sincronização assíncrona (com aparelhos desligados)
     // Relays públicos possuem limite estrito de payload (NIP-01: max 64KB).
-    // Documentos inteiros pesados (com megabytes de traços) trafegam exclusivamente via LAN TCP direto.
+    // Para notas grandes fora da LAN, fatiamos o envelope selado em chunks de ~20 KB.
     bool sentNostr = false;
     if (sealedHex.length <= 65536) {
       sentNostr = await nostrTransport.publishEnvelope(sealedHex);
+    } else if (op.type == 'noteUpserted' && !sentLan) {
+      final chunkPayloads = _noteChunkService.splitSealedNote(
+        noteId: op.noteId,
+        sealedPayload: sealedHex,
+      );
+      if (chunkPayloads.isNotEmpty) {
+        int sentChunks = 0;
+        for (final chunkPayload in chunkPayloads) {
+          final chunkOp = SyncOperationModel(
+            type: 'noteChunk',
+            noteId: op.noteId,
+            payload: chunkPayload,
+            hlc: op.hlc,
+          );
+          final sealedChunk = bridge.syncSealPacket(
+            familyKey,
+            jsonEncode(chunkOp.toJson()),
+            forceCn1: forceCn1,
+          );
+          if (sealedChunk != null && sealedChunk.length <= 65536) {
+            if (await nostrTransport.publishEnvelope(sealedChunk)) {
+              sentChunks++;
+            }
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        }
+        sentNostr = sentChunks == chunkPayloads.length;
+        debugPrint('[SyncTransportCoordinator] noteChunk (${op.noteId}): $sentChunks/${chunkPayloads.length} chunks publicados no Nostr.');
+      }
+    }
+
+    if (op.type == 'noteUpserted') {
+      debugPrint('[SyncTransportCoordinator] noteUpserted (${op.noteId}): ${sealedHex.length} B | LAN=$sentLanCount | Nostr=$sentNostr');
     }
 
     return sentLan || sentNostr;
@@ -169,16 +187,15 @@ class SyncTransportCoordinator {
     final familyKey = _familyKeyHex;
     if (familyKey == null) return;
 
-    // Decifra com ChaCha20-Poly1305 + descompacta LZ4 (offload para Isolate se > 16 KB)
-    final String? plainJson;
-    if (sealedHex.length > 16384 && identical(bridge, ConnotesNativeBridge.instance)) {
-      plainJson = await Isolate.run(
-        () => ConnotesNativeBridge.instance.syncOpenPacket(familyKey, sealedHex),
-      );
-    } else {
-      plainJson = bridge.syncOpenPacket(familyKey, sealedHex);
-    }
+    // Decifra diretamente via Rust FFI (evita recarregar a DLL dentro de Isolate.run)
+    final String? plainJson = bridge.syncOpenPacket(familyKey, sealedHex);
     if (plainJson == null) return;
+    // Se recebemos um envelope CN1 válido de um par sem FFI nativo (ex: Android),
+    // ativa automaticamente o modo interoperável para que nossas respostas também sejam decifradas.
+    if (sealedHex.startsWith('CN1:') && !preferInteroperableEnvelope) {
+      preferInteroperableEnvelope = true;
+      debugPrint('[SyncTransportCoordinator] Modo CN1 interoperável ativado automaticamente após receber envelope CN1.');
+    }
     final String rawJson = plainJson;
 
     try {
@@ -190,7 +207,16 @@ class SyncTransportCoordinator {
       }
       final op = SyncOperationModel.fromJson(opMap);
       // Ignora operações originadas por este próprio dispositivo (eco Nostr/UDP após reconexão ou reinício)
-      if (_deviceId != null && op.hlc.nodeId == (_deviceId!.hashCode).abs()) {
+      if (_deviceId != null && op.hlc.nodeId == deriveStableNodeId(_deviceId!)) {
+        return;
+      }
+
+      // Remonta notas grandes fatiadas para transporte via relays Nostr
+      if (op.type == 'noteChunk') {
+        final reassembled = _noteChunkService.addChunk(op.payload);
+        if (reassembled != null) {
+          await _processSealedEnvelope(reassembled, peerAddress: peerAddress);
+        }
         return;
       }
 

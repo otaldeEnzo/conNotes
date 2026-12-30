@@ -20,8 +20,10 @@ class NostrRelayTransportService {
 
   String? _familyKeyHex;
   String? _currentDailyChannel;
+  String? _previousDailyChannel;
   String? _cachedPubkeyChannel;
   String? _cachedChannelPubkeyHex;
+  final Set<String> _seenEventIds = {};
   Timer? _reconnectTimer;
   Timer? _dailyChannelTimer;
   bool _isConnected = false;
@@ -46,18 +48,25 @@ class NostrRelayTransportService {
     _isStarted = true;
     _reconnectAttempt = 0;
     final nowUtc = DateTime.now().toUtc();
-    final dateStr = '${nowUtc.year}-${nowUtc.month.toString().padLeft(2, '0')}-${nowUtc.day.toString().padLeft(2, '0')}';
+    final yesterdayUtc = nowUtc.subtract(const Duration(days: 1));
+    final dateStr = _formatDateUtc(nowUtc);
+    final yesterdayStr = _formatDateUtc(yesterdayUtc);
     _currentDailyChannel = channelDeriver(familyKeyHex, dateStr);
+    _previousDailyChannel = channelDeriver(familyKeyHex, yesterdayStr);
 
     await _connectAllRelays();
 
-    // Rotação automática de canal às 00:00 UTC
+    // Rotação automática de canal às 00:00 UTC (mantém ontem + hoje durante a virada)
     _dailyChannelTimer = Timer.periodic(const Duration(minutes: 30), (_) {
       final todayUtc = DateTime.now().toUtc();
-      final todayStr = '${todayUtc.year}-${todayUtc.month.toString().padLeft(2, '0')}-${todayUtc.day.toString().padLeft(2, '0')}';
-      final newChannel = channelDeriver(_familyKeyHex ?? familyKeyHex, todayStr);
-      if (newChannel != _currentDailyChannel) {
+      final todayStr = _formatDateUtc(todayUtc);
+      final prevStr = _formatDateUtc(todayUtc.subtract(const Duration(days: 1)));
+      final key = _familyKeyHex ?? familyKeyHex;
+      final newChannel = channelDeriver(key, todayStr);
+      final newPrevChannel = channelDeriver(key, prevStr);
+      if (newChannel != _currentDailyChannel || newPrevChannel != _previousDailyChannel) {
         _currentDailyChannel = newChannel;
+        _previousDailyChannel = newPrevChannel;
         _resubscribeAll();
       }
     });
@@ -134,7 +143,11 @@ class NostrRelayTransportService {
     ]);
     final eventId = sha256.convert(utf8.encode(serialized)).toString();
     final finalSign = ConnotesNativeBridge.instance.syncNostrSignEvent(seedHex, eventId);
-    final sigHex = finalSign?['sig_hex'] ?? finalSign?['sig'] ?? (eventId + eventId);
+    final sigHex = finalSign?['sig_hex'] ?? finalSign?['sig'];
+    if (sigHex == null || sigHex.isEmpty) {
+      debugPrint('[NostrRelayTransportService] Assinatura Schnorr indisponível (sem FFI). Pulando publicação Nostr.');
+      return false;
+    }
 
     final fullEvent = {
       'id': eventId,
@@ -150,6 +163,7 @@ class NostrRelayTransportService {
     int successfulSends = 0;
 
     for (final socket in _activeSockets.values) {
+      if (socket.readyState != WebSocket.open) continue;
       try {
         socket.add(message);
         successfulSends++;
@@ -203,16 +217,26 @@ class NostrRelayTransportService {
     return socket != null && socket.readyState == WebSocket.open;
   }
 
+  String _formatDateUtc(DateTime dt) {
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  }
+
   void _subscribeRelay(WebSocket socket) {
-    if (_currentDailyChannel == null) return;
+    if (_currentDailyChannel == null || socket.readyState != WebSocket.open) return;
+
+    final channels = <String>[
+      _currentDailyChannel!,
+      if (_previousDailyChannel != null && _previousDailyChannel != _currentDailyChannel)
+        _previousDailyChannel!,
+    ];
 
     final subscriptionMessage = jsonEncode([
       'REQ',
       'connotes-sync',
       {
         'kinds': [1],
-        '#t': [_currentDailyChannel!],
-        'limit': 50,
+        '#t': channels,
+        'limit': 500,
       }
     ]);
 
@@ -221,8 +245,22 @@ class NostrRelayTransportService {
     } catch (_) {}
   }
 
+  /// Reconecta relays caídos e reenvia `REQ` para puxar eventos já armazenados no canal.
+  Future<void> refreshSubscriptions() async {
+    if (!_isStarted) return;
+    if (_activeSockets.length < _relayUrls.length) {
+      await _connectAllRelays();
+    }
+    _resubscribeAll();
+  }
+
   void _resubscribeAll() {
+    final closeMsg = jsonEncode(['CLOSE', 'connotes-sync']);
     for (final socket in _activeSockets.values) {
+      if (socket.readyState != WebSocket.open) continue;
+      try {
+        socket.add(closeMsg);
+      } catch (_) {}
       _subscribeRelay(socket);
     }
   }
@@ -237,6 +275,14 @@ class NostrRelayTransportService {
       final messageType = parsed[0] as String;
       if (messageType == 'EVENT' && parsed.length >= 3) {
         final event = parsed[2] as Map<String, dynamic>;
+        final eventId = event['id'] as String?;
+        if (eventId != null && eventId.isNotEmpty) {
+          if (!_seenEventIds.add(eventId)) return;
+          if (_seenEventIds.length > 4000) {
+            final toDrop = _seenEventIds.take(2000).toList(growable: false);
+            _seenEventIds.removeAll(toDrop);
+          }
+        }
         final content = event['content'] as String?;
         if (content != null && content.isNotEmpty) {
           for (final listener in _envelopeListeners) {
@@ -276,6 +322,8 @@ class NostrRelayTransportService {
     _connectingUrls.clear();
     _cachedPubkeyChannel = null;
     _cachedChannelPubkeyHex = null;
+    _previousDailyChannel = null;
+    _seenEventIds.clear();
     _isConnected = false;
 
     for (final socket in socketsToClose) {

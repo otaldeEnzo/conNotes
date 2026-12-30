@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../services/sync/family_sync_controller.dart';
+import '../../theme/moscaro_theme_controller.dart';
 import '../../theme/moscaro_v2_extension.dart';
 import '../../theme/moscaro_v2_tokens.dart';
+import '../moscaro_liquid_button.dart';
 import '../svg_icon.dart';
 
 /// Banner flutuante no estilo moscaro-v2 para retomar notas de onde parou em outro dispositivo
@@ -29,10 +31,11 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
         final handoff = FamilySyncController.instance.lastHandoffState;
         if (handoff == null) return const SizedBox.shrink();
 
-        // Se o usuário dispensou essa nota específica, não exibe novamente
         if (_dismissed && _lastDismissedNoteId == handoff.noteId) {
           return const SizedBox.shrink();
         }
+
+        final accent = MoscaroThemeController.instance.currentTheme.accentPrimary;
 
         return Container(
           margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
@@ -42,13 +45,13 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: MoscaroTokens.auroraBlue.withValues(alpha: 0.15),
+                  color: accent.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: SvgIcon(
                   name: 'handoff',
                   size: 18,
-                  color: MoscaroTokens.auroraBlue,
+                  color: accent,
                 ),
               ),
               const SizedBox(width: 14),
@@ -57,34 +60,34 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Continuar no ${handoff.deviceName}:',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      'Continuar no ${handoff.deviceName}:',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: MoscaroTokens.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       handoff.noteTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                        color: MoscaroTokens.textPrimary,
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              ElevatedButton(
+              MoscaroLiquidButton(
+                isPrimary: true,
+                label: 'Abrir agora',
+                fontSize: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 onPressed: () {
                   widget.onOpenNote?.call(
                     handoff.noteId,
@@ -93,32 +96,26 @@ class _SessionHandoffBannerState extends State<SessionHandoffBanner> {
                     handoff.zoom,
                   );
                 },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: MoscaroTokens.auroraBlue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                child: const Text('Abrir agora'),
               ),
               const SizedBox(width: 6),
-              IconButton(
-                icon: const Icon(Icons.close, size: 16, color: Colors.white54),
+              MoscaroLiquidButton(
+                iconName: 'close',
+                iconSize: 14,
+                tooltip: 'Dispensar',
+                padding: const EdgeInsets.all(7),
+                borderRadius: 10,
                 onPressed: () {
                   setState(() {
                     _dismissed = true;
                     _lastDismissedNoteId = handoff.noteId;
                   });
                 },
-                tooltip: 'Dispensar',
               ),
             ],
           ),
         ).moscaroV2(
           borderRadius: 14,
-          backgroundColor: const Color(0xFF131722).withValues(alpha: 0.9),
-          borderColor: MoscaroTokens.auroraBlue.withValues(alpha: 0.3),
+          borderColor: accent.withValues(alpha: 0.35),
         );
       },
     );

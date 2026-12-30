@@ -12,7 +12,12 @@ class BlobCasService {
   static final BlobCasService instance = BlobCasService._internal();
   BlobCasService._internal();
 
-  String? _workspacePath;
+  static final RegExp _validHashRegex = RegExp(r'^[0-9a-f]{64}$');
+  static const int maxTotalChunks = 8192;
+
+  /// Valida se um hash CAS é estritamente hexadecimal de 64 caracteres (impede path traversal)
+  static bool isValidBlobHash(String hash) => _validHashRegex.hasMatch(hash);
+
   Directory? _blobsDir;
 
   final Map<String, SyncBlobManifest> _manifestCache = {};
@@ -21,7 +26,6 @@ class BlobCasService {
 
   /// Inicializa o diretório local de blobs em `<workspace>/.sync/blobs/`
   Future<void> init(String workspacePath) async {
-    _workspacePath = workspacePath;
     final syncDir = Directory(p.join(workspacePath, '.sync'));
     if (!syncDir.existsSync()) {
       await syncDir.create(recursive: true);
@@ -91,6 +95,7 @@ class BlobCasService {
       final int sizeBytes;
       final int chunkCount;
       final List<String> chunkHashes;
+      final String hashAlg;
 
       if (metadataMap != null && metadataMap['blob_hash'] != null) {
         blobHash = metadataMap['blob_hash'] as String;
@@ -100,12 +105,14 @@ class BlobCasService {
                 ?.map((e) => e.toString())
                 .toList() ??
             const [];
+        hashAlg = metadataMap['hash_alg'] as String? ?? 'blake3';
       } else {
         // Fallback em Dart puro caso símbolos FFI não estejam disponíveis
         blobHash = sha256.convert(bytes).toString();
         sizeBytes = bytes.length;
         chunkCount = (bytes.length / (16 * 1024)).ceil().clamp(1, 1000000);
         chunkHashes = const [];
+        hashAlg = 'sha256';
       }
 
       final targetFile = File(p.join(_blobsDir!.path, blobHash));
@@ -120,6 +127,7 @@ class BlobCasService {
         chunkHashes: chunkHashes,
         isCachedLocally: true,
         downloadProgress: 1.0,
+        hashAlg: hashAlg,
       );
 
       _manifestCache[blobHash] = manifest;
@@ -146,7 +154,7 @@ class BlobCasService {
 
   /// Retorna o File local se o anexo estiver presente no cache do aparelho
   File? getBlobFile(String blobHash) {
-    if (_blobsDir == null) return null;
+    if (_blobsDir == null || !isValidBlobHash(blobHash)) return null;
     final file = File(p.join(_blobsDir!.path, blobHash));
     return file.existsSync() ? file : null;
   }
@@ -158,6 +166,15 @@ class BlobCasService {
 
   /// Retorna os metadados em cache ou cria um registro pendente de download
   SyncBlobManifest getManifest(String blobHash, {int sizeBytes = 0}) {
+    if (!isValidBlobHash(blobHash)) {
+      return const SyncBlobManifest(
+        blobHash: '',
+        sizeBytes: 0,
+        chunkCount: 0,
+        isCachedLocally: false,
+        downloadProgress: 0.0,
+      );
+    }
     return _manifestCache[blobHash] ??
         SyncBlobManifest(
           blobHash: blobHash,
@@ -174,8 +191,11 @@ class BlobCasService {
     required int chunkIndex,
     required int totalChunks,
     required Uint8List chunkData,
+    String hashAlg = 'blake3',
   }) async {
-    if (_blobsDir == null) return false;
+    if (_blobsDir == null || !isValidBlobHash(blobHash)) return false;
+    if (totalChunks <= 0 || totalChunks > maxTotalChunks) return false;
+    if (chunkIndex < 0 || chunkIndex >= totalChunks) return false;
 
     final tempDir = Directory(p.join(_blobsDir!.path, '.chunks', blobHash));
     if (!tempDir.existsSync()) {
@@ -222,6 +242,27 @@ class BlobCasService {
         }
         await sink.flush();
         await sink.close();
+
+        // Verifica integridade criptográfica do arquivo remontado antes de promovê-lo ao cache CAS
+        bool integrityValid = true;
+        if (hashAlg == 'sha256') {
+          final computed = sha256.convert(await tmpFile.readAsBytes()).toString();
+          integrityValid = computed == blobHash;
+        } else if (ConnotesNativeBridge.instance.isSyncSymbolsAvailable) {
+          final meta = ConnotesNativeBridge.instance.syncSliceBlob(await tmpFile.readAsBytes());
+          final computed = meta?['blob_hash'] as String?;
+          if (computed != null && computed.isNotEmpty) {
+            integrityValid = computed == blobHash;
+          }
+        }
+        if (!integrityValid) {
+          debugPrint('[BlobCasService] Hash inválido na remontagem de $blobHash (alg: $hashAlg). Descartando chunks.');
+          if (await tmpFile.exists()) await tmpFile.delete();
+          _receivedChunkIndices.remove(blobHash);
+          if (await tempDir.exists()) await tempDir.delete(recursive: true);
+          return false;
+        }
+
         try {
           await tmpFile.rename(finalFile.path);
         } on FileSystemException {
@@ -250,6 +291,7 @@ class BlobCasService {
         chunkCount: totalChunks,
         isCachedLocally: true,
         downloadProgress: 1.0,
+        hashAlg: hashAlg,
       );
 
       return true;

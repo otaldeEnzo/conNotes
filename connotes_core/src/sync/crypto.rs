@@ -230,11 +230,45 @@ pub fn nostr_sign_schnorr(seed_32: &[u8; 32], event_id_32: &[u8; 32]) -> Result<
         .map_err(|e| CryptoError::KdfError(e.to_string()))?;
     let verifying_key = signing_key.verifying_key();
     let pubkey_bytes: [u8; 32] = verifying_key.to_bytes().into();
+    let mut aux_rand = [0u8; 32];
+    OsRng.fill_bytes(&mut aux_rand);
     let sig = signing_key
-        .sign_raw(event_id_32, &Default::default())
+        .sign_raw(event_id_32, &aux_rand)
         .map_err(|e| CryptoError::KdfError(e.to_string()))?;
     let sig_bytes: [u8; 64] = sig.to_bytes().into();
     Ok((pubkey_bytes, sig_bytes))
+}
+
+/// Encapsula uma chave simétrica de 32 bytes para um peer usando X25519 DH + BLAKE3 KDF + ChaCha20-Poly1305.
+pub fn wrap_key_for_peer(
+    sender_x25519_secret: &[u8; 32],
+    recipient_x25519_public: &[u8; 32],
+    plaintext_key: &[u8; 32],
+) -> Result<Vec<u8>, CryptoError> {
+    let secret = X25519Secret::from(*sender_x25519_secret);
+    let public = X25519Public::from(*recipient_x25519_public);
+    let shared = secret.diffie_hellman(&public);
+    let wrap_key = blake3::derive_key("connotes-sync-keywrap-v1", shared.as_bytes());
+    seal_payload(&wrap_key, plaintext_key)
+}
+
+/// Desencapsula uma chave simétrica de 32 bytes recebida de um peer via X25519 DH + BLAKE3 KDF + ChaCha20-Poly1305.
+pub fn unwrap_key_from_peer(
+    recipient_x25519_secret: &[u8; 32],
+    sender_x25519_public: &[u8; 32],
+    wrapped: &[u8],
+) -> Result<[u8; 32], CryptoError> {
+    let secret = X25519Secret::from(*recipient_x25519_secret);
+    let public = X25519Public::from(*sender_x25519_public);
+    let shared = secret.diffie_hellman(&public);
+    let wrap_key = blake3::derive_key("connotes-sync-keywrap-v1", shared.as_bytes());
+    let plain = open_payload(&wrap_key, wrapped)?;
+    if plain.len() != KEY_LEN {
+        return Err(CryptoError::InvalidKeyLength);
+    }
+    let mut out = [0u8; KEY_LEN];
+    out.copy_from_slice(&plain);
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -337,5 +371,35 @@ mod tests {
         let verifying_key = k256::schnorr::VerifyingKey::from_bytes(&pubkey).unwrap();
         let signature = k256::schnorr::Signature::try_from(sig.as_slice()).unwrap();
         assert!(verifying_key.verify_raw(&event_id, &signature).is_ok());
+    }
+
+    #[test]
+    fn test_x25519_key_wrap_and_unwrap_roundtrip() {
+        let sender = DeviceIdentity::generate("Desktop".to_string());
+        let recipient = DeviceIdentity::generate("Tablet".to_string());
+        let intruder = DeviceIdentity::generate("Intruder".to_string());
+        let new_family_key = [99u8; 32];
+
+        let wrapped = wrap_key_for_peer(
+            &sender.x25519_secret_bytes,
+            recipient.x25519_public().as_bytes(),
+            &new_family_key,
+        )
+        .expect("wrap deve ter sucesso");
+
+        let unwrapped = unwrap_key_from_peer(
+            &recipient.x25519_secret_bytes,
+            sender.x25519_public().as_bytes(),
+            &wrapped,
+        )
+        .expect("unwrap deve ter sucesso");
+        assert_eq!(unwrapped, new_family_key);
+
+        let bad = unwrap_key_from_peer(
+            &intruder.x25519_secret_bytes,
+            sender.x25519_public().as_bytes(),
+            &wrapped,
+        );
+        assert!(matches!(bad, Err(CryptoError::DecryptionFailed)));
     }
 }

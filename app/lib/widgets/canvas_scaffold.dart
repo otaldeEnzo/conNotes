@@ -711,6 +711,12 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     });
     FloatingBarsSpatialCoordinator.instance.onPersistentStateChanged =
         _handleContextualBarPersistentStateChanged;
+    FamilySyncController.instance.onRemoteNoteMetaUpdated = (updatedNote) {
+      if (!mounted || _currentNote?.id != updatedNote.id) return;
+      setState(() {
+        _currentBackground = updatedNote.backgroundType;
+      });
+    };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkPendingHighlightTarget();
     });
@@ -1237,6 +1243,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
     DevHubServer.instance.onForceGc = null;
     MoscaroThemeController.instance.removeListener(_handleThemeChanged);
     CanvasHistoryController.instance.removeListener(_handleRemoteSyncUpdate);
+    FamilySyncController.instance.onRemoteNoteMetaUpdated = null;
     FloatingToolbarDockController.instance.removeListener(_handleDockStateChanged);
     SettingsService.instance.settingsNotifier.removeListener(_handleThemeChanged);
     ScreenWakelockService.instance.disable();
@@ -4118,6 +4125,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                         });
                                         if (_currentNote != null) {
                                           WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                          FamilySyncController.instance.broadcastNoteMetaUpdated(_currentNote!);
                                         }
                                       },
                                       direction: axis ?? FloatingToolbarDockController.instance.value.axis,
@@ -4129,6 +4137,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                         });
                                         if (_currentNote != null) {
                                           WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                          FamilySyncController.instance.broadcastNoteMetaUpdated(_currentNote!);
                                         }
                                       },
                                     )
@@ -4366,6 +4375,7 @@ class _CanvasHomeScreenState extends State<CanvasHomeScreen> with TickerProvider
                                   });
                                   if (_currentNote != null) {
                                     WorkspaceStorageService.instance.scheduleAutoSave(_currentNote!);
+                                    FamilySyncController.instance.broadcastNoteMetaUpdated(_currentNote!);
                                   }
                                 },
                                 onSelectPen: () {

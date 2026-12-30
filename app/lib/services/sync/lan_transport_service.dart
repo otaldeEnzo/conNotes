@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../../models/sync/sync_device_model.dart';
 
@@ -18,7 +19,9 @@ class LanTransportService {
   String? _deviceId;
   String? _deviceName;
   String? _currentHourBeacon;
+  int? _currentBeaconHour;
   String Function(String familyKey, int hourTimestamp)? _beaconDeriver;
+  static const Duration _peerStaleTtl = Duration(seconds: 90);
 
   final Map<String, SyncDeviceModel> _discoveredPeers = {};
   final Map<String, int> _peerFailureCounts = {};
@@ -76,12 +79,13 @@ class LanTransportService {
     _beaconDeriver = beaconDeriver;
 
     final hourTimestamp = DateTime.now().toUtc().millisecondsSinceEpoch ~/ (1000 * 3600);
+    _currentBeaconHour = hourTimestamp;
     _currentHourBeacon = beaconDeriver(familyKeyHex, hourTimestamp);
 
     try {
       // 1. Inicia o servidor TCP para recebimento confiável de diffs grandes e traços
       try {
-        _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, defaultPort, shared: true);
+        _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, defaultPort);
       } catch (_) {
         _tcpServer = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
       }
@@ -152,7 +156,7 @@ class LanTransportService {
       final ip = parts[0];
       final port = int.tryParse(parts.length > 1 ? parts[1] : '') ?? defaultPort;
 
-      final socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 300));
+      final socket = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 1200));
       // Prefixo de 4 bytes com tamanho do payload (big-endian)
       final lengthBytes = ByteData(4)..setUint32(0, sealedPacket.length, Endian.big);
       socket.add(lengthBytes.buffer.asUint8List());
@@ -176,11 +180,13 @@ class LanTransportService {
     }
   }
 
-  /// Transmite um pacote selado para todos os dispositivos locais conhecidos em paralelo
-  Future<void> broadcastPacket(Uint8List sealedPacket) async {
+  /// Transmite um pacote selado para todos os dispositivos locais conhecidos em paralelo.
+  /// Retorna a quantidade de peers que receberam o pacote com sucesso.
+  Future<int> broadcastPacket(Uint8List sealedPacket) async {
     final peerIds = _discoveredPeers.keys.toList(growable: false);
-    if (peerIds.isEmpty) return;
-    await Future.wait(peerIds.map((peerId) => sendPacketToPeer(peerId, sealedPacket)));
+    if (peerIds.isEmpty) return 0;
+    final results = await Future.wait(peerIds.map((peerId) => sendPacketToPeer(peerId, sealedPacket)));
+    return results.where((ok) => ok).length;
   }
 
   /// Adiciona um ouvinte para pacotes de dados recebidos
@@ -193,9 +199,34 @@ class LanTransportService {
     _peerListeners.add(listener);
   }
 
+  void _pruneStalePeers() {
+    final cutoff = DateTime.now().subtract(_peerStaleTtl);
+    final staleIds = _discoveredPeers.entries
+        .where((e) => e.value.lastSeen.isBefore(cutoff))
+        .map((e) => e.key)
+        .toList(growable: false);
+    if (staleIds.isEmpty) return;
+    for (final id in staleIds) {
+      _discoveredPeers.remove(id);
+      _peerFailureCounts.remove(id);
+      _peerCooldownUntil.remove(id);
+    }
+    _notifyPeerListeners();
+  }
+
   /// Envia pulso UDP broadcast de presença em todas as sub-redes IPv4 locais
   Future<void> _broadcastPresence() async {
-    if (_udpSocket == null || _currentHourBeacon == null || _tcpServer == null) return;
+    if (_udpSocket == null || _tcpServer == null) return;
+
+    // Rotaciona o beacon horário automaticamente para evitar falha após 2h de sessão
+    final nowHour = DateTime.now().toUtc().millisecondsSinceEpoch ~/ (1000 * 3600);
+    if (_beaconDeriver != null && _familyKeyHex != null && nowHour != _currentBeaconHour) {
+      _currentBeaconHour = nowHour;
+      _currentHourBeacon = _beaconDeriver!(_familyKeyHex!, nowHour);
+    }
+    if (_currentHourBeacon == null) return;
+
+    _pruneStalePeers();
 
     final formFactor = Platform.isAndroid
         ? 'smartphone'

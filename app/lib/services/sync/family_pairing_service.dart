@@ -26,10 +26,32 @@ class FamilyPairingService {
 
   final List<WebSocket> _pairingRelaySockets = [];
   final StreamController<String> _onDevicePairedController = StreamController<String>.broadcast();
+  final StreamController<String> _onPairingLockedController = StreamController<String>.broadcast();
   Stream<String> get onDevicePaired => _onDevicePairedController.stream;
+  Stream<String> get onPairingLocked => _onPairingLockedController.stream;
+
+  // Rate limiting contra força bruta de PIN (5 tentativas/IP, 10 globais)
+  static const int _maxFailedAttemptsPerIp = 5;
+  static const int _maxGlobalFailedAttempts = 10;
+  final Map<String, int> _failedAttemptsByIp = {};
+  int _totalFailedAttempts = 0;
 
   bool get isBroadcasting => _isBroadcasting;
   String? get activePin => _activeBroadcastingPin;
+
+  bool _recordFailedAttempt(String ip) {
+    final ipCount = (_failedAttemptsByIp[ip] ?? 0) + 1;
+    _failedAttemptsByIp[ip] = ipCount;
+    _totalFailedAttempts++;
+    if (_totalFailedAttempts >= _maxGlobalFailedAttempts || ipCount >= _maxFailedAttemptsPerIp) {
+      if (_totalFailedAttempts >= _maxGlobalFailedAttempts) {
+        _onPairingLockedController.add('Muitas tentativas inválidas. Por segurança, o código foi encerrado. Gere um novo código.');
+        unawaited(stopBroadcasting());
+      }
+      return true;
+    }
+    return false;
+  }
 
   /// Inicia o anúncio contínuo do passaporte da família associado a um PIN de 6 dígitos
   Future<void> startBroadcastingPairingOffer({
@@ -41,6 +63,8 @@ class FamilyPairingService {
     _isBroadcasting = true;
     _activeBroadcastingPin = pin;
     _activeBroadcastingToken = familyToken;
+    _failedAttemptsByIp.clear();
+    _totalFailedAttempts = 0;
 
     debugPrint('[FamilyPairingService] Iniciando anúncio do PIN: $pin');
 
@@ -94,40 +118,37 @@ class FamilyPairingService {
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
-  String? _sealTokenWithPin(String pin, String token) {
+  String? _sealPayloadWithPinInteroperable(String pin, String plaintext) {
     final bridge = ConnotesNativeBridge.instance;
     final saltHex = _generateRandomSaltHex();
-    final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
-    if (pinKeyHex == null) return null;
-    final sealedHex = bridge.syncSealPacket(pinKeyHex, token);
-    if (sealedHex == null) return null;
-    return '$saltHex:$sealedHex';
+    final pinKeyHex = bridge.derivePinKeyPbkdf2(pin, saltHex);
+    final sealedCn1 = bridge.syncSealPacketCn1(pinKeyHex, plaintext);
+    if (sealedCn1 == null) return null;
+    return '$saltHex:$sealedCn1';
   }
 
-  String? _openTokenWithPin(String pin, String packed) {
+  String? _openPayloadWithPinInteroperable(String pin, String packed) {
     final bridge = ConnotesNativeBridge.instance;
     final sepIdx = packed.indexOf(':');
     if (sepIdx <= 0 || sepIdx >= packed.length - 1) return null;
     final saltHex = packed.substring(0, sepIdx);
-    final sealedHex = packed.substring(sepIdx + 1);
-    final pinKeyHex = bridge.syncDerivePinKey(pin, saltHex);
-    if (pinKeyHex == null) return null;
+    final sealedPayload = packed.substring(sepIdx + 1);
 
-    // 1. Tenta decifrar com a chave derivada do PIN
-    var decrypted = bridge.syncOpenPacket(pinKeyHex, sealedHex);
+    // 1. Tenta derivação PBKDF2-HMAC-SHA256 interoperável (CNPAIR_SEALED2 / CNPAIR_JOINED_SEALED)
+    final pbkdf2KeyHex = bridge.derivePinKeyPbkdf2(pin, saltHex);
+    var decrypted = bridge.syncOpenPacket(pbkdf2KeyHex, sealedPayload);
     if (decrypted != null && decrypted.isNotEmpty) {
       return decrypted;
     }
 
-    // 2. Fallback caso a chave tenha sido derivada com HMAC puro Dart
-    try {
-      final hmac = Hmac(sha256, utf8.encode(saltHex));
-      final fallbackKeyHex = hmac.convert(utf8.encode('pin-$pin')).toString();
-      decrypted = bridge.syncOpenPacket(fallbackKeyHex, sealedHex);
+    // 2. Fallback de compatibilidade com Argon2id FFI legado
+    final argonKeyHex = bridge.syncDerivePinKey(pin, saltHex);
+    if (argonKeyHex != null) {
+      decrypted = bridge.syncOpenPacket(argonKeyHex, sealedPayload);
       if (decrypted != null && decrypted.isNotEmpty) {
         return decrypted;
       }
-    } catch (_) {}
+    }
 
     return null;
   }
@@ -159,16 +180,18 @@ class FamilyPairingService {
     }
   }
 
-  /// Envia pacote UDP de oferta com o token da família cifrado pela chave derivada do PIN
+  /// Envia pacote UDP de oferta com o token da família cifrado (fail-closed: nunca envia em texto plano)
   Future<void> _sendOfferPacket() async {
     if (_broadcasterSocket == null || _activeBroadcastingPin == null || _activeBroadcastingToken == null) {
       return;
     }
 
-    final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
-    final message = sealedPayload != null
-        ? 'CNPAIR_SEALED:$sealedPayload'
-        : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
+    final sealedPayload = _sealPayloadWithPinInteroperable(_activeBroadcastingPin!, _activeBroadcastingToken!);
+    if (sealedPayload == null) {
+      debugPrint('[FamilyPairingService] Falha ao selar oferta de pareamento; abortando envio UDP.');
+      return;
+    }
+    final message = 'CNPAIR_SEALED2:$sealedPayload';
     final bytes = utf8.encode(message);
 
     final targets = await LanTransportService.getSubnetBroadcastAddresses();
@@ -180,43 +203,70 @@ class FamilyPairingService {
     }
   }
 
+  void _processIncomingJoinMessage(String msg, String peerIp, void Function(String ack) sendAck) {
+    final pin = _activeBroadcastingPin;
+    if (pin == null) return;
+
+    String? jsonStr;
+    if (msg.startsWith('CNPAIR_JOINED_SEALED:')) {
+      final packed = msg.substring('CNPAIR_JOINED_SEALED:'.length).trim();
+      jsonStr = _openPayloadWithPinInteroperable(pin, packed);
+      if (jsonStr == null) {
+        _recordFailedAttempt(peerIp);
+        return;
+      }
+    } else if (msg.startsWith('CNPAIR_JOINED:')) {
+      final prefix = 'CNPAIR_JOINED:$pin:';
+      if (!msg.startsWith(prefix)) {
+        _recordFailedAttempt(peerIp);
+        return;
+      }
+      jsonStr = msg.substring(prefix.length).trim();
+    } else {
+      return;
+    }
+
+    final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
+    FamilySyncController.instance.addJoinedMember(memberData, peerIp);
+    sendAck('CNPAIR_ACK:$pin');
+    _onDevicePairedController.add(memberData['device_name'] as String? ?? 'Dispositivo');
+    // Fecha imediatamente a janela de exposição após parear um dispositivo
+    unawaited(stopBroadcasting());
+  }
+
   void _handleBroadcasterUdpEvent(RawSocketEvent event) {
     if (event != RawSocketEvent.read || _broadcasterSocket == null) return;
 
     Datagram? datagram;
     while ((datagram = _broadcasterSocket!.receive()) != null) {
       try {
-        final msg = utf8.decode(datagram!.data);
-        if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
-          final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
-          if (reqPin == _activeBroadcastingPin) {
-            // Envia resposta direta unicast cifrada com chave derivada do PIN
-            final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
-            final reply = sealedPayload != null
-                ? 'CNPAIR_SEALED:$sealedPayload'
-                : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken';
-            final replyBytes = utf8.encode(reply);
+        final msg = utf8.decode(datagram!.data).trim();
+        final peerIp = datagram.address.address;
+
+        if (msg.startsWith('CNPAIR_REQ2:') || msg.startsWith('CNPAIR_REQ:')) {
+          if (_activeBroadcastingPin == null || _activeBroadcastingToken == null) continue;
+          if ((_failedAttemptsByIp[peerIp] ?? 0) >= _maxFailedAttemptsPerIp) continue;
+
+          final reqBody = msg.startsWith('CNPAIR_REQ2:')
+              ? msg.substring('CNPAIR_REQ2:'.length).trim()
+              : msg.substring('CNPAIR_REQ:'.length).trim();
+          final reqPin = reqBody.split(':').first.trim();
+
+          if (ConnotesNativeBridge.constantTimeEquals(reqPin, _activeBroadcastingPin!)) {
+            final sealedPayload = _sealPayloadWithPinInteroperable(_activeBroadcastingPin!, _activeBroadcastingToken!);
+            if (sealedPayload == null) continue;
+            final replyBytes = utf8.encode('CNPAIR_SEALED2:$sealedPayload');
             _broadcasterSocket!.send(replyBytes, datagram.address, datagram.port);
             _broadcasterSocket!.send(replyBytes, datagram.address, pairingPort);
+          } else {
+            _recordFailedAttempt(peerIp);
           }
-        } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
-          final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
-          if (msg.startsWith(prefix)) {
-            final jsonStr = msg.substring(prefix.length).trim();
-            final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
-            final peerIp = datagram.address.address;
-
-            // Registra imediatamente o novo membro na Família do PC
-            FamilySyncController.instance.addJoinedMember(memberData, peerIp);
-
-            // Envia confirmação ACK unicast
-            final ackMsg = 'CNPAIR_ACK:$_activeBroadcastingPin';
-            final ackBytes = utf8.encode(ackMsg);
-            _broadcasterSocket!.send(ackBytes, datagram.address, datagram.port);
-            _broadcasterSocket!.send(ackBytes, datagram.address, pairingPort);
-
-            _onDevicePairedController.add(memberData['device_name'] as String? ?? 'Dispositivo');
-          }
+        } else if (msg.startsWith('CNPAIR_JOINED_SEALED:') || msg.startsWith('CNPAIR_JOINED:')) {
+          _processIncomingJoinMessage(msg, peerIp, (ack) {
+            final ackBytes = utf8.encode(ack);
+            _broadcasterSocket?.send(ackBytes, datagram!.address, datagram.port);
+            _broadcasterSocket?.send(ackBytes, datagram!.address, pairingPort);
+          });
         }
       } catch (_) {}
     }
@@ -228,27 +278,28 @@ class FamilyPairingService {
       (data) {
         try {
           final msg = utf8.decode(data).trim();
-          if (msg.startsWith('CNPAIR_REQ:') && _activeBroadcastingPin != null && _activeBroadcastingToken != null) {
-            final reqPin = msg.substring('CNPAIR_REQ:'.length).trim();
-            if (reqPin == _activeBroadcastingPin) {
-              final sealedPayload = _sealTokenWithPin(_activeBroadcastingPin!, _activeBroadcastingToken!);
-              final reply = sealedPayload != null
-                  ? 'CNPAIR_SEALED:$sealedPayload\n'
-                  : 'CNPAIR_OFFER:$_activeBroadcastingPin:$_activeBroadcastingToken\n';
-              client.add(utf8.encode(reply));
+          if (msg.startsWith('CNPAIR_REQ2:') || msg.startsWith('CNPAIR_REQ:')) {
+            if (_activeBroadcastingPin == null || _activeBroadcastingToken == null) return;
+            if ((_failedAttemptsByIp[clientIp] ?? 0) >= _maxFailedAttemptsPerIp) return;
+
+            final reqBody = msg.startsWith('CNPAIR_REQ2:')
+                ? msg.substring('CNPAIR_REQ2:'.length).trim()
+                : msg.substring('CNPAIR_REQ:'.length).trim();
+            final reqPin = reqBody.split(':').first.trim();
+
+            if (ConnotesNativeBridge.constantTimeEquals(reqPin, _activeBroadcastingPin!)) {
+              final sealedPayload = _sealPayloadWithPinInteroperable(_activeBroadcastingPin!, _activeBroadcastingToken!);
+              if (sealedPayload == null) return;
+              client.add(utf8.encode('CNPAIR_SEALED2:$sealedPayload\n'));
               client.flush();
+            } else {
+              _recordFailedAttempt(clientIp);
             }
-          } else if (msg.startsWith('CNPAIR_JOINED:') && _activeBroadcastingPin != null) {
-            final prefix = 'CNPAIR_JOINED:$_activeBroadcastingPin:';
-            if (msg.startsWith(prefix)) {
-              final jsonStr = msg.substring(prefix.length).trim();
-              final memberData = jsonDecode(jsonStr) as Map<String, dynamic>;
-              FamilySyncController.instance.addJoinedMember(memberData, clientIp);
-              final ack = 'CNPAIR_ACK:$_activeBroadcastingPin\n';
-              client.add(utf8.encode(ack));
+          } else if (msg.startsWith('CNPAIR_JOINED_SEALED:') || msg.startsWith('CNPAIR_JOINED:')) {
+            _processIncomingJoinMessage(msg, clientIp, (ack) {
+              client.add(utf8.encode('$ack\n'));
               client.flush();
-              _onDevicePairedController.add(memberData['device_name'] as String? ?? 'Dispositivo');
-            }
+            });
           }
         } catch (_) {}
       },
@@ -259,13 +310,15 @@ class FamilyPairingService {
 
   String? _extractTokenFromOfferMessage(String msg, String cleanPin) {
     final trimmed = msg.trim();
+    if (trimmed.startsWith('CNPAIR_SEALED2:')) {
+      final packed = trimmed.substring('CNPAIR_SEALED2:'.length).trim();
+      return _openPayloadWithPinInteroperable(cleanPin, packed);
+    }
     if (trimmed.startsWith('CNPAIR_SEALED:')) {
       final packed = trimmed.substring('CNPAIR_SEALED:'.length).trim();
-      return _openTokenWithPin(cleanPin, packed);
+      return _openPayloadWithPinInteroperable(cleanPin, packed);
     }
-    if (trimmed.startsWith('CNPAIR_OFFER:$cleanPin:')) {
-      return trimmed.substring('CNPAIR_OFFER:$cleanPin:'.length).trim();
-    }
+    // Fail-closed: ofertas em texto plano (CNPAIR_OFFER:) não são mais aceitas
     return null;
   }
 
@@ -315,7 +368,8 @@ class FamilyPairingService {
         }
       });
 
-      final probeBytes = utf8.encode('CNPAIR_REQ:$cleanPin\n');
+      final caps = ConnotesNativeBridge.instance.isSyncSymbolsAvailable ? 'rust' : 'dart';
+      final probeBytes = utf8.encode('CNPAIR_REQ2:$cleanPin:$caps\n');
       Future<void> sendProbes() async {
         final targets = await LanTransportService.getSubnetBroadcastAddresses();
         for (final addr in targets) {
@@ -363,7 +417,7 @@ class FamilyPairingService {
               batchFutures.add(() async {
                 try {
                   final s = await Socket.connect(host, pairingPort, timeout: const Duration(milliseconds: 400));
-                  s.add(utf8.encode('CNPAIR_REQ:$cleanPin\n'));
+                  s.add(utf8.encode('CNPAIR_REQ2:$cleanPin:$caps\n'));
                   await s.flush();
                   final buffer = StringBuffer();
                   s.listen((respData) {
@@ -445,7 +499,13 @@ class FamilyPairingService {
         final founderFormFactor = founderMember['form_factor'] as String? ?? 'desktop';
         final founderTcpPort = (founderMember['tcp_port'] as num?)?.toInt() ?? LanTransportService.defaultPort;
 
-        final joinMsg = 'CNPAIR_JOINED:$cleanPin:${jsonEncode(myMember)}\n';
+        final memberJson = jsonEncode(myMember);
+        final sealedJoin = _sealPayloadWithPinInteroperable(cleanPin, memberJson);
+        if (sealedJoin == null) {
+          debugPrint('[FamilyPairingService] Falha ao selar CNPAIR_JOINED_SEALED.');
+          return success;
+        }
+        final joinMsg = 'CNPAIR_JOINED_SEALED:$sealedJoin\n';
         final joinBytes = Uint8List.fromList(utf8.encode(joinMsg));
 
         try {
@@ -491,74 +551,74 @@ class FamilyPairingService {
     return success;
   }
 
-  /// Publica a oferta em relays Nostr com canal e assinatura Schnorr NIP-01 / BIP-340
-  Future<void> _publishNostrPairingOffer(String pin, String token) async {
-    final sealedContent = _sealTokenWithPin(pin, token) ?? token;
-    final pinSeed = sha256.convert(utf8.encode('connotes-pin-v1-$pin')).toString();
+  static String _computePairingTag(String pin, int bucket) {
+    return sha256.convert(utf8.encode('connotes-pin-v2-$bucket-$pin')).toString();
+  }
 
+  /// Publica a oferta efêmera (kind: 20004, expiração 5 min) em relays Nostr com assinatura Schnorr válida
+  Future<void> _publishNostrPairingOffer(String pin, String token) async {
+    final sealedContent = _sealPayloadWithPinInteroperable(pin, token);
+    if (sealedContent == null) return;
+
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    final bucket = now ~/ 600; // Janela UTC de 10 minutos
+    final pinTag = _computePairingTag(pin, bucket);
+    final pinSeed = sha256.convert(utf8.encode('connotes-pin-seed-v2-$bucket-$pin')).toString();
+
+    final tags = [
+      ['d', pinTag],
+      ['t', pinTag],
+      ['expiration', (now + 300).toString()],
+    ];
+
+    const int ephemeralKind = 20004;
+    final preSerialized = jsonEncode([0, pinSeed, now, ephemeralKind, tags, sealedContent]);
+    final tempId = sha256.convert(utf8.encode(preSerialized)).toString();
+    final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, tempId);
+    final pubkey = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'];
+    if (pubkey == null || pubkey.isEmpty) {
+      debugPrint('[FamilyPairingService] Schnorr FFI indisponível; pulando oferta Nostr efêmera.');
+      return;
+    }
+
+    final serialized = jsonEncode([0, pubkey, now, ephemeralKind, tags, sealedContent]);
+    final eventId = sha256.convert(utf8.encode(serialized)).toString();
+    final finalSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, eventId);
+    final sig = finalSign?['sig_hex'] ?? finalSign?['sig'];
+    if (sig == null || sig.isEmpty) return;
+
+    final eventMap = {
+      'kind': ephemeralKind,
+      'created_at': now,
+      'tags': tags,
+      'content': sealedContent,
+      'pubkey': pubkey,
+      'id': eventId,
+      'sig': sig,
+    };
+
+    final payload = jsonEncode(['EVENT', eventMap]);
     for (final url in NostrRelayTransportService.defaultRelays) {
       try {
         final ws = await WebSocket.connect(url).timeout(const Duration(seconds: 4));
         _pairingRelaySockets.add(ws);
-
-        final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
-        final tags = [
-          ['d', pinSeed],
-          ['t', pinSeed],
-        ];
-
-        final preSerialized = jsonEncode([
-          0,
-          pinSeed,
-          now,
-          1,
-          tags,
-          sealedContent,
-        ]);
-        final tempId = sha256.convert(utf8.encode(preSerialized)).toString();
-        final firstSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, tempId);
-        final pubkey = firstSign?['pubkey_hex'] ?? firstSign?['pubkey'] ?? pinSeed;
-
-        final serialized = jsonEncode([
-          0,
-          pubkey,
-          now,
-          1,
-          tags,
-          sealedContent,
-        ]);
-        final eventId = sha256.convert(utf8.encode(serialized)).toString();
-        final finalSign = ConnotesNativeBridge.instance.syncNostrSignEvent(pinSeed, eventId);
-        final sig = finalSign?['sig_hex'] ?? finalSign?['sig'] ?? (eventId + eventId);
-
-        final eventMap = {
-          'kind': 1,
-          'created_at': now,
-          'tags': tags,
-          'content': sealedContent,
-          'pubkey': pubkey,
-          'id': eventId,
-          'sig': sig,
-        };
-
-        ws.add(jsonEncode(['EVENT', eventMap]));
-
-        final ephMap = {
-          ...eventMap,
-          'kind': 20004,
-        };
-        ws.add(jsonEncode(['EVENT', ephMap]));
+        ws.add(payload);
       } catch (_) {}
     }
   }
 
-  /// Escuta em relays Nostr pelo evento com a tag do PIN
+  /// Escuta em relays Nostr pelo evento efêmero nas janelas UTC atual e anterior (10 min cada)
   Future<void> _queryNostrPairingOffer(
     String pin,
     void Function(String token) onFound,
     List<WebSocket> relaySockets,
   ) async {
-    final pinSeed = sha256.convert(utf8.encode('connotes-pin-v1-$pin')).toString();
+    final now = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    final bucket = now ~/ 600;
+    final tagsToQuery = [
+      _computePairingTag(pin, bucket),
+      _computePairingTag(pin, bucket - 1),
+    ];
 
     for (final url in NostrRelayTransportService.defaultRelays) {
       try {
@@ -572,8 +632,7 @@ class FamilyPairingService {
               final ev = list[2] as Map<String, dynamic>;
               final content = ev['content'] as String?;
               if (content != null && content.isNotEmpty) {
-                final decrypted = _openTokenWithPin(pin, content) ??
-                    (content.startsWith('CNF1:') ? content : null);
+                final decrypted = _openPayloadWithPinInteroperable(pin, content);
                 if (decrypted != null && decrypted.isNotEmpty) {
                   onFound(decrypted);
                 }
@@ -582,18 +641,18 @@ class FamilyPairingService {
           } catch (_) {}
         });
 
-        final subId = 'pair_${pinSeed.substring(0, 8)}';
+        final subId = 'pair_${tagsToQuery.first.substring(0, 8)}';
         final req = [
           'REQ',
           subId,
           {
-            'kinds': [1, 20004],
-            '#d': [pinSeed],
+            'kinds': [20004],
+            '#d': tagsToQuery,
             'limit': 5,
           },
           {
-            'kinds': [1, 20004],
-            '#t': [pinSeed],
+            'kinds': [20004],
+            '#t': tagsToQuery,
             'limit': 5,
           }
         ];

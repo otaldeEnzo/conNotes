@@ -67,6 +67,7 @@ class QrCodeMatrixPainter extends CustomPainter {
 
     // 2. Preenche dados com base no hash do payload
     final bytes = utf8.encode(text);
+    if (bytes.isEmpty) return matrix;
     int bitIndex = 0;
     for (int r = 0; r < size; r++) {
       for (int c = 0; c < size; c++) {

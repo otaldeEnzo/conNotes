@@ -918,6 +918,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     );
 
     _notebooks.add(folder);
+    FamilySyncController.instance.broadcastNotebookUpserted(folder);
     notifyListeners();
     notesListNotifier.notifyListeners();
     return folder;
@@ -946,6 +947,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     );
     _writeNotebookMeta(sub);
     parent.subFolders.add(sub);
+    FamilySyncController.instance.broadcastNotebookUpserted(sub);
     notifyListeners();
     notesListNotifier.notifyListeners();
     return sub;
@@ -966,6 +968,7 @@ class WorkspaceStorageService extends ChangeNotifier {
       if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
       return a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
+    FamilySyncController.instance.broadcastNotebookUpserted(notebook);
     notifyListeners();
     notesListNotifier.notifyListeners();
   }
@@ -976,6 +979,7 @@ class WorkspaceStorageService extends ChangeNotifier {
     if (trimmed.isEmpty) return;
     notebook.name = trimmed;
     _writeNotebookMeta(notebook);
+    FamilySyncController.instance.broadcastNotebookUpserted(notebook);
     notifyListeners();
     notesListNotifier.notifyListeners();
   }
@@ -1028,8 +1032,204 @@ class WorkspaceStorageService extends ChangeNotifier {
       return false;
     }
 
+    final deletedRelativeFolder = _extractRelativeNotebookFolderPath(notebook.folderPath);
     _notebooks.removeWhere((f) => f.id == notebook.id);
     removeFromList(_notebooks);
+    if (deletedRelativeFolder != null && deletedRelativeFolder.isNotEmpty) {
+      FamilySyncController.instance.broadcastNotebookDeleted(deletedRelativeFolder);
+    }
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+  }
+
+  /// Retorna o caminho relativo de um caderno dentro de `Cadernos/` (ex: `Matemática/Cálculo`)
+  String? getRelativeNotebookFolder(String? filePath) {
+    if (filePath == null || filePath.isEmpty) return null;
+    return _extractRelativeCadernosFolder(filePath);
+  }
+
+  String? _extractRelativeNotebookFolderPath(String folderPath) {
+    final normalizedFolder = folderPath.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final cadernosRoot = '$_workspacePath/Cadernos'.replaceAll('\\', '/').replaceAll(RegExp(r'/+$'), '');
+    final prefix = '$cadernosRoot/';
+    if (!normalizedFolder.toLowerCase().startsWith(prefix.toLowerCase())) {
+      return null;
+    }
+    final rel = normalizedFolder.substring(prefix.length);
+    return rel.isEmpty ? null : rel;
+  }
+
+  /// Garante que um caderno (ou subcaderno) sincronizado exista fisicamente e na árvore em memória
+  Future<NotebookFolder> ensureSyncedNotebookExists(
+    String relativeFolder, {
+    String? name,
+    Color? color,
+    String? iconKey,
+    bool? isPinned,
+  }) async {
+    final rawSegments = relativeFolder
+        .replaceAll('\\', '/')
+        .split('/')
+        .map((s) => sanitizeFileSystemName(s.trim()))
+        .where((s) => s.isNotEmpty && s != '.' && s != '..')
+        .toList();
+
+    if (rawSegments.isEmpty) {
+      throw ArgumentError('relativeFolder vazio');
+    }
+
+    List<NotebookFolder> currentList = _notebooks;
+    String currentPath = '$_workspacePath/Cadernos';
+    NotebookFolder? currentFolder;
+    bool changed = false;
+
+    for (int i = 0; i < rawSegments.length; i++) {
+      final seg = rawSegments[i];
+      currentPath = '$currentPath/$seg';
+      final isLeaf = i == rawSegments.length - 1;
+
+      final existingIdx = currentList.indexWhere(
+        (f) => f.folderPath.replaceAll('\\', '/').toLowerCase() ==
+            currentPath.replaceAll('\\', '/').toLowerCase(),
+      );
+
+      if (existingIdx >= 0) {
+        currentFolder = currentList[existingIdx];
+        if (isLeaf) {
+          bool metaChanged = false;
+          if (name != null && name.isNotEmpty && currentFolder.name != name) {
+            currentFolder.name = name;
+            metaChanged = true;
+          }
+          if (color != null && currentFolder.color.toARGB32() != color.toARGB32()) {
+            currentFolder.color = color;
+            metaChanged = true;
+          }
+          if (iconKey != null && iconKey.isNotEmpty && currentFolder.iconKey != iconKey) {
+            currentFolder.iconKey = iconKey;
+            metaChanged = true;
+          }
+          if (isPinned != null && currentFolder.isPinned != isPinned) {
+            currentFolder.isPinned = isPinned;
+            metaChanged = true;
+          }
+          if (metaChanged) {
+            _writeNotebookMeta(currentFolder);
+            changed = true;
+          }
+        }
+      } else {
+        final dir = Directory(currentPath);
+        if (!dir.existsSync()) {
+          await dir.create(recursive: true);
+        }
+        final folder = NotebookFolder(
+          id: 'folder_${currentPath.hashCode}',
+          name: (isLeaf && name != null && name.isNotEmpty) ? name : seg,
+          folderPath: currentPath,
+          color: (isLeaf && color != null) ? color : const Color(0xFF00E1FF),
+          iconKey: (isLeaf && iconKey != null && iconKey.isNotEmpty) ? iconKey : 'book',
+          isPinned: isLeaf ? (isPinned ?? false) : false,
+        );
+        _writeNotebookMeta(folder);
+        currentList.add(folder);
+        currentFolder = folder;
+        changed = true;
+      }
+      currentList = currentFolder.subFolders;
+    }
+
+    if (changed) {
+      _notebooks.sort((a, b) {
+        if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      notifyListeners();
+      notesListNotifier.notifyListeners();
+    }
+    return currentFolder!;
+  }
+
+  /// Remove um caderno removido remotamente caso exista e esteja vazio
+  Future<void> removeSyncedNotebookIfEmpty(String relativeFolder) async {
+    final normalizedRel = relativeFolder.replaceAll('\\', '/').replaceAll(RegExp(r'^/+|/+$'), '');
+    if (normalizedRel.isEmpty) return;
+    final targetPath = '$_workspacePath/Cadernos/$normalizedRel'.replaceAll('\\', '/').toLowerCase();
+
+    bool removeRec(List<NotebookFolder> list) {
+      for (int i = 0; i < list.length; i++) {
+        final f = list[i];
+        if (f.folderPath.replaceAll('\\', '/').toLowerCase() == targetPath) {
+          if (f.notes.isEmpty && f.subFolders.isEmpty) {
+            final dir = Directory(f.folderPath);
+            if (dir.existsSync()) {
+              try {
+                dir.deleteSync(recursive: true);
+              } catch (_) {}
+            }
+            list.removeAt(i);
+            return true;
+          }
+          return false;
+        }
+        if (removeRec(f.subFolders)) return true;
+      }
+      return false;
+    }
+
+    if (removeRec(_notebooks)) {
+      notifyListeners();
+      notesListNotifier.notifyListeners();
+    }
+  }
+
+  /// Insere (ou atualiza) uma nota recebida via sincronização no caderno correto e atualiza a UI imediatamente
+  Future<void> upsertSyncedNote(NoteDocument doc, {String? relativeFolder}) async {
+    if (_workspacePath.isEmpty) return;
+
+    final existing = findNoteById(doc.id);
+    if (existing != null) {
+      await saveNoteNow(existing, broadcastSync: false);
+      notifyListeners();
+      notesListNotifier.notifyListeners();
+      return;
+    }
+
+    NotebookFolder? targetNotebook;
+    String folderPath = '$_workspacePath/Cadernos';
+    if (relativeFolder != null && relativeFolder.trim().isNotEmpty) {
+      targetNotebook = await ensureSyncedNotebookExists(relativeFolder.trim());
+      folderPath = targetNotebook.folderPath;
+    } else {
+      final dir = Directory(folderPath);
+      if (!dir.existsSync()) {
+        await dir.create(recursive: true);
+      }
+    }
+
+    final filePath = _resolveUniqueFilePath(
+      folderPath,
+      doc.title,
+      extension: doc.noteType.extension,
+    );
+    final resolvedTitle = File(filePath).uri.pathSegments.last.replaceAll(doc.noteType.extension, '');
+    doc.title = resolvedTitle;
+    doc.filePath = filePath;
+
+    _liveNoteMetadata[doc.id] = (title: resolvedTitle, filePath: filePath);
+    _recordInternalWrite(filePath, doc);
+    await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
+    _recordInternalWrite(filePath, doc);
+    _upsertIndexEntry(filePath, doc);
+
+    if (targetNotebook != null) {
+      targetNotebook.notes.removeWhere((n) => n.id == doc.id);
+      targetNotebook.notes.insert(0, doc);
+    } else {
+      _rootNotes.removeWhere((n) => n.id == doc.id);
+      _rootNotes.insert(0, doc);
+    }
+
     notifyListeners();
     notesListNotifier.notifyListeners();
   }
@@ -1101,15 +1301,22 @@ class WorkspaceStorageService extends ChangeNotifier {
   Future<NoteDocument> ensureSyncedNoteExists({
     required String id,
     required String title,
+    String? relativeFolder,
   }) async {
     for (final note in allNotes) {
       if (note.id == id) return note;
     }
 
-    final folderPath = '$_workspacePath/Cadernos';
-    final dir = Directory(folderPath);
-    if (!dir.existsSync()) {
-      await dir.create(recursive: true);
+    NotebookFolder? targetNotebook;
+    String folderPath = '$_workspacePath/Cadernos';
+    if (relativeFolder != null && relativeFolder.trim().isNotEmpty) {
+      targetNotebook = await ensureSyncedNotebookExists(relativeFolder.trim());
+      folderPath = targetNotebook.folderPath;
+    } else {
+      final dir = Directory(folderPath);
+      if (!dir.existsSync()) {
+        await dir.create(recursive: true);
+      }
     }
 
     final filePath = _resolveUniqueFilePath(folderPath, title);
@@ -1125,7 +1332,12 @@ class WorkspaceStorageService extends ChangeNotifier {
     _recordInternalWrite(filePath, doc);
     await CncanvasFileService.saveToCnCanvasFile(doc, filePath);
     _recordInternalWrite(filePath, doc);
-    _rootNotes.insert(0, doc);
+    _upsertIndexEntry(filePath, doc);
+    if (targetNotebook != null) {
+      targetNotebook.notes.insert(0, doc);
+    } else {
+      _rootNotes.insert(0, doc);
+    }
     notifyListeners();
     notesListNotifier.notifyListeners();
     return doc;
@@ -1169,12 +1381,13 @@ class WorkspaceStorageService extends ChangeNotifier {
       _recordInternalWrite(note.filePath!, note);
     }
     await scanWorkspace();
+    FamilySyncController.instance.broadcastNoteMetaUpdated(note);
     notifyListeners();
     notesListNotifier.notifyListeners();
   }
 
   /// Aninha uma nota arrastada como subnota (filha) de outra nota e remove o arquivo autônomo órfão após confirmação
-  Future<void> nestNoteAsSubnote(NoteDocument childNote, NoteDocument parentNote) async {
+  Future<void> nestNoteAsSubnote(NoteDocument childNote, NoteDocument parentNote, {bool broadcastSync = true}) async {
     if (childNote.id == parentNote.id) return;
 
     // Se childNote já pertencia a outro pai, desvincula do pai anterior
@@ -1218,6 +1431,9 @@ class WorkspaceStorageService extends ChangeNotifier {
       }
     }
     await scanWorkspace();
+    if (broadcastSync) {
+      FamilySyncController.instance.broadcastSubnoteNested(childNote.id, parentNote.id);
+    }
     notifyListeners();
     notesListNotifier.notifyListeners();
   }
@@ -1247,7 +1463,7 @@ class WorkspaceStorageService extends ChangeNotifier {
 
   /// Promove uma subnota para nota autônoma (independente), salvando-a em arquivo .cncanvas próprio
   /// e removendo-a atomicamente da lista de filhos da nota pai no disco, evitando qualquer duplicação.
-  Future<NoteDocument?> promoteSubnote(NoteDocument subnote, {String? targetFolderName}) async {
+  Future<NoteDocument?> promoteSubnote(NoteDocument subnote, {String? targetFolderName, bool broadcastSync = true}) async {
     final parent = findParentNote(subnote.id);
     if (parent != null) {
       parent.children.removeWhere((c) => c.id == subnote.id);
@@ -1296,6 +1512,9 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
 
     await scanWorkspace();
+    if (broadcastSync) {
+      FamilySyncController.instance.broadcastSubnotePromoted(subnote.id, safeFolder);
+    }
     notifyListeners();
     notesListNotifier.notifyListeners();
     return subnote;
@@ -1372,22 +1591,42 @@ class WorkspaceStorageService extends ChangeNotifier {
     return false;
   }
 
+  /// Atualiza o título de uma nota sincronizada mantendo `_liveNoteMetadata` e índice consistentes
+  /// (evita que `saveNoteNow` reverta o título remoto para o título antigo).
+  void updateSyncedNoteTitle(NoteDocument note, String newTitle) {
+    final cleanTitle = newTitle.trim();
+    if (cleanTitle.isEmpty) return;
+    note.title = cleanTitle;
+    _liveNoteMetadata[note.id] = (title: cleanTitle, filePath: note.filePath);
+    if (note.filePath != null && note.filePath!.isNotEmpty) {
+      _upsertIndexEntry(note.filePath!, note);
+    }
+    _scheduleIndexSave();
+    notifyListeners();
+    notesListNotifier.notifyListeners();
+  }
+
   /// Move uma nota entre cadernos (ou para a raiz de Cadernos/ se targetFolderName for null) sem sobrescrever existentes
-  Future<void> moveNoteToNotebook(NoteDocument note, String? targetFolderName) async {
+  Future<void> moveNoteToNotebook(NoteDocument note, String? targetFolderName, {bool broadcastSync = true}) async {
     // Se a nota for uma subnota, promove-a para nota autônoma no caderno ou raiz de destino
     final parent = findParentNote(note.id);
     if (parent != null) {
-      await promoteSubnote(note, targetFolderName: targetFolderName);
+      await promoteSubnote(note, targetFolderName: targetFolderName, broadcastSync: broadcastSync);
       return;
     }
 
     final currentPath = note.filePath;
     if (currentPath == null || !File(currentPath).existsSync()) return;
 
-    final safeFolder = targetFolderName != null && targetFolderName.isNotEmpty
-        ? sanitizeFileSystemName(targetFolderName)
+    final safeFolder = targetFolderName != null && targetFolderName.trim().isNotEmpty
+        ? targetFolderName
+            .replaceAll('\\', '/')
+            .split('/')
+            .map((s) => sanitizeFileSystemName(s.trim()))
+            .where((s) => s.isNotEmpty && s != '.' && s != '..')
+            .join('/')
         : null;
-    final targetDir = safeFolder != null
+    final targetDir = (safeFolder != null && safeFolder.isNotEmpty)
         ? '$_workspacePath/Cadernos/$safeFolder'
         : '$_workspacePath/Cadernos';
 
@@ -1425,6 +1664,9 @@ class WorkspaceStorageService extends ChangeNotifier {
       _liveNoteMetadata[note.id] = (title: note.title, filePath: newPath);
       _recordInternalWrite(newPath, note);
       await scanWorkspace();
+      if (broadcastSync) {
+        FamilySyncController.instance.broadcastNoteMoved(note, safeFolder);
+      }
       notesListNotifier.notifyListeners();
     }
   }
@@ -1451,21 +1693,27 @@ class WorkspaceStorageService extends ChangeNotifier {
   }
 
   /// Lixeira Etapa 1: Move a nota fisicamente para a pasta .trash/ sem colidir com arquivos de mesmo nome
-  Future<void> moveToTrash(NoteDocument doc) async {
+  Future<void> moveToTrash(NoteDocument doc, {bool broadcastSync = true}) async {
     _pendingDocs.remove(doc.id);
     _pendingSaveDocIds.remove(doc.id);
     await _moveSingleToTrashFile(doc);
+    if (broadcastSync) {
+      FamilySyncController.instance.broadcastNoteDeleted(doc.id);
+    }
     await scanWorkspace();
     await _loadTrashNotes();
     notesListNotifier.notifyListeners();
   }
 
-  Future<void> moveMultipleToTrash(List<NoteDocument> docs) async {
+  Future<void> moveMultipleToTrash(List<NoteDocument> docs, {bool broadcastSync = true}) async {
     if (docs.isEmpty) return;
     for (final doc in docs) {
       _pendingDocs.remove(doc.id);
       _pendingSaveDocIds.remove(doc.id);
       await _moveSingleToTrashFile(doc);
+      if (broadcastSync) {
+        FamilySyncController.instance.broadcastNoteDeleted(doc.id);
+      }
     }
     await scanWorkspace();
     await _loadTrashNotes();
@@ -1561,7 +1809,8 @@ class WorkspaceStorageService extends ChangeNotifier {
 
   /// Lixeira Etapa 2: Restaura uma nota da .trash/ de volta para seu caderno original
   /// (ou para [targetFolderName], se informado) sem sobrescrever notas existentes
-  Future<void> restoreFromTrash(NoteDocument doc, {String? targetFolderName}) async {
+  Future<void> restoreFromTrash(NoteDocument doc, {String? targetFolderName, bool broadcastSync = true}) async {
+    String? restoredFolder;
     if (doc.filePath != null && File(doc.filePath!).existsSync()) {
       final trashedKey = _fileBasename(doc.filePath!);
       final origins = _readTrashOrigins();
@@ -1570,8 +1819,10 @@ class WorkspaceStorageService extends ChangeNotifier {
       final String targetFolder;
       if (targetFolderName != null && targetFolderName.isNotEmpty) {
         final safeFolder = sanitizeFileSystemName(targetFolderName);
+        restoredFolder = safeFolder;
         targetFolder = '$_workspacePath/Cadernos/$safeFolder';
       } else if (savedRelativeFolder != null && savedRelativeFolder.isNotEmpty) {
+        restoredFolder = savedRelativeFolder;
         targetFolder = '$_workspacePath/Cadernos/$savedRelativeFolder';
       } else {
         targetFolder = '$_workspacePath/Cadernos';
@@ -1600,6 +1851,9 @@ class WorkspaceStorageService extends ChangeNotifier {
     }
     await scanWorkspace();
     await _loadTrashNotes();
+    if (broadcastSync) {
+      FamilySyncController.instance.broadcastNoteRestored(doc, restoredFolder);
+    }
     notesListNotifier.notifyListeners();
   }
 

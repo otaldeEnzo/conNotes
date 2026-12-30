@@ -169,7 +169,7 @@ pub fn reassemble_blob(metadata: &BlobMetadata, mut chunks: Vec<BlobChunk>) -> R
     let mut buffer = Vec::with_capacity(metadata.size_bytes as usize);
 
     for (i, chunk) in chunks.into_iter().enumerate() {
-        if chunk.chunk_index != i as u32 {
+        if chunk.chunk_index != i as u32 || chunk.blob_hash != metadata.hash {
             return Err(CasError::ChunkCorrupted { index: i as u32 });
         }
 
@@ -234,5 +234,14 @@ mod tests {
         meta.chunk_hashes.clear();
         let res = reassemble_blob(&meta, chunks);
         assert!(matches!(res, Err(CasError::ChunkCountMismatch { .. })));
+    }
+
+    #[test]
+    fn test_cas_reassemble_rejects_mismatched_blob_hash() {
+        let sample_data = vec![0x22u8; 64 * 1024];
+        let (meta, mut chunks) = slice_into_chunks(&sample_data);
+        chunks[0].blob_hash[0] ^= 0xFF;
+        let res = reassemble_blob(&meta, chunks);
+        assert!(matches!(res, Err(CasError::ChunkCorrupted { index: 0 })));
     }
 }
